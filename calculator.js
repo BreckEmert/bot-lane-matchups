@@ -23,9 +23,10 @@
 
   const CHAMPION_SPECIAL_OPTIONS = {
     "Syndra": [
-      { kind: "scale", ability: "R", label: "Ult spheres", choices: [3, 4, 5, 6, 7], default: 5 },
+      { kind: "scale", ability: "R", label: "Ult spheres", choices: [3, 4, 5, 6, 7], default: 5, display: "buttons" },
       // Transcendent: "At 120 Splinters of Wrath, Syndra achieves Transcendence, increasing her ability power by 15%."
-      { kind: "ap_amp", label: "Transcendent (120 Splinters)", choices: { "Off": 1, "On (+15% AP)": 1.15 }, default: "Off" },
+      // Shown as an on/off switch: "Off" is off, the other choice is on.
+      { kind: "ap_amp", label: "Transcendent: +15% AP (120 Splinters)", choices: { "Off": 1, "On": 1.15 }, default: "Off" },
     ],
     "Karthus": [{ kind: "scale", ability: "E", label: "Seconds in E (Defile)", choices: [1, 2, 3, 4, 5], default: 3 }],
     "Amumu": [{ kind: "scale", ability: "W", label: "Seconds in W (Despair)", choices: [1, 2, 3, 4, 5], default: 3 }],
@@ -90,9 +91,10 @@
   const isBootsSlot = (listName, slot) => BUILD_LISTS.has(listName) && slot === 0;
   // The mid lane quest is per build, read from its boots slot: Spellslinger's Shoes only come from the
   // quest, and the pseudo-item below stands for "quest done, no boots bought" (no stats, no gold).
-  const QUEST_WITHOUT_BOOTS = "Quest complete (no boots)";
+  const QUEST_WITHOUT_BOOTS = "Quest complete but no boots";
+  const OLD_QUEST_WITHOUT_BOOTS = "Quest complete (no boots)";   // its earlier name, in saved settings
   const QUEST_BOOTS = new Set(["Spellslinger's Shoes", QUEST_WITHOUT_BOOTS]);
-  const questApMultFor = (buildNames) => (QUEST_BOOTS.has(buildNames[0]) ? MID_LANE_QUEST_AP_MULT : 1);
+  const questApBonusFor = (buildNames) => (QUEST_BOOTS.has(buildNames[0]) ? MID_LANE_QUEST_AP_MULT - 1 : 0);
   let expectedGold = null;          // expected-gold.json: typical gold earned on reaching each level
 
   const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
@@ -112,7 +114,8 @@
   const abilityDamage = (row, apTotal, totalAd, bonusAd) =>
     row.base + row.apRatio * apTotal + row.adRatio * totalAd + row.bonusAdRatio * bonusAd;
 
-  function summarizeBuild(items, itemMultipliers = {}, itemStackCounts = {}, championLevel = MAX_CHAMPION_LEVEL, questApMult = 1) {
+  // bonusApAmp: AP amps from outside the items (mid lane quest, Syndra's Transcendent) as a fraction, 0.08 = +8%.
+  function summarizeBuild(items, itemMultipliers = {}, itemStackCounts = {}, championLevel = MAX_CHAMPION_LEVEL, bonusApAmp = 0) {
     if (!items.length) {
       return { ap: 0, flatPen: 0, percentPen: 0, apMult: 1, dmgMult: 1, bonusAd: 0, critChance: 0, critDamage: 0,
         flatArmorPen: 0, percentArmorPen: 0, extras: emptyExtras(), cost: 0 };
@@ -126,12 +129,14 @@
     }
     let percentFactor = 1;
     let armorFactor = 1;
-    let apMult = questApMult;
+    // AP amps add together, as the wiki states ("stacks additively with other ability power multipliers"):
+    // Rabadon's 30% + quest 8% + Transcendent 15% = ×1.53, not 1.30 × 1.08 × 1.15.
+    let apMult = 1 + bonusApAmp;
     let dmgMult = 1;
     for (const item of items) {
       percentFactor *= 1 - (Number(item.PercentPen) || 0) / 100;
       armorFactor *= 1 - (Number(item.PercentArmorPen) || 0) / 100;
-      apMult *= Number(item.APMult) || 1;
+      apMult += (Number(item.APMult) || 1) - 1;
       dmgMult *= Number(item.DamageMult) || 1;
     }
     const extras = emptyExtras();
@@ -364,6 +369,9 @@
     try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch { saved = null; }
     if (!saved || typeof saved !== "object") return false;
     for (const key of Object.keys(calcState)) if (key in saved) calcState[key] = saved[key];
+    for (const listName of BUILD_LISTS) {
+      calcState[listName] = calcState[listName].map((name) => (name === OLD_QUEST_WITHOUT_BOOTS ? QUEST_WITHOUT_BOOTS : name));
+    }
     return true;
   }
 
@@ -392,14 +400,14 @@
     const abilityMultipliers = {};
     const extraHitSpecs = [];
     let bonusPercentPen = 0;
-    let championApMult = 1;   // a champion's own AP amp (Syndra's Transcendent), on every build
+    let championApBonus = 0;   // a champion's own AP amp (Syndra's Transcendent), on every build
     const chosen = calcState.specialByChampion[champ] || {};
     (CHAMPION_SPECIAL_OPTIONS[champ] || []).forEach((option, index) => {
       const value = chosen[index] ?? option.default;
       if (option.kind === "scale") abilityMultipliers[option.ability] = value;
       else if (option.kind === "stacks") extraHitSpecs.push({ count: value, ability: option.ability, label: option.label });
       else if (option.kind === "shred") bonusPercentPen = combinePercent(bonusPercentPen, option.choices[value] ?? 0);
-      else if (option.kind === "ap_amp") championApMult *= option.choices[value] ?? 1;
+      else if (option.kind === "ap_amp") championApBonus += (option.choices[value] ?? 1) - 1;
     });
     for (const [runeName, rune] of Object.entries(RUNE_OPTIONS)) {
       extraHitSpecs.push({
@@ -410,7 +418,7 @@
     const availableAbilities = new Set((abilityRowsByChampion[champ] || []).map((row) => row.ability));
     const combo = calcState.combo.replace(/\s/g, "").toUpperCase().split("")
       .filter((token) => token === ATTACK_TOKEN || availableAbilities.has(token));
-    return { champ, combo, ranks, championLevel, abilityMultipliers, extraHitSpecs, bonusPercentPen, championApMult, pressTheAttack: calcState.pressTheAttack };
+    return { champ, combo, ranks, championLevel, abilityMultipliers, extraHitSpecs, bonusPercentPen, championApBonus, pressTheAttack: calcState.pressTheAttack };
   }
 
   const selectedItemNames = () => (calcState.mode === MODE_BUILDS
@@ -441,7 +449,8 @@
   // styled like the other selects; it opens a list with AD items on the left and AP items on the right.
   const itemSelect = (listName, slot, current) => `<div class="item-picker">
     <button type="button" class="item-picker-button" data-picker-list="${listName}" data-picker-slot="${slot}"
-      aria-haspopup="listbox" aria-expanded="false" aria-label="${listName} item ${slot + 1}">${escapeText(current || "—")}</button></div>`;
+      aria-haspopup="listbox" aria-expanded="false" aria-label="${listName} item ${slot + 1}">${
+        escapeText(current || (isBootsSlot(listName, slot) ? "(boots slot)" : "—"))}</button></div>`;
 
   function itemPickerTable(current, bootsOnly) {
     const cell = (name) => (name
@@ -486,20 +495,36 @@
     const setup = currentSetup();
     const champions = Object.keys(abilityRowsByChampion).sort((first, second) => first.localeCompare(second));
     const chosen = calcState.specialByChampion[champ] || {};
-    const specialControls = (CHAMPION_SPECIAL_OPTIONS[champ] || []).map((option, index) => {
+    const championControls = (CHAMPION_SPECIAL_OPTIONS[champ] || []).map((option, index) => {
       const value = chosen[index] ?? option.default;
-      const choices = option.kind === "shred" || option.kind === "ap_amp" ? Object.keys(option.choices) : option.choices;
+      if (option.kind === "ap_amp") {
+        // An on/off switch, like Press the Attack.
+        const isOn = (option.choices[value] ?? 1) !== 1;   // same lookup as the damage math
+        return `<label class="toggle"><input type="checkbox" role="switch" data-champ-special="${index}"${isOn ? " checked" : ""}>` +
+          `<span class="toggle-track" aria-hidden="true"></span><span>${escapeText(option.label)}</span></label>`;
+      }
+      if (option.display === "buttons") {
+        // Number buttons side by side (the site's segmented control).
+        return `<fieldset class="filter-group calc-field"><legend class="eyebrow">${escapeText(option.label)}</legend><div class="segmented">${
+          option.choices.map((choice) => {
+            const inputId = `calc-special-${index}-${choice}`;
+            return `<input type="radio" name="calc-special-${index}" id="${inputId}" value="${choice}" data-champ-special="${index}"${choice === value ? " checked" : ""}>` +
+              `<label for="${inputId}">${choice}</label>`;
+          }).join("")}</div></fieldset>`;
+      }
+      const choices = option.kind === "shred" ? Object.keys(option.choices) : option.choices;
       return `<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}</span><select data-champ-special="${index}">${optionTags(choices, value)}</select></label>`;
     });
+    const itemControls = [];
     const selected = new Set(selectedItemNames());
     for (const [itemName, options] of Object.entries(ITEM_SPECIAL_OPTIONS)) {
       if (!selected.has(itemName)) continue;
       for (const option of options) {
         const value = calcState.itemSpecial[itemName] ?? option.default;
         if (option.kind === "item_stacks") {
-          specialControls.push(`<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}: <output>${value}</output></span><input type="range" min="${option.min}" max="${option.max}" value="${value}" data-item-special="${escapeText(itemName)}"></label>`);
+          itemControls.push(`<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}: <output>${value}</output></span><input type="range" min="${option.min}" max="${option.max}" value="${value}" data-item-special="${escapeText(itemName)}"></label>`);
         } else {
-          specialControls.push(`<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}</span><select data-item-special="${escapeText(itemName)}">${optionTags(option.choices, value)}</select></label>`);
+          itemControls.push(`<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}</span><select data-item-special="${escapeText(itemName)}">${optionTags(option.choices, value)}</select></label>`);
         }
       }
     }
@@ -512,7 +537,8 @@
       <div class="calc-field"><span class="eyebrow">Ability ranks</span><div class="calc-ranks">${Object.entries(ABILITY_MAX_RANKS).map(([ability, maxRank]) =>
         `<label><span>${ability}</span><select data-rank="${ability}">${optionTags(Array.from({ length: maxRank + 1 }, (_, rank) => rank), calcState.ranks[ability] || 0)}</select></label>`).join("")}</div>
         <span class="calc-hint">Champion level ${setup.championLevel} (from ability points)</span></div>
-      ${specialControls.length ? `<h3 class="calc-group-title">Special</h3>${specialControls.join("")}` : ""}
+      ${championControls.length ? `<h3 class="calc-group-title">${escapeText(champ)} Special</h3>${championControls.join("")}` : ""}
+      ${itemControls.length ? `<h3 class="calc-group-title">Item options</h3>${itemControls.join("")}` : ""}
       <h3 class="calc-group-title">Runes</h3>
       ${runeControls}
       <label class="toggle"><input type="checkbox" id="calc-pta" role="switch"${calcState.pressTheAttack ? " checked" : ""}><span class="toggle-track" aria-hidden="true"></span><span title="Procs on the 3rd attack typed into the combo, then amplifies the rest of the combo by 8%.">Press the Attack</span></label>`;
@@ -658,7 +684,7 @@
     const { itemMultipliers, itemStackCounts } = itemOptionValues();
     // Each build gets the quest's +8% AP from its own boots slot (a next-item build from the core's).
     const summarize = (names) => summarizeBuild(itemsFromNames(names), itemMultipliers, itemStackCounts, setup.championLevel,
-      questApMultFor(names) * setup.championApMult);
+      questApBonusFor(names) + setup.championApBonus);
 
     let builds;
     let baselineBuild;
@@ -731,8 +757,14 @@
       else if (input.dataset.champSpecial !== undefined) {
         const option = CHAMPION_SPECIAL_OPTIONS[calcState.champ][Number(input.dataset.champSpecial)];
         calcState.specialByChampion[calcState.champ] = calcState.specialByChampion[calcState.champ] || {};
-        calcState.specialByChampion[calcState.champ][input.dataset.champSpecial] =
-          option.kind === "shred" || option.kind === "ap_amp" ? input.value : Number(input.value);
+        let value;
+        if (option.kind === "ap_amp") {
+          // The switch: on picks the one choice that isn't "Off".
+          value = input.checked ? Object.keys(option.choices).find((label) => label !== "Off") : "Off";
+        } else {
+          value = option.kind === "shred" ? input.value : Number(input.value);
+        }
+        calcState.specialByChampion[calcState.champ][input.dataset.champSpecial] = value;
       } else if (input.dataset.itemSpecial) calcState.itemSpecial[input.dataset.itemSpecial] = Number(input.value);
       else if (input.dataset.rune) calcState.runes[input.dataset.rune] = Number(input.value);
       else if (input.id === "calc-pta") calcState.pressTheAttack = input.checked;
@@ -819,7 +851,7 @@
     const setup = currentSetup();
     const { itemMultipliers, itemStackCounts } = itemOptionValues();
     const summarize = (names) => summarizeBuild(itemsFromNames(names), itemMultipliers, itemStackCounts, setup.championLevel,
-      questApMultFor(names) * setup.championApMult);
+      questApBonusFor(names) + setup.championApBonus);
     if (calcState.mode === MODE_BUILDS) {
       return ["no items", summarizeBuild([]), [["Build A", summarize(calcState.buildA)], ["Build B", summarize(calcState.buildB)]]];
     }
@@ -854,7 +886,7 @@
     } catch { expectedGold = null; }
     const bootsNames = new Set(expectedGold?.boots || FALLBACK_BOOTS);
     const isBoots = (item) => bootsNames.has(item.Item);
-    // "Quest complete (no boots)": no stats and no price; it only turns the quest on for its build.
+    // "Quest complete but no boots": no stats and no price; it only turns the quest on for its build.
     itemByName[QUEST_WITHOUT_BOOTS] = {
       Item: QUEST_WITHOUT_BOOTS, Cost: 0, Price: 0, AP: 0, FlatPen: 0, PercentPen: 0, APMult: 1, DamageMult: 1,
       ExtraDamage: 0, ExtraAPScaling: 0, AD: 0, CritChance: 0, CritDamage: 0, FlatArmorPen: 0, PercentArmorPen: 0,
