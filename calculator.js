@@ -22,7 +22,11 @@
   const RANK_ALIASES = { "Mel": { S: "R", F: "E" } };
 
   const CHAMPION_SPECIAL_OPTIONS = {
-    "Syndra": [{ kind: "scale", ability: "R", label: "Ult spheres", choices: [3, 4, 5, 6, 7], default: 5 }],
+    "Syndra": [
+      { kind: "scale", ability: "R", label: "Ult spheres", choices: [3, 4, 5, 6, 7], default: 5 },
+      // Transcendent: "At 120 Splinters of Wrath, Syndra achieves Transcendence, increasing her ability power by 15%."
+      { kind: "ap_amp", label: "Transcendent (120 Splinters)", choices: { "Off": 1, "On (+15% AP)": 1.15 }, default: "Off" },
+    ],
     "Karthus": [{ kind: "scale", ability: "E", label: "Seconds in E (Defile)", choices: [1, 2, 3, 4, 5], default: 3 }],
     "Amumu": [{ kind: "scale", ability: "W", label: "Seconds in W (Despair)", choices: [1, 2, 3, 4, 5], default: 3 }],
     "Fizz": [{ kind: "scale", ability: "W", label: "Seconds of W (Seastone Trident)", choices: [1, 2, 3, 4, 5], default: 3 }],
@@ -388,12 +392,14 @@
     const abilityMultipliers = {};
     const extraHitSpecs = [];
     let bonusPercentPen = 0;
+    let championApMult = 1;   // a champion's own AP amp (Syndra's Transcendent), on every build
     const chosen = calcState.specialByChampion[champ] || {};
     (CHAMPION_SPECIAL_OPTIONS[champ] || []).forEach((option, index) => {
       const value = chosen[index] ?? option.default;
       if (option.kind === "scale") abilityMultipliers[option.ability] = value;
       else if (option.kind === "stacks") extraHitSpecs.push({ count: value, ability: option.ability, label: option.label });
       else if (option.kind === "shred") bonusPercentPen = combinePercent(bonusPercentPen, option.choices[value] ?? 0);
+      else if (option.kind === "ap_amp") championApMult *= option.choices[value] ?? 1;
     });
     for (const [runeName, rune] of Object.entries(RUNE_OPTIONS)) {
       extraHitSpecs.push({
@@ -404,7 +410,7 @@
     const availableAbilities = new Set((abilityRowsByChampion[champ] || []).map((row) => row.ability));
     const combo = calcState.combo.replace(/\s/g, "").toUpperCase().split("")
       .filter((token) => token === ATTACK_TOKEN || availableAbilities.has(token));
-    return { champ, combo, ranks, championLevel, abilityMultipliers, extraHitSpecs, bonusPercentPen, pressTheAttack: calcState.pressTheAttack };
+    return { champ, combo, ranks, championLevel, abilityMultipliers, extraHitSpecs, bonusPercentPen, championApMult, pressTheAttack: calcState.pressTheAttack };
   }
 
   const selectedItemNames = () => (calcState.mode === MODE_BUILDS
@@ -482,7 +488,7 @@
     const chosen = calcState.specialByChampion[champ] || {};
     const specialControls = (CHAMPION_SPECIAL_OPTIONS[champ] || []).map((option, index) => {
       const value = chosen[index] ?? option.default;
-      const choices = option.kind === "shred" ? Object.keys(option.choices) : option.choices;
+      const choices = option.kind === "shred" || option.kind === "ap_amp" ? Object.keys(option.choices) : option.choices;
       return `<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}</span><select data-champ-special="${index}">${optionTags(choices, value)}</select></label>`;
     });
     const selected = new Set(selectedItemNames());
@@ -651,7 +657,8 @@
     const setup = currentSetup();
     const { itemMultipliers, itemStackCounts } = itemOptionValues();
     // Each build gets the quest's +8% AP from its own boots slot (a next-item build from the core's).
-    const summarize = (names) => summarizeBuild(itemsFromNames(names), itemMultipliers, itemStackCounts, setup.championLevel, questApMultFor(names));
+    const summarize = (names) => summarizeBuild(itemsFromNames(names), itemMultipliers, itemStackCounts, setup.championLevel,
+      questApMultFor(names) * setup.championApMult);
 
     let builds;
     let baselineBuild;
@@ -724,7 +731,8 @@
       else if (input.dataset.champSpecial !== undefined) {
         const option = CHAMPION_SPECIAL_OPTIONS[calcState.champ][Number(input.dataset.champSpecial)];
         calcState.specialByChampion[calcState.champ] = calcState.specialByChampion[calcState.champ] || {};
-        calcState.specialByChampion[calcState.champ][input.dataset.champSpecial] = option.kind === "shred" ? input.value : Number(input.value);
+        calcState.specialByChampion[calcState.champ][input.dataset.champSpecial] =
+          option.kind === "shred" || option.kind === "ap_amp" ? input.value : Number(input.value);
       } else if (input.dataset.itemSpecial) calcState.itemSpecial[input.dataset.itemSpecial] = Number(input.value);
       else if (input.dataset.rune) calcState.runes[input.dataset.rune] = Number(input.value);
       else if (input.id === "calc-pta") calcState.pressTheAttack = input.checked;
@@ -810,7 +818,8 @@
   function breakdownInputs() {
     const setup = currentSetup();
     const { itemMultipliers, itemStackCounts } = itemOptionValues();
-    const summarize = (names) => summarizeBuild(itemsFromNames(names), itemMultipliers, itemStackCounts, setup.championLevel, questApMultFor(names));
+    const summarize = (names) => summarizeBuild(itemsFromNames(names), itemMultipliers, itemStackCounts, setup.championLevel,
+      questApMultFor(names) * setup.championApMult);
     if (calcState.mode === MODE_BUILDS) {
       return ["no items", summarizeBuild([]), [["Build A", summarize(calcState.buildA)], ["Build B", summarize(calcState.buildB)]]];
     }
