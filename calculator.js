@@ -57,6 +57,9 @@
     "Mejai's Soulstealer": [{ kind: "item_stacks", label: "Mejai's stacks", apPerStack: 5, min: 0, max: 25, default: 25 }],
     "Dark Seal": [{ kind: "item_stacks", label: "Dark Seal stacks", apPerStack: 4, min: 0, max: 10, default: 10 }],
   };
+  // Items whose AP amp needs a burning target (Blackfire: +4% AP per burning enemy). The first ability cast
+  // of the combo lights the burn, so the amp applies from the second ability onward.
+  const ITEMS_WITH_BURN_AP_AMP = new Set(["Blackfire Torch"]);
   const ITEM_AP_PER_STACK = {};
   for (const [itemName, options] of Object.entries(ITEM_SPECIAL_OPTIONS)) {
     for (const option of options) if (option.kind === "item_stacks") ITEM_AP_PER_STACK[itemName] = option.apPerStack;
@@ -124,7 +127,7 @@
   // bonusApAmp: AP amps from outside the items (mid lane quest, Syndra's Transcendent) as a fraction, 0.08 = +8%.
   function summarizeBuild(items, itemMultipliers = {}, itemStackCounts = {}, championLevel = MAX_CHAMPION_LEVEL, bonusApAmp = 0) {
     if (!items.length) {
-      return { ap: 0, flatPen: 0, percentPen: 0, apMult: 1, dmgMult: 1, bonusAd: 0, critChance: 0, critDamage: 0,
+      return { ap: 0, flatPen: 0, percentPen: 0, apMult: 1, apMultBeforeBurn: 1, dmgMult: 1, bonusAd: 0, critChance: 0, critDamage: 0,
         flatArmorPen: 0, percentArmorPen: 0, extras: emptyExtras(), cost: 0 };
     }
     const sum = (field) => items.reduce((total, item) => total + (Number(item[field]) || 0), 0);
@@ -139,11 +142,14 @@
     // AP amps add together, as the wiki states ("stacks additively with other ability power multipliers"):
     // Rabadon's 30% + quest 8% + Transcendent 15% = ×1.53, not 1.30 × 1.08 × 1.15.
     let apMult = 1 + bonusApAmp;
+    let burnApAmp = 0;
     let dmgMult = 1;
     for (const item of items) {
       percentFactor *= 1 - (Number(item.PercentPen) || 0) / 100;
       armorFactor *= 1 - (Number(item.PercentArmorPen) || 0) / 100;
-      apMult += (Number(item.APMult) || 1) - 1;
+      const itemApAmp = (Number(item.APMult) || 1) - 1;
+      apMult += itemApAmp;
+      if (ITEMS_WITH_BURN_AP_AMP.has(item.Item)) burnApAmp += itemApAmp;
       dmgMult *= Number(item.DamageMult) || 1;
     }
     const extras = emptyExtras();
@@ -159,7 +165,7 @@
       pool.critFlat += (ITEM_CRIT_SCALED_FLAT[item.Item] || 0) * count;
     }
     return {
-      ap, flatPen: sum("FlatPen"), percentPen: 1 - percentFactor, apMult, dmgMult,
+      ap, flatPen: sum("FlatPen"), percentPen: 1 - percentFactor, apMult, apMultBeforeBurn: apMult - burnApAmp, dmgMult,
       bonusAd: sum("AD"), critChance: Math.min(sum("CritChance"), 100) / 100, critDamage: sum("CritDamage") / 100,
       flatArmorPen: sum("FlatArmorPen"), percentArmorPen: 1 - armorFactor, extras, cost: sum("Cost"),
     };
@@ -183,14 +189,15 @@
 
   // Each hit of the combo in order: [label, damageType, damage].
   function* walkCombo(champ, combo, ranks, championLevel, build, abilityMultipliers, pressTheAttack) {
-    const apTotal = build.ap * build.apMult;
     const bonusAd = build.bonusAd;
     const totalAd = estimateBaseAd(build.cost) + bonusAd;
     const onHit = ON_HIT_PASSIVES[champ];
     let attacksSoFar = 0;
     let amp = 1;
+    let targetBurning = false;
     for (let position = 0; position < combo.length; position++) {
       const token = combo[position];
+      const apTotal = build.ap * (targetBurning ? build.apMult : build.apMultBeforeBurn);
       if (token === ATTACK_TOKEN) {
         attacksSoFar += 1;
         yield ["Basic attack", "physical", totalAd * critExpectation(build) * amp];
@@ -218,6 +225,7 @@
       let label = `${token} (rank ${rank})`;
       if (count !== 1) label += ` ×${formatCount(count)}`;
       yield [label, row.damageType, abilityDamage(row, apTotal, totalAd, bonusAd) * count * amp];
+      targetBurning = true;
     }
   }
 
@@ -358,7 +366,9 @@
     if (setup.bonusPercentPen) percentPenNote += ` (incl. ${(setup.bonusPercentPen * 100).toFixed(1)}% shred)`;
 
     const lines = [
-      `Total AP: <strong>${apTotal.toFixed(0)}</strong>` + (build.apMult !== 1 ? ` (${build.ap.toFixed(0)} × ${build.apMult.toFixed(2)})` : ""),
+      `Total AP: <strong>${apTotal.toFixed(0)}</strong>` + (build.apMult !== 1 ? ` (${build.ap.toFixed(0)} × ${build.apMult.toFixed(2)})` : "")
+        + (build.apMultBeforeBurn !== build.apMult
+          ? `; first ability ${(build.ap * build.apMultBeforeBurn).toFixed(0)} (× ${build.apMultBeforeBurn.toFixed(2)}, before Blackfire's burn)` : ""),
       `Total AD: <strong>${totalAd.toFixed(1)}</strong> (${baseAd.toFixed(1)} base from ${build.cost.toFixed(0)} gold + ${build.bonusAd.toFixed(0)} bonus)`,
     ];
     if (build.critChance) {
