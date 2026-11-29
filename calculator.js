@@ -11,7 +11,7 @@
   const MAX_CHAMPION_LEVEL = 18;
   const PASSIVE_ABILITY = "P";
   const ATTACK_TOKEN = "A";
-  const DAMAGE_TYPES = ["physical", "magic"];
+  const DAMAGE_TYPES = ["physical", "magic", "true"];
   const SERIES_COLORS = ["#2a78d6", "#eb6834"];
 
   const ON_HIT_PASSIVES = {
@@ -19,8 +19,22 @@
     "Akali": { ability: "P", requiresPrecedingAbility: true },
     "Orianna": { ability: "P", requiresPrecedingAbility: false },
     "Mel": { ability: "P", requiresPrecedingAbility: false },
+    // Headshot comes free on an attack against a trapped (W) or netted (E) target.
+    "Caitlyn": { ability: "P", requiresPrecedingAbility: true, triggeringAbilities: ["W", "E"] },
   };
-  const RANK_ALIASES = { "Mel": { S: "R", F: "E" } };
+  // Whether the attack at this combo position carries the champion's on-hit passive.
+  function onHitApplies(onHit, combo, position) {
+    if (!onHit) return false;
+    if (!onHit.requiresPrecedingAbility) return true;
+    const previousToken = position > 0 ? combo[position - 1] : ATTACK_TOKEN;
+    if (previousToken === ATTACK_TOKEN) return false;
+    return !onHit.triggeringAbilities || onHit.triggeringAbilities.includes(previousToken);
+  }
+  const RANK_ALIASES = {
+    "Mel": { S: "R", F: "E" },
+    "Twitch": { X: "E", Y: "E" },
+    "Aurelion Sol": { B: "Q" },
+  };
 
   const CHAMPION_SPECIAL_OPTIONS = {
     "Syndra": [
@@ -37,6 +51,18 @@
       { kind: "stacks", ability: "F", label: "Seconds in E field", choices: [0, 1, 2, 3, 4], default: 0 },
     ],
     "Kai'Sa": [{ kind: "scale", ability: "P", label: "Passive (Plasma) procs", choices: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], default: 5 }],
+    // Venom stacks drive the passive (each stack's full 6 s of true damage) and, when E is in the combo,
+    // Contaminate's per-stack physical (X) and magic (Y) parts.
+    "Twitch": [{
+      kind: "stacks", label: "Venom stacks", choices: [0, 1, 2, 3, 4, 5, 6], default: 6, display: "buttons",
+      abilities: { P: "Deadly Venom (6 s per stack)", X: "E per stack (physical)", Y: "E per stack (magic)" },
+      requiresComboAbility: { X: "E", Y: "E" },
+    }],
+    // Breath of Light deals its damage per second; the burst (B) lands once per full second on the target.
+    "Aurelion Sol": [{
+      kind: "scale", ability: "Q", label: "Seconds of Q (Breath of Light)", choices: [0, 1, 2, 3, 4, 5, 6, 7], default: 3,
+      display: "buttons", burstAbility: "B", burstLabel: "Q burst",
+    }],
     "Evelynn": [{
       kind: "shred", label: "W (Allure) MR shred",
       choices: { "Off": 0, "On – W1 (−35%)": 0.35, "On – W2 (−37.5%)": 0.375, "On – W3 (−40%)": 0.40, "On – W4 (−42.5%)": 0.425, "On – W5 (−45%)": 0.45 },
@@ -268,8 +294,7 @@
       if (token === ATTACK_TOKEN) {
         attacksSoFar += 1;
         yield ["Basic attack", "physical", totalAd * critExpectation(build) * amp];
-        const followsAbility = position > 0 && combo[position - 1] !== ATTACK_TOKEN;
-        if (onHit && (followsAbility || !onHit.requiresPrecedingAbility)) {
+        if (onHitApplies(onHit, combo, position)) {
           const row = getAbilityRow(champ, onHit.ability, rankFor(onHit.ability, ranks, championLevel));
           if (row) {
             let hit = abilityDamage(row, apTotal, totalAd, bonusAd);
@@ -320,15 +345,15 @@
     extra.flat + extra.apRatio * build.ap * build.apMult + extra.baseAdRatio * baseAd + extra.critFlat * build.critChance;
 
   function comboDamageByType(setup, build) {
-    const pools = { physical: 0, magic: 0 };
+    const pools = Object.fromEntries(DAMAGE_TYPES.map((damageType) => [damageType, 0]));
     for (const [, damageType, damage] of walkCombo(setup.champ, setup.combo, setup.ranks, setup.championLevel, build, setup.abilityMultipliers, setup.pressTheAttack)) {
       pools[damageType] += damage;
     }
     for (const [, damageType, damage] of extraHits(setup.champ, setup.ranks, setup.championLevel, build, setup.extraHitSpecs)) {
-      pools[damageType] += damage;
+      pools[damageType] += damage * setup.procAmp;
     }
     const baseAd = estimateBaseAd(build.cost);
-    for (const [damageType, extra] of Object.entries(build.extras)) pools[damageType] += itemProcTotal(extra, build, baseAd);
+    for (const [damageType, extra] of Object.entries(build.extras)) pools[damageType] += itemProcTotal(extra, build, baseAd) * setup.procAmp;
     return pools;
   }
 
@@ -336,7 +361,7 @@
     const pools = comboDamageByType(setup, build);
     const magic = applyResist(pools.magic, resist, build.flatPen, combinePercent(build.percentPen, setup.bonusPercentPen));
     const physical = applyResist(pools.physical, resist, build.flatArmorPen, build.percentArmorPen);
-    return (magic + physical) * build.dmgMult;
+    return (magic + physical + pools.true) * build.dmgMult;
   }
 
   // Headline numbers for the chart title: flat damage plus the AP and AD ratios behind it.
@@ -356,8 +381,7 @@
     combo.forEach((token, position) => {
       if (token === ATTACK_TOKEN) {
         adRatioTotal += 1;
-        const followsAbility = position > 0 && combo[position - 1] !== ATTACK_TOKEN;
-        if (onHit && (followsAbility || !onHit.requiresPrecedingAbility)) {
+        if (onHitApplies(onHit, combo, position)) {
           add(getAbilityRow(champ, onHit.ability, rankFor(onHit.ability, ranks, championLevel)), 1);
         }
         return;
@@ -412,13 +436,14 @@
     for (const [label, damageType, damage] of walkCombo(setup.champ, setup.combo, setup.ranks, setup.championLevel, build, setup.abilityMultipliers, setup.pressTheAttack)) {
       rows.push([label, damageType, damage]);
     }
+    const procAmpNote = setup.procAmp !== 1 ? " (Press the Attack)" : "";
     for (const [label, damageType, damage] of extraHits(setup.champ, setup.ranks, setup.championLevel, build, setup.extraHitSpecs)) {
-      rows.push([label, damageType, damage]);
+      rows.push([label + procAmpNote, damageType, damage * setup.procAmp]);
     }
     const baseAd = estimateBaseAd(build.cost);
     for (const [damageType, extra] of Object.entries(build.extras)) {
-      const total = itemProcTotal(extra, build, baseAd);
-      if (total) rows.push([`Item procs (${damageType})`, damageType, total]);
+      const total = itemProcTotal(extra, build, baseAd) * setup.procAmp;
+      if (total) rows.push([`Item procs (${damageType})${procAmpNote}`, damageType, total]);
     }
     const apTotal = build.ap * build.apMult;
     const totalAd = baseAd + build.bonusAd;
@@ -428,7 +453,7 @@
     const effectiveArmor = resist * (1 - build.percentArmorPen) - build.flatArmorPen;
     const magicFinal = applyResist(pools.magic, resist, build.flatPen, magicPercentPen);
     const physicalFinal = applyResist(pools.physical, resist, build.flatArmorPen, build.percentArmorPen);
-    const finalDamage = (magicFinal + physicalFinal) * build.dmgMult;
+    const finalDamage = (magicFinal + physicalFinal + pools.true) * build.dmgMult;
     const firstAbilityAp = build.apBeforeFirstAbility * build.apMultBeforeBurn;
     const firstAbilityReasons = [];
     if (build.apMultBeforeBurn !== build.apMult) firstAbilityReasons.push("Blackfire's burn");
@@ -461,6 +486,7 @@
     if (pools.physical) {
       lines.push(`Physical: <strong>${pools.physical.toFixed(1)}</strong> raw → effective armor ${effectiveArmor.toFixed(1)} (flat pen ${build.flatArmorPen.toFixed(0)}, % pen ${(build.percentArmorPen * 100).toFixed(1)}%) → <strong>${physicalFinal.toFixed(1)}</strong>`);
     }
+    if (pools.true) lines.push(`True: <strong>${pools.true.toFixed(1)}</strong> (ignores armor and MR)`);
     if (build.dmgMult !== 1) lines.push(`Damage multiplier: <strong>${build.dmgMult.toFixed(2)}</strong>`);
     lines.push(`Final damage: <strong>${finalDamage.toFixed(1)}</strong>`);
     return { rows, lines };
@@ -521,6 +547,10 @@
     const ranks = { ...calcState.ranks };
     for (const [alias, sourceAbility] of Object.entries(RANK_ALIASES[champ] || {})) ranks[alias] = ranks[sourceAbility];
 
+    const availableAbilities = new Set((abilityRowsByChampion[champ] || []).map((row) => row.ability));
+    const combo = calcState.combo.replace(/\s/g, "").toUpperCase().split("")
+      .filter((token) => token === ATTACK_TOKEN || availableAbilities.has(token));
+
     const abilityMultipliers = {};
     const extraHitSpecs = [];
     let bonusPercentPen = 0;
@@ -528,8 +558,17 @@
     const chosen = calcState.specialByChampion[champ] || {};
     (CHAMPION_SPECIAL_OPTIONS[champ] || []).forEach((option, index) => {
       const value = chosen[index] ?? option.default;
-      if (option.kind === "scale") abilityMultipliers[option.ability] = value;
-      else if (option.kind === "stacks") extraHitSpecs.push({ count: value, ability: option.ability, label: option.label });
+      if (option.kind === "scale") {
+        abilityMultipliers[option.ability] = value;
+        if (option.burstAbility && combo.includes(option.ability)) {
+          extraHitSpecs.push({ count: Math.floor(value), ability: option.burstAbility, label: option.burstLabel });
+        }
+      } else if (option.kind === "stacks" && option.abilities) {
+        for (const [ability, label] of Object.entries(option.abilities)) {
+          const neededAbility = option.requiresComboAbility?.[ability];
+          if (!neededAbility || combo.includes(neededAbility)) extraHitSpecs.push({ count: value, ability, label });
+        }
+      } else if (option.kind === "stacks") extraHitSpecs.push({ count: value, ability: option.ability, label: option.label });
       else if (option.kind === "shred") bonusPercentPen = combinePercent(bonusPercentPen, option.choices[value] ?? 0);
       else if (option.kind === "ap_amp") championApBonus += (option.choices[value] ?? 1) - 1;
     });
@@ -539,12 +578,13 @@
         flat: interpolateByLevel(rune.damageAtLevel1, rune.damageAtLevel18, championLevel), ratio: rune.apRatio / 100,
       });
     }
-    const availableAbilities = new Set((abilityRowsByChampion[champ] || []).map((row) => row.ability));
-    const combo = calcState.combo.replace(/\s/g, "").toUpperCase().split("")
-      .filter((token) => token === ATTACK_TOKEN || availableAbilities.has(token));
     const baseMoveSpeed = expectedGold?.champion_move_speed?.[champ] || 0;
+    // Press the Attack's +8% also covers item and rune procs, which are counted outside the combo order:
+    // they get it whenever the combo reaches the third attack.
+    const attacksInCombo = combo.filter((token) => token === ATTACK_TOKEN).length;
+    const procAmp = calcState.pressTheAttack && attacksInCombo >= PTA_ATTACKS_REQUIRED ? 1 + PTA_DAMAGE_AMP : 1;
     return { champ, combo, ranks, championLevel, abilityMultipliers, extraHitSpecs, bonusPercentPen, championApBonus, baseMoveSpeed,
-      pressTheAttack: calcState.pressTheAttack };
+      procAmp, pressTheAttack: calcState.pressTheAttack };
   }
 
   const selectedItemNames = () => (calcState.mode === MODE_BUILDS
