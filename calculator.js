@@ -1,9 +1,10 @@
 "use strict";
-// Build Calculator: a browser port of league_items/league_app.py (the Streamlit damage calculator).
-// The damage engine below mirrors that file function for function; keep the two in step.
-// Data comes from calculator-data.json, written by league_items/export_calculator_data.py.
+// Build Calculator: the damage engine and its UI. It began as a port of the Streamlit app
+// league_items/league_app.py, which was retired on 2026-11-29; this file is now the only copy of the math.
+// Data: calculator-data.json (league_items/export_calculator_data.py, from LeagueData.xlsx) and
+// expected-gold.json (pipeline/export_expected_gold.py: gold by level, defaults, recipes, icons).
 (() => {
-  // ---------------------------------------------------------------- config (mirrors league_app.py)
+  // ---------------------------------------------------------------- config
   const RESIST_VALUES = Array.from({ length: 126 }, (_, index) => 25 + index);
   const BREAKDOWN_DEFAULT_RESIST = 30;
   const ABILITY_MAX_RANKS = { Q: 5, W: 5, E: 5, R: 3 };
