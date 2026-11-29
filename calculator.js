@@ -44,6 +44,11 @@
   };
 
   const ITEM_SPECIAL_OPTIONS = {
+    // Echo on one isolated target: 75 (+5% AP), plus 15 (+1% AP) for each of the 5 leftover stacks with no
+    // secondary target = 150 (+10% AP) per proc, the sheet's per-proc value. 12 s cooldown, so 0-2 per fight.
+    "Luden's Echo": [{ kind: "item_scale", label: "Luden's Echo procs", choices: [0, 1, 2], default: 1, display: "buttons" }],
+    // Baleful Blaze: 10 (+1% AP) every 0.5 s for 3 s; the sheet stores one second, 20 (+2% AP). Ability hits refresh it.
+    "Blackfire Torch": [{ kind: "item_scale", label: "Blackfire burn (seconds)", choices: [0, 1, 2, 3, 4, 5, 6], default: 3, display: "buttons" }],
     "Lich Bane": [{ kind: "item_scale", label: "Lich Bane procs", choices: [1, 2, 3, 4, 5, 6], default: 1 }],
     "Essence Reaver": [{ kind: "item_scale", label: "Essence Reaver procs", choices: [1, 2, 3, 4, 5, 6], default: 1 }],
     "Sheen": [{ kind: "item_scale", label: "Sheen procs", choices: [1, 2, 3, 4, 5, 6], default: 1 }],
@@ -68,7 +73,7 @@
   const MID_LANE_QUEST_AP_MULT = 1.08;
   const ITEM_LEVEL_SCALED_EXTRA = { "Hextech Gunblade": [175, 253] };
   const RUNE_OPTIONS = {
-    "Arcane Comet": { label: "Comet activations", damageAtLevel1: 30, damageAtLevel18: 220, apRatio: 10, choices: [0, 1, 2, 3, 4], default: 0 },
+    "Arcane Comet": { label: "Comet activations", damageAtLevel1: 30, damageAtLevel18: 220, apRatio: 10, choices: [0, 1, 2, 3], default: 0, display: "buttons" },
   };
   const PTA_ATTACKS_REQUIRED = 3;
   const PTA_DAMAGE_AT_LEVEL_1 = 40;
@@ -411,7 +416,7 @@
     });
     for (const [runeName, rune] of Object.entries(RUNE_OPTIONS)) {
       extraHitSpecs.push({
-        count: calcState.runes[runeName] ?? rune.default, label: runeName,
+        count: Math.min(calcState.runes[runeName] ?? rune.default, Math.max(...rune.choices)), label: runeName,
         flat: interpolateByLevel(rune.damageAtLevel1, rune.damageAtLevel18, championLevel), ratio: rune.apRatio / 100,
       });
     }
@@ -449,12 +454,18 @@
   // styled like the other selects; it opens a list with AD items on the left and AP items on the right.
   const itemSelect = (listName, slot, current) => `<div class="item-picker">
     <button type="button" class="item-picker-button" data-picker-list="${listName}" data-picker-slot="${slot}"
-      aria-haspopup="listbox" aria-expanded="false" aria-label="${listName} item ${slot + 1}">${
+      aria-haspopup="listbox" aria-expanded="false" aria-label="${listName} item ${slot + 1}">${itemIcon(current)}${
         escapeText(current || (isBootsSlot(listName, slot) ? "(boots slot)" : "—"))}</button></div>`;
+
+  // Item icon from Data Dragon (report/item-icons, listed in expected-gold.json); pseudo-items have none.
+  function itemIcon(name) {
+    const iconPath = name && expectedGold?.item_icons?.[name];
+    return iconPath ? `<img class="item-icon" src="${escapeText(iconPath)}" alt="" loading="lazy">` : "";
+  }
 
   function itemPickerTable(current, bootsOnly) {
     const cell = (name) => (name
-      ? `<td><button type="button" role="option" data-pick-item="${escapeText(name)}" aria-selected="${name === current}">${escapeText(name)}</button></td>`
+      ? `<td><button type="button" role="option" data-pick-item="${escapeText(name)}" aria-selected="${name === current}">${itemIcon(name)}${escapeText(name)}</button></td>`
       : `<td aria-hidden="true"></td>`);
     const emptyRow = (columnSpan) =>
       `<tr><td colspan="${columnSpan}"><button type="button" role="option" data-pick-item="" aria-selected="${!current}">— (empty slot)</button></td></tr>`;
@@ -490,7 +501,18 @@
     (list.querySelector('[aria-selected="true"]') || list.querySelector("button")).focus();
   }
 
+  // A row of number buttons (the site's segmented control). `dataAttribute` is how the change handler
+  // tells which setting it is, e.g. 'data-rune="Arcane Comet"'.
+  let buttonGroupCount = 0;
+  function buttonGroup(label, choices, value, dataAttribute) {
+    const groupName = `calc-buttons-${buttonGroupCount++}`;
+    return `<fieldset class="filter-group calc-field"><legend class="eyebrow">${escapeText(label)}</legend><div class="segmented">${
+      choices.map((choice, index) => `<input type="radio" name="${groupName}" id="${groupName}-${index}" value="${choice}" ${dataAttribute}${
+        choice === value ? " checked" : ""}><label for="${groupName}-${index}">${choice}</label>`).join("")}</div></fieldset>`;
+  }
+
   function renderControls() {
+    buttonGroupCount = 0;
     const champ = calcState.champ;
     const setup = currentSetup();
     const champions = Object.keys(abilityRowsByChampion).sort((first, second) => first.localeCompare(second));
@@ -503,15 +525,7 @@
         return `<label class="toggle"><input type="checkbox" role="switch" data-champ-special="${index}"${isOn ? " checked" : ""}>` +
           `<span class="toggle-track" aria-hidden="true"></span><span>${escapeText(option.label)}</span></label>`;
       }
-      if (option.display === "buttons") {
-        // Number buttons side by side (the site's segmented control).
-        return `<fieldset class="filter-group calc-field"><legend class="eyebrow">${escapeText(option.label)}</legend><div class="segmented">${
-          option.choices.map((choice) => {
-            const inputId = `calc-special-${index}-${choice}`;
-            return `<input type="radio" name="calc-special-${index}" id="${inputId}" value="${choice}" data-champ-special="${index}"${choice === value ? " checked" : ""}>` +
-              `<label for="${inputId}">${choice}</label>`;
-          }).join("")}</div></fieldset>`;
-      }
+      if (option.display === "buttons") return buttonGroup(option.label, option.choices, value, `data-champ-special="${index}"`);
       const choices = option.kind === "shred" ? Object.keys(option.choices) : option.choices;
       return `<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}</span><select data-champ-special="${index}">${optionTags(choices, value)}</select></label>`;
     });
@@ -521,15 +535,21 @@
       if (!selected.has(itemName)) continue;
       for (const option of options) {
         const value = calcState.itemSpecial[itemName] ?? option.default;
-        if (option.kind === "item_stacks") {
+        if (option.display === "buttons") {
+          itemControls.push(buttonGroup(option.label, option.choices, value, `data-item-special="${escapeText(itemName)}"`));
+        } else if (option.kind === "item_stacks") {
           itemControls.push(`<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}: <output>${value}</output></span><input type="range" min="${option.min}" max="${option.max}" value="${value}" data-item-special="${escapeText(itemName)}"></label>`);
         } else {
           itemControls.push(`<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}</span><select data-item-special="${escapeText(itemName)}">${optionTags(option.choices, value)}</select></label>`);
         }
       }
     }
-    const runeControls = Object.entries(RUNE_OPTIONS).map(([runeName, rune]) =>
-      `<label class="calc-field"><span class="eyebrow">${escapeText(rune.label)}</span><select data-rune="${escapeText(runeName)}">${optionTags(rune.choices, calcState.runes[runeName] ?? rune.default)}</select></label>`).join("");
+    const runeControls = Object.entries(RUNE_OPTIONS).map(([runeName, rune]) => {
+      const activations = Math.min(calcState.runes[runeName] ?? rune.default, Math.max(...rune.choices));
+      return rune.display === "buttons"
+        ? buttonGroup(rune.label, rune.choices, activations, `data-rune="${escapeText(runeName)}"`)
+        : `<label class="calc-field"><span class="eyebrow">${escapeText(rune.label)}</span><select data-rune="${escapeText(runeName)}">${optionTags(rune.choices, activations)}</select></label>`;
+    }).join("");
 
     document.getElementById("calc-controls").innerHTML = `
       <label class="calc-field"><span class="eyebrow">Champion</span><select id="calc-champ">${optionTags(champions, champ)}</select></label>
@@ -538,7 +558,7 @@
         `<label><span>${ability}</span><select data-rank="${ability}">${optionTags(Array.from({ length: maxRank + 1 }, (_, rank) => rank), calcState.ranks[ability] || 0)}</select></label>`).join("")}</div>
         <span class="calc-hint">Champion level ${setup.championLevel} (from ability points)</span></div>
       ${championControls.length ? `<h3 class="calc-group-title">${escapeText(champ)} Special</h3>${championControls.join("")}` : ""}
-      ${itemControls.length ? `<h3 class="calc-group-title">Item options</h3>${itemControls.join("")}` : ""}
+      ${itemControls.length ? `<h3 class="calc-group-title">Items</h3>${itemControls.join("")}` : ""}
       <h3 class="calc-group-title">Runes</h3>
       ${runeControls}
       <label class="toggle"><input type="checkbox" id="calc-pta" role="switch"${calcState.pressTheAttack ? " checked" : ""}><span class="toggle-track" aria-hidden="true"></span><span title="Procs on the 3rd attack typed into the combo, then amplifies the rest of the combo by 8%.">Press the Attack</span></label>`;

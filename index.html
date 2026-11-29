@@ -121,7 +121,9 @@ a { color: inherit; }
 .calc-ranks select { padding: 6px 4px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; }
 .calc-group-title { font-size: 18px; margin-top: 8px; }
 #calc-controls { display: flex; flex-direction: column; gap: 12px; }
-#calc-controls .toggle { align-self: flex-start; }.calc-main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+#calc-controls .toggle { align-self: flex-start; }
+/* Number-button rows end at their last button instead of stretching across the sidebar. */
+#calc-controls .calc-field > .segmented { align-self: flex-start; }.calc-main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 .calc-topbar { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
 .calc-topbar .toggle { align-self: center; }
 .calc-builds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
@@ -146,6 +148,8 @@ a { color: inherit; }
 .item-picker-list button:hover, .item-picker-list button:focus-visible { background: var(--chip); }
 .item-picker-list button[aria-selected="true"] { font-weight: 600; background: var(--accent-soft); }
 .item-picker-list tbody tr:hover { background: none; }
+.item-icon { width: 20px; height: 20px; border-radius: 3px; vertical-align: -5px; margin-right: 7px; }
+.item-picker-button .item-icon { margin-right: 8px; }
 .calc-gold-warning { font-weight: 700; font-size: 12.5px; }
 .calc-gold-warning.is-over { color: var(--bad); }
 .calc-gold-warning.is-under { color: #2e9e5b; }
@@ -1926,4 +1930,4 @@ async function boot() {
 }
 boot();
 </script>
-<script src="calculator.js?v=2026-11-28b"></script>
+<script src="calculator.js?v=2026-11-29"></script>
