@@ -50,7 +50,7 @@
     "Luden's Echo": [{ kind: "item_scale", label: "Luden's Echo procs", choices: [0, 1, 2], default: 1, display: "buttons" }],
     // Baleful Blaze: 10 (+1% AP) every 0.5 s for 3 s; the sheet stores one second, 20 (+2% AP). Any combo lands
     // at least one full burn, so the choices start at 3; more ability hits refresh it.
-    "Blackfire Torch": [{ kind: "item_scale", label: "Blackfire burn (seconds)", choices: [3, 4, 5, 6], default: 3, display: "buttons" }],
+    "Blackfire Torch": [{ kind: "item_scale", label: "Blackfire burn (seconds)", choices: [3, 4, 5, 6, 7, 8, 9], default: 3, display: "buttons" }],
     "Lich Bane": [{ kind: "item_scale", label: "Lich Bane procs", choices: [1, 2, 3, 4, 5, 6], default: 1 }],
     "Essence Reaver": [{ kind: "item_scale", label: "Essence Reaver procs", choices: [1, 2, 3, 4, 5, 6], default: 1 }],
     "Sheen": [{ kind: "item_scale", label: "Sheen procs", choices: [1, 2, 3, 4, 5, 6], default: 1 }],
@@ -378,7 +378,7 @@
       lines.push(`Magic: <strong>${pools.magic.toFixed(1)}</strong> raw → effective MR ${effectiveMr.toFixed(1)} (flat pen ${build.flatPen.toFixed(0)}, ${percentPenNote}) → <strong>${magicFinal.toFixed(1)}</strong>`);
     }
     if (pools.physical) {
-      lines.push(`Physical: <strong>${pools.physical.toFixed(1)}</strong> raw → effective armour ${effectiveArmor.toFixed(1)} (flat pen ${build.flatArmorPen.toFixed(0)}, % pen ${(build.percentArmorPen * 100).toFixed(1)}%) → <strong>${physicalFinal.toFixed(1)}</strong>`);
+      lines.push(`Physical: <strong>${pools.physical.toFixed(1)}</strong> raw → effective armor ${effectiveArmor.toFixed(1)} (flat pen ${build.flatArmorPen.toFixed(0)}, % pen ${(build.percentArmorPen * 100).toFixed(1)}%) → <strong>${physicalFinal.toFixed(1)}</strong>`);
     }
     if (build.dmgMult !== 1) lines.push(`Damage multiplier: <strong>${build.dmgMult.toFixed(2)}</strong>`);
     lines.push(`Final damage: <strong>${finalDamage.toFixed(1)}</strong>`);
@@ -611,7 +611,15 @@
       <label class="toggle"><input type="checkbox" id="calc-pta" role="switch"${calcState.pressTheAttack ? " checked" : ""}><span class="toggle-track" aria-hidden="true"></span><span title="Procs on the 3rd attack typed into the combo, then amplifies the rest of the combo by 8%.">Press the Attack</span></label>`;
   }
 
-  function buildCaption(build) { return `${(build.ap * build.apMult).toFixed(0)} AP · ${build.cost.toFixed(0)} gold`; }
+  // "x% + y pen" chip; magic pen always shows, lethality (armor pen) only when the build has some.
+  function penetrationChip(percentPen, flatPen, word) {
+    return `<span class="calc-pen">${(percentPen * 100).toFixed(0)}% + ${flatPen.toFixed(0)} ${word}</span>`;
+  }
+  function buildCaption(build) {
+    const chips = [penetrationChip(build.percentPen, build.flatPen, "pen")];
+    if (build.percentArmorPen || build.flatArmorPen) chips.push(penetrationChip(build.percentArmorPen, build.flatArmorPen, "lethality"));
+    return `${(build.ap * build.apMult).toFixed(0)} AP · ${chips.join(" ")} · ${build.cost.toFixed(0)} gold`;
+  }
 
   // Shop price of the build against the gold a typical player of this champion has earned on reaching
   // this level (median of recent Diamond+ games). Red: the build needs a gold lead. Green: it fits.
@@ -670,7 +678,7 @@
   function renderChart(title, yLabel, series, goldNote) {
     const width = 820;
     const height = 420;
-    const margin = { top: 16, right: 22, bottom: 52, left: 64 };
+    const margin = { top: 16, right: 22, bottom: 52, left: 84 };
     const plotWidth = width - margin.left - margin.right;
     const plotHeight = height - margin.top - margin.bottom;
     const allValues = series.flatMap((line) => line.values);
@@ -699,8 +707,8 @@
       <div class="calc-chart-frame">
         <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeText(title)}">
           ${grid}
-          <text x="${margin.left + plotWidth / 2}" y="${height - 10}" text-anchor="middle" class="calc-axis-label">Enemy resist (armour / MR)</text>
-          <text transform="translate(16 ${margin.top + plotHeight / 2}) rotate(-90)" text-anchor="middle" class="calc-axis-label">${escapeText(yLabel)}</text>
+          <text x="${margin.left + plotWidth / 2}" y="${height - 10}" text-anchor="middle" class="calc-axis-label">Enemy armor/MR</text>
+          <text transform="translate(14, ${margin.top + plotHeight / 2}) rotate(-90)" text-anchor="middle" class="calc-axis-label">${escapeText(yLabel)}</text>
           ${lines}
           <line id="calc-hover-line" y1="${margin.top}" y2="${margin.top + plotHeight}" class="calc-hover-line" visibility="hidden"/>
           <rect x="${margin.left}" y="${margin.top}" width="${plotWidth}" height="${plotHeight}" fill="transparent" id="calc-hover-target"/>
@@ -735,7 +743,7 @@
     const resist = calcState.breakdownResist;
     const columns = [[`Baseline (${baselineLabel})`, baselineBuild, null], ...builds.map(([label, build], index) => [label, build, SERIES_COLORS[index]])];
     document.getElementById("calc-breakdown-body").innerHTML = `
-      <label class="calc-field calc-resist"><span class="eyebrow">Enemy resist (armour / MR): <output>${resist}</output></span>
+      <label class="calc-field calc-resist"><span class="eyebrow">Enemy armor/MR: <output>${resist}</output></span>
         <input type="range" min="0" max="200" value="${resist}" id="calc-breakdown-resist"></label>
       <div class="calc-breakdown-grid">${columns.map(([label, build, color]) => {
         const { rows, lines } = breakdown(setup, build, resist);
