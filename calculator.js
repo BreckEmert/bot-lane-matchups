@@ -99,12 +99,39 @@
   const FALLBACK_BOOTS = ["Sorcerer's Shoes", "Spellslinger's Shoes"];
   const BUILD_LISTS = new Set(["buildA", "buildB", "core"]);
   const isBootsSlot = (listName, slot) => BUILD_LISTS.has(listName) && slot === 0;
-  // The mid lane quest is per build, read from its boots slot: Spellslinger's Shoes only come from the
-  // quest, and the pseudo-item below stands for "quest done, no boots bought" (no stats, no gold).
+  // The mid lane quest is per build, read from its boots slot: upgraded boots (Spellslinger's, Swiftmarch,
+  // ...) only come from a role quest, and the pseudo-item below stands for "quest done, no boots bought"
+  // (no stats, no gold). Bot laners' quest upgrades boots too, so for a bot champion upgraded boots don't
+  // add the mid quest's AP.
   const QUEST_WITHOUT_BOOTS = "Quest complete but no boots";
   const OLD_QUEST_WITHOUT_BOOTS = "Quest complete (no boots)";   // its earlier name, in saved settings
-  const QUEST_BOOTS = new Set(["Spellslinger's Shoes", QUEST_WITHOUT_BOOTS]);
-  const questApBonusFor = (buildNames) => (QUEST_BOOTS.has(buildNames[0]) ? MID_LANE_QUEST_AP_MULT - 1 : 0);
+  const FALLBACK_QUEST_BOOTS = ["Spellslinger's Shoes"];
+  const BOT_POSITION = "BOTTOM";
+  function questApBonusFor(buildNames) {
+    const bootsName = buildNames[0];
+    if (bootsName === QUEST_WITHOUT_BOOTS) return MID_LANE_QUEST_AP_MULT - 1;
+    const upgradedBoots = expectedGold?.quest_boots || FALLBACK_QUEST_BOOTS;
+    const isBotChampion = expectedGold?.champions?.[calcState.champ]?.position === BOT_POSITION;
+    return upgradedBoots.includes(bootsName) && !isBotChampion ? MID_LANE_QUEST_AP_MULT - 1 : 0;
+  }
+
+  // Move speed: (base + flat) × (1 + % bonuses), then the soft caps (80% of speed above 415, 50% above 490).
+  const MOVE_SPEED_FIRST_CAP = 415;
+  const MOVE_SPEED_SECOND_CAP = 490;
+  const MOVE_SPEED_FIRST_CAP_RATIO = 0.8;
+  const MOVE_SPEED_SECOND_CAP_RATIO = 0.5;
+  // Speed that starts once the first ability has hit (Cosmic Drive's Spelldance).
+  const ITEM_MOVE_SPEED_AFTER_FIRST_ABILITY = { "Cosmic Drive": 20 };
+  // Swiftmarch's Noxian Fervor: "Gain 5% of your Move Speed as Adaptive Force". 1 adaptive force = 1 AP or 0.6 AD.
+  const SWIFTMARCH = "Swiftmarch";
+  const SWIFTMARCH_FORCE_PER_MOVE_SPEED = 0.05;
+  const BONUS_AD_PER_ADAPTIVE_FORCE = 0.6;
+  function softCappedMoveSpeed(rawSpeed) {
+    if (rawSpeed <= MOVE_SPEED_FIRST_CAP) return rawSpeed;
+    const firstBand = Math.min(rawSpeed, MOVE_SPEED_SECOND_CAP) - MOVE_SPEED_FIRST_CAP;
+    const secondBand = Math.max(rawSpeed - MOVE_SPEED_SECOND_CAP, 0);
+    return MOVE_SPEED_FIRST_CAP + firstBand * MOVE_SPEED_FIRST_CAP_RATIO + secondBand * MOVE_SPEED_SECOND_CAP_RATIO;
+  }
   let expectedGold = null;          // expected-gold.json: typical gold earned on reaching each level
 
   const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
@@ -124,11 +151,32 @@
   const abilityDamage = (row, apTotal, totalAd, bonusAd) =>
     row.base + row.apRatio * apTotal + row.adRatio * totalAd + row.bonusAdRatio * bonusAd;
 
+  // Move speed before and after the first ability lands: (base + flat) × (1 + %), soft-capped.
+  function buildMoveSpeed(items, baseMoveSpeed) {
+    let flatSpeed = 0;
+    let percentSpeed = 0;
+    let speedAfterFirstAbility = 0;
+    for (const item of items) {
+      const [itemFlatSpeed, itemPercentSpeed] = expectedGold?.item_move_speed?.[item.Item] || [0, 0];
+      flatSpeed += itemFlatSpeed;
+      percentSpeed += itemPercentSpeed;
+      speedAfterFirstAbility += ITEM_MOVE_SPEED_AFTER_FIRST_ABILITY[item.Item] || 0;
+    }
+    return {
+      before: softCappedMoveSpeed((baseMoveSpeed + flatSpeed) * (1 + percentSpeed)),
+      after: softCappedMoveSpeed((baseMoveSpeed + flatSpeed + speedAfterFirstAbility) * (1 + percentSpeed)),
+    };
+  }
+
   // bonusApAmp: AP amps from outside the items (mid lane quest, Syndra's Transcendent) as a fraction, 0.08 = +8%.
-  function summarizeBuild(items, itemMultipliers = {}, itemStackCounts = {}, championLevel = MAX_CHAMPION_LEVEL, bonusApAmp = 0) {
+  // ap is the AP once the first ability has landed; apBeforeFirstAbility differs only by Swiftmarch's force
+  // from the speed Cosmic Drive adds then.
+  function summarizeBuild(items, itemMultipliers = {}, itemStackCounts = {}, championLevel = MAX_CHAMPION_LEVEL, bonusApAmp = 0,
+    baseMoveSpeed = 0) {
     if (!items.length) {
-      return { ap: 0, flatPen: 0, percentPen: 0, apMult: 1, apMultBeforeBurn: 1, dmgMult: 1, bonusAd: 0, critChance: 0, critDamage: 0,
-        flatArmorPen: 0, percentArmorPen: 0, extras: emptyExtras(), cost: 0 };
+      return { ap: 0, apBeforeFirstAbility: 0, flatPen: 0, percentPen: 0, apMult: 1, apMultBeforeBurn: 1, dmgMult: 1, bonusAd: 0,
+        critChance: 0, critDamage: 0, flatArmorPen: 0, percentArmorPen: 0, extras: emptyExtras(), cost: 0,
+        moveSpeed: baseMoveSpeed, moveSpeedBeforeFirstAbility: baseMoveSpeed, swiftmarchForce: 0, swiftmarchAdaptive: "" };
     }
     const sum = (field) => items.reduce((total, item) => total + (Number(item[field]) || 0), 0);
     let ap = sum("AP");
@@ -164,10 +212,28 @@
       pool.baseAdRatio += (ITEM_BASE_AD_SCALING[item.Item] || 0) * count;
       pool.critFlat += (ITEM_CRIT_SCALED_FLAT[item.Item] || 0) * count;
     }
+    const moveSpeed = buildMoveSpeed(items, baseMoveSpeed);
+    // Swiftmarch's adaptive force is bonus AP (so AP amps multiply it), or bonus AD when that is the larger stat.
+    let bonusAd = sum("AD");
+    let apBeforeFirstAbility = ap;
+    let swiftmarchForce = 0;
+    let swiftmarchAdaptive = "";
+    if (items.some((item) => item.Item === SWIFTMARCH)) {
+      swiftmarchForce = SWIFTMARCH_FORCE_PER_MOVE_SPEED * moveSpeed.after;
+      if (bonusAd > ap * apMult) {
+        swiftmarchAdaptive = "AD";
+        bonusAd += BONUS_AD_PER_ADAPTIVE_FORCE * swiftmarchForce;
+      } else {
+        swiftmarchAdaptive = "AP";
+        apBeforeFirstAbility = ap + SWIFTMARCH_FORCE_PER_MOVE_SPEED * moveSpeed.before;
+        ap += swiftmarchForce;
+      }
+    }
     return {
-      ap, flatPen: sum("FlatPen"), percentPen: 1 - percentFactor, apMult, apMultBeforeBurn: apMult - burnApAmp, dmgMult,
-      bonusAd: sum("AD"), critChance: Math.min(sum("CritChance"), 100) / 100, critDamage: sum("CritDamage") / 100,
+      ap, apBeforeFirstAbility, flatPen: sum("FlatPen"), percentPen: 1 - percentFactor, apMult, apMultBeforeBurn: apMult - burnApAmp,
+      dmgMult, bonusAd, critChance: Math.min(sum("CritChance"), 100) / 100, critDamage: sum("CritDamage") / 100,
       flatArmorPen: sum("FlatArmorPen"), percentArmorPen: 1 - armorFactor, extras, cost: sum("Cost"),
+      moveSpeed: moveSpeed.after, moveSpeedBeforeFirstAbility: moveSpeed.before, swiftmarchForce, swiftmarchAdaptive,
     };
   }
 
@@ -194,10 +260,11 @@
     const onHit = ON_HIT_PASSIVES[champ];
     let attacksSoFar = 0;
     let amp = 1;
-    let targetBurning = false;
+    // Until an ability has hit: no Blackfire burn (its AP amp) and no Cosmic Drive speed (Swiftmarch's force).
+    let abilityHasHit = false;
     for (let position = 0; position < combo.length; position++) {
       const token = combo[position];
-      const apTotal = build.ap * (targetBurning ? build.apMult : build.apMultBeforeBurn);
+      const apTotal = abilityHasHit ? build.ap * build.apMult : build.apBeforeFirstAbility * build.apMultBeforeBurn;
       if (token === ATTACK_TOKEN) {
         attacksSoFar += 1;
         yield ["Basic attack", "physical", totalAd * critExpectation(build) * amp];
@@ -225,7 +292,7 @@
       let label = `${token} (rank ${rank})`;
       if (count !== 1) label += ` ×${formatCount(count)}`;
       yield [label, row.damageType, abilityDamage(row, apTotal, totalAd, bonusAd) * count * amp];
-      targetBurning = true;
+      abilityHasHit = true;
     }
   }
 
@@ -362,15 +429,29 @@
     const magicFinal = applyResist(pools.magic, resist, build.flatPen, magicPercentPen);
     const physicalFinal = applyResist(pools.physical, resist, build.flatArmorPen, build.percentArmorPen);
     const finalDamage = (magicFinal + physicalFinal) * build.dmgMult;
+    const firstAbilityAp = build.apBeforeFirstAbility * build.apMultBeforeBurn;
+    const firstAbilityReasons = [];
+    if (build.apMultBeforeBurn !== build.apMult) firstAbilityReasons.push("Blackfire's burn");
+    if (build.apBeforeFirstAbility !== build.ap) firstAbilityReasons.push("Cosmic Drive's speed");
     let percentPenNote = `% pen ${(magicPercentPen * 100).toFixed(1)}%`;
     if (setup.bonusPercentPen) percentPenNote += ` (incl. ${(setup.bonusPercentPen * 100).toFixed(1)}% shred)`;
 
     const lines = [
       `Total AP: <strong>${apTotal.toFixed(0)}</strong>` + (build.apMult !== 1 ? ` (${build.ap.toFixed(0)} × ${build.apMult.toFixed(2)})` : "")
-        + (build.apMultBeforeBurn !== build.apMult
-          ? `; first ability ${(build.ap * build.apMultBeforeBurn).toFixed(0)} (× ${build.apMultBeforeBurn.toFixed(2)}, before Blackfire's burn)` : ""),
+        + (firstAbilityAp.toFixed(0) !== apTotal.toFixed(0)
+          ? `; first ability ${firstAbilityAp.toFixed(0)} (before ${firstAbilityReasons.join(" and ")})` : ""),
       `Total AD: <strong>${totalAd.toFixed(1)}</strong> (${baseAd.toFixed(1)} base from ${build.cost.toFixed(0)} gold + ${build.bonusAd.toFixed(0)} bonus)`,
     ];
+    if (build.moveSpeed) {
+      let speedLine = `Move speed: <strong>${build.moveSpeed.toFixed(0)}</strong>`;
+      if (build.moveSpeedBeforeFirstAbility !== build.moveSpeed) speedLine += ` (${build.moveSpeedBeforeFirstAbility.toFixed(0)} before the first ability)`;
+      if (build.swiftmarchForce) {
+        const statGain = build.swiftmarchAdaptive === "AD"
+          ? `${(BONUS_AD_PER_ADAPTIVE_FORCE * build.swiftmarchForce).toFixed(1)} bonus AD` : `${build.swiftmarchForce.toFixed(1)} AP`;
+        speedLine += ` · Swiftmarch: +${statGain}`;
+      }
+      lines.push(speedLine);
+    }
     if (build.critChance) {
       lines.push(`Crit chance: <strong>${(build.critChance * 100).toFixed(0)}%</strong> (crit deals ${((BASE_CRIT_MULTIPLIER + build.critDamage) * 100).toFixed(0)}%, so critable hits average ×${critExpectation(build).toFixed(3)})`);
     }
@@ -461,7 +542,9 @@
     const availableAbilities = new Set((abilityRowsByChampion[champ] || []).map((row) => row.ability));
     const combo = calcState.combo.replace(/\s/g, "").toUpperCase().split("")
       .filter((token) => token === ATTACK_TOKEN || availableAbilities.has(token));
-    return { champ, combo, ranks, championLevel, abilityMultipliers, extraHitSpecs, bonusPercentPen, championApBonus, pressTheAttack: calcState.pressTheAttack };
+    const baseMoveSpeed = expectedGold?.champion_move_speed?.[champ] || 0;
+    return { champ, combo, ranks, championLevel, abilityMultipliers, extraHitSpecs, bonusPercentPen, championApBonus, baseMoveSpeed,
+      pressTheAttack: calcState.pressTheAttack };
   }
 
   const selectedItemNames = () => (calcState.mode === MODE_BUILDS
@@ -764,7 +847,7 @@
     const { itemMultipliers, itemStackCounts } = itemOptionValues();
     // Each build gets the quest's +8% AP from its own boots slot (a next-item build from the core's).
     const summarize = (names) => summarizeBuild(itemsFromNames(names), itemMultipliers, itemStackCounts, setup.championLevel,
-      questApBonusFor(names) + setup.championApBonus);
+      questApBonusFor(names) + setup.championApBonus, setup.baseMoveSpeed);
 
     let builds;
     let baselineBuild;
@@ -937,7 +1020,7 @@
     const setup = currentSetup();
     const { itemMultipliers, itemStackCounts } = itemOptionValues();
     const summarize = (names) => summarizeBuild(itemsFromNames(names), itemMultipliers, itemStackCounts, setup.championLevel,
-      questApBonusFor(names) + setup.championApBonus);
+      questApBonusFor(names) + setup.championApBonus, setup.baseMoveSpeed);
     if (calcState.mode === MODE_BUILDS) {
       return ["no items", summarizeBuild([]), [["Build A", summarize(calcState.buildA)], ["Build B", summarize(calcState.buildB)]]];
     }
