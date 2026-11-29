@@ -305,6 +305,32 @@
     buildDamage.map((value, index) => (baselineDamage[index] <= 0 ? 0 : (value / baselineDamage[index] - 1) * 100));
   const itemsFromNames = (names) => names.filter(Boolean).map((name) => itemByName[name]).filter(Boolean);
 
+  // Buying an item uses up its components, as in the shop: each part of its recipe is taken from the
+  // held items if there, otherwise that part's own parts are looked for (two Amplifying Tomes can stand
+  // in for a Lost Chapter). Consumed slots are blanked, not removed, so slot 1 stays the boots slot.
+  function consumeComponents(heldNames, itemName, consumed) {
+    for (const part of expectedGold?.item_recipes?.[itemName] || []) {
+      const slot = heldNames.indexOf(part);
+      if (slot >= 0) {
+        heldNames[slot] = "";
+        consumed.push(part);
+      } else {
+        consumeComponents(heldNames, part, consumed);
+      }
+    }
+  }
+
+  // The core build plus one next-item option, with the option's components taken out of the core.
+  function coreWithOption(optionName) {
+    const names = [...calcState.core];
+    const consumed = [];
+    if (optionName) {
+      consumeComponents(names, optionName, consumed);
+      names.push(optionName);
+    }
+    return { names, consumed };
+  }
+
   function breakdown(setup, build, resist) {
     const rows = [];
     for (const [label, damageType, damage] of walkCombo(setup.champ, setup.combo, setup.ranks, setup.championLevel, build, setup.abilityMultipliers, setup.pressTheAttack)) {
@@ -464,6 +490,9 @@
       aria-haspopup="listbox" aria-expanded="false" aria-label="${listName} item ${slot + 1}">${itemIcon(current)}${
         escapeText(current || (isBootsSlot(listName, slot) ? "(boots slot)" : "—"))}</button></div>`;
 
+  // "component", "final", or "other" for pseudo-items, from expected-gold.json.
+  function itemTier(name) { return expectedGold?.item_tiers?.[name] || "other"; }
+
   // Item icon from Data Dragon (report/item-icons, listed in expected-gold.json); pseudo-items have none.
   function itemIcon(name) {
     const iconPath = name && expectedGold?.item_icons?.[name];
@@ -472,7 +501,7 @@
 
   function itemPickerTable(current, bootsOnly) {
     const cell = (name) => (name
-      ? `<td><button type="button" role="option" data-pick-item="${escapeText(name)}" aria-selected="${name === current}">${itemIcon(name)}${escapeText(name)}</button></td>`
+      ? `<td class="tier-${itemTier(name)}"><button type="button" role="option" data-pick-item="${escapeText(name)}" aria-selected="${name === current}">${itemIcon(name)}${escapeText(name)}</button></td>`
       : `<td aria-hidden="true"></td>`);
     const emptyRow = (columnSpan) =>
       `<tr><td colspan="${columnSpan}"><button type="button" role="option" data-pick-item="" aria-selected="${!current}">— (empty slot)</button></td></tr>`;
@@ -611,8 +640,12 @@
         <div class="calc-build"><h3>Next item options</h3>
           <div class="calc-slots">${calcState.options.map((name, slot) =>
             `<div class="calc-option" style="--series:${SERIES_COLORS[slot]}">${itemSelect("options", slot, name)}</div>`).join("")}</div>
-          ${calcState.options.filter(Boolean).map((name) => `<p class="calc-hint tabular">${escapeText(name)}: ${Number(itemByName[name]?.Cost || 0).toFixed(0)} gold</p>
-            ${goldWarning([...calcState.core, name], championLevel)}`).join("")}</div>`;
+          ${calcState.options.filter(Boolean).map((name) => {
+            const { names, consumed } = coreWithOption(name);
+            const replacesNote = consumed.length ? ` · replaces ${consumed.map(escapeText).join(", ")}` : "";
+            return `<p class="calc-hint tabular">${escapeText(name)}: ${Number(itemByName[name]?.Cost || 0).toFixed(0)} gold${replacesNote}</p>
+              ${goldWarning(names, championLevel)}`;
+          }).join("")}</div>`;
     }
   }
 
@@ -723,7 +756,7 @@
     } else {
       baselineBuild = summarize(calcState.core);
       baselineLabel = "core build";
-      builds = calcState.options.map((optionName) => [optionName || "(No item)", summarize([...calcState.core, optionName])]);
+      builds = calcState.options.map((optionName) => [optionName || "(No item)", summarize(coreWithOption(optionName).names)]);
     }
 
     renderControls();
@@ -883,7 +916,7 @@
       return ["no items", summarizeBuild([]), [["Build A", summarize(calcState.buildA)], ["Build B", summarize(calcState.buildB)]]];
     }
     return ["core build", summarize(calcState.core),
-      calcState.options.map((optionName) => [optionName || "(No item)", summarize([...calcState.core, optionName])])];
+      calcState.options.map((optionName) => [optionName || "(No item)", summarize(coreWithOption(optionName).names)])];
   }
 
   // ---------------------------------------------------------------- page switching
@@ -904,7 +937,10 @@
     itemByName = Object.fromEntries(payload.items.map((item) => [item.Item, item]));
     const isAdItem = (item) => Number(item.AD) > 0 || Number(item.CritChance) > 0 || Number(item.FlatArmorPen) > 0
       || Number(item.PercentArmorPen) > 0 || ITEM_EXTRA_DAMAGE_TYPE[item.Item] === "physical";
-    const namesAtoZ = (items) => items.map((item) => item.Item).sort((first, second) => first.localeCompare(second));
+    // Lists sort components first, then completed items, then the rest (pen presets), A-Z within each.
+    const TIER_ORDER = { component: 0, final: 1, other: 2 };
+    const namesAtoZ = (items) => items.map((item) => item.Item).sort((first, second) =>
+      (TIER_ORDER[itemTier(first)] - TIER_ORDER[itemTier(second)]) || first.localeCompare(second));
     // expected-gold.json carries the gold warning, each champion's level-11 defaults and the boots list.
     // It is optional: without it the calculator still works.
     try {
