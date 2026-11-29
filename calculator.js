@@ -30,11 +30,31 @@
     if (previousToken === ATTACK_TOKEN) return false;
     return !onHit.triggeringAbilities || onHit.triggeringAbilities.includes(previousToken);
   }
+  // Breakdown names for rows that stand in for a real key (D is Aurelion Sol's R when empowered).
+  const ABILITY_DISPLAY_NAMES = { "Aurelion Sol|D": "R: The Skies Descend" };
   const RANK_ALIASES = {
     "Mel": { S: "R", F: "E" },
     "Twitch": { X: "E", Y: "E" },
-    "Aurelion Sol": { B: "Q" },
+    "Aurelion Sol": { B: "Q", D: "R" },
   };
+  // Damage that grows with crit chance without critting. The wiki gives a range, "increased by 0% − 80%
+  // (+ 0% − 24% with Infinity Edge) based on critical strike chance", read here as linear in crit chance.
+  const INFINITY_EDGE = "Infinity Edge";
+  // Added to the hit's AD ratio (Headshot: 60-80% AD, plus up to 80% (104% with IE) more).
+  const CRIT_CHANCE_AD_RATIO = { "Caitlyn|P": { perCritChance: 0.80, withInfinityEdge: 0.24 } };
+  // Multiplies the whole hit.
+  const CRIT_CHANCE_DAMAGE_INCREASE = {
+    "Caitlyn|R": { perCritChance: 0.30, withInfinityEdge: 0.09 },
+    "Tristana|E": { perCritChance: 0.40, withInfinityEdge: 0.12 },
+  };
+  const critChanceScaling = (scaling, build) =>
+    build.critChance * (scaling.perCritChance + (build.hasInfinityEdge ? scaling.withInfinityEdge : 0));
+  // Ults that deal no damage but give bonus AD to everything after them in the combo (Spray and Pray, 6 s).
+  const ULT_BONUS_AD_BY_RANK = { "Twitch": [30, 45, 60] };
+  const ultBonusAd = (champ, ranks) => (ranks.R > 0 ? ULT_BONUS_AD_BY_RANK[champ]?.[ranks.R - 1] || 0 : 0);
+  // Stardust: Breath of Light's burst adds "(3.1% Stardust)% of the target's maximum health", i.e. 0.031%
+  // of max health per Stardust.
+  const STARDUST_MAX_HEALTH_FRACTION = 0.031 / 100;
 
   const CHAMPION_SPECIAL_OPTIONS = {
     "Syndra": [
@@ -59,10 +79,35 @@
       requiresComboAbility: { X: "E", Y: "E" },
     }],
     // Breath of Light deals its damage per second; the burst (B) lands once per full second on the target.
-    "Aurelion Sol": [{
-      kind: "scale", ability: "Q", label: "Seconds of Q (Breath of Light)", choices: [0, 1, 2, 3, 4, 5, 6, 7], default: 3,
-      display: "buttons", burstAbility: "B", burstLabel: "Q burst",
-    }],
+    // Stardust adds a %-max-health part to every burst, so it needs the enemy's max health.
+    // Flying (Astral Flight) raises the beam's damage by 8-12% with W's rank; the burst is left out.
+    // The Skies Descend is the empowered R, ready after 75 Stardust since the last one.
+    "Aurelion Sol": [
+      {
+        kind: "scale", ability: "Q", label: "Seconds of Q (Breath of Light)", choices: [0, 1, 2, 3, 4, 5, 6, 7], default: 3,
+        display: "buttons", burstAbility: "B", burstLabel: "Q burst",
+      },
+      { kind: "stardust", label: "Stardust", choices: [0, 25, 50, 75, 100, 150, 200, 300], default: 50, display: "buttons" },
+      { kind: "enemy_health", label: "Enemy max health", choices: [1500, 2000, 2500, 3000, 3500, 4000], default: 2500, display: "buttons" },
+      {
+        kind: "ability_amp", toggle: true, ability: "Q", rankedBy: "W", ampByRank: [1.08, 1.09, 1.10, 1.11, 1.12],
+        label: "Flying (W): Q beam +8–12%", choices: { "Off": 0, "On": 1 }, default: "Off", note: "flying",
+      },
+      {
+        kind: "replace_ability", toggle: true, from: "R", to: "D", label: "R is The Skies Descend",
+        choices: { "Off": 0, "On": 1 }, default: "Off",
+      },
+    ],
+    // Tormented Shadow: per second, raised 0-100% by the target's missing health. Soul Shackles hits
+    // again when the tether holds 3 s.
+    "Morgana": [
+      { kind: "scale", ability: "W", label: "Seconds of W (Tormented Shadow)", choices: [0, 1, 2, 3, 4, 5], default: 3, display: "buttons" },
+      {
+        kind: "ability_amp", ability: "W", label: "Target missing health (W +0–100%)",
+        choices: { "0%": 1, "25%": 1.25, "50%": 1.5, "75%": 1.75 }, default: "0%", note: "missing health",
+      },
+      { kind: "scale", ability: "R", label: "Soul Shackles hits (2 = tether held)", choices: [1, 2], default: 2, display: "buttons" },
+    ],
     "Evelynn": [{
       kind: "shred", label: "W (Allure) MR shred",
       choices: { "Off": 0, "On – W1 (−35%)": 0.35, "On – W2 (−37.5%)": 0.375, "On – W3 (−40%)": 0.40, "On – W4 (−42.5%)": 0.425, "On – W5 (−45%)": 0.45 },
@@ -201,7 +246,7 @@
     baseMoveSpeed = 0) {
     if (!items.length) {
       return { ap: 0, apBeforeFirstAbility: 0, flatPen: 0, percentPen: 0, apMult: 1, apMultBeforeBurn: 1, dmgMult: 1, bonusAd: 0,
-        critChance: 0, critDamage: 0, flatArmorPen: 0, percentArmorPen: 0, extras: emptyExtras(), cost: 0,
+        critChance: 0, critDamage: 0, hasInfinityEdge: false, flatArmorPen: 0, percentArmorPen: 0, extras: emptyExtras(), cost: 0,
         moveSpeed: baseMoveSpeed, moveSpeedBeforeFirstAbility: baseMoveSpeed, swiftmarchForce: 0, swiftmarchAdaptive: "" };
     }
     const sum = (field) => items.reduce((total, item) => total + (Number(item[field]) || 0), 0);
@@ -256,6 +301,7 @@
       }
     }
     return {
+      hasInfinityEdge: items.some((item) => item.Item === INFINITY_EDGE),
       ap, apBeforeFirstAbility, flatPen: sum("FlatPen"), percentPen: 1 - percentFactor, apMult, apMultBeforeBurn: apMult - burnApAmp,
       dmgMult, bonusAd, critChance: Math.min(sum("CritChance"), 100) / 100, critDamage: sum("CritDamage") / 100,
       flatArmorPen: sum("FlatArmorPen"), percentArmorPen: 1 - armorFactor, extras, cost: sum("Cost"),
@@ -280,9 +326,10 @@
   const formatCount = (count) => String(Number(count.toPrecision(6)));
 
   // Each hit of the combo in order: [label, damageType, damage].
-  function* walkCombo(champ, combo, ranks, championLevel, build, abilityMultipliers, pressTheAttack) {
-    const bonusAd = build.bonusAd;
-    const totalAd = estimateBaseAd(build.cost) + bonusAd;
+  // abilityAmps: ability -> [multiplier, note] from champion options (Morgana's missing health, Aurelion Sol's flight).
+  function* walkCombo(champ, combo, ranks, championLevel, build, abilityMultipliers, pressTheAttack, abilityAmps = {}) {
+    let bonusAd = build.bonusAd;
+    let totalAd = estimateBaseAd(build.cost) + bonusAd;
     const onHit = ON_HIT_PASSIVES[champ];
     let attacksSoFar = 0;
     let amp = 1;
@@ -298,6 +345,8 @@
           const row = getAbilityRow(champ, onHit.ability, rankFor(onHit.ability, ranks, championLevel));
           if (row) {
             let hit = abilityDamage(row, apTotal, totalAd, bonusAd);
+            const critAdRatio = CRIT_CHANCE_AD_RATIO[`${champ}|${onHit.ability}`];
+            if (critAdRatio) hit += critChanceScaling(critAdRatio, build) * totalAd;
             if (ABILITIES_THAT_CRIT.has(`${champ}|${onHit.ability}`)) hit *= critExpectation(build);
             yield [`Passive (${onHit.ability})`, row.damageType, hit * amp];
           }
@@ -311,12 +360,31 @@
       }
       const rank = rankFor(token, ranks, championLevel);
       if (rank <= 0) continue;
+      if (token === "R" && ULT_BONUS_AD_BY_RANK[champ]) {
+        const gainedAd = ultBonusAd(champ, ranks);
+        bonusAd += gainedAd;
+        totalAd += gainedAd;
+        yield [`R (rank ${rank}): +${gainedAd} bonus AD from here on`, "physical", 0];
+        continue;
+      }
       const row = getAbilityRow(champ, token, rank);
       if (!row) continue;
       const count = abilityCount(champ, token, abilityMultipliers, build);
-      let label = `${token} (rank ${rank})`;
+      let label = `${ABILITY_DISPLAY_NAMES[`${champ}|${token}`] || token} (rank ${rank})`;
       if (count !== 1) label += ` ×${formatCount(count)}`;
-      yield [label, row.damageType, abilityDamage(row, apTotal, totalAd, bonusAd) * count * amp];
+      let hit = abilityDamage(row, apTotal, totalAd, bonusAd) * count * amp;
+      const critIncrease = CRIT_CHANCE_DAMAGE_INCREASE[`${champ}|${token}`];
+      if (critIncrease && build.critChance) {
+        const increase = critChanceScaling(critIncrease, build);
+        hit *= 1 + increase;
+        label += ` (+${(increase * 100).toFixed(1)}% from crit chance)`;
+      }
+      const [abilityAmp, ampNote] = abilityAmps[token] || [1, ""];
+      if (abilityAmp !== 1) {
+        hit *= abilityAmp;
+        label += ` (${ampNote} ×${formatCount(abilityAmp)})`;
+      }
+      yield [label, row.damageType, hit];
       abilityHasHit = true;
     }
   }
@@ -337,7 +405,10 @@
       if (rank <= 0) continue;
       const row = getAbilityRow(champ, spec.ability, rank);
       if (!row) continue;
-      yield [`${spec.label} ×${formatCount(spec.count)}`, row.damageType, abilityDamage(row, apTotal, totalAd, bonusAd) * spec.count, row, spec.count, spec];
+      // extraBonusAd: a combo buff active when this part lands (Twitch's R before E).
+      const specBonusAd = bonusAd + (spec.extraBonusAd || 0);
+      const specTotalAd = totalAd + (spec.extraBonusAd || 0);
+      yield [`${spec.label} ×${formatCount(spec.count)}`, row.damageType, abilityDamage(row, apTotal, specTotalAd, specBonusAd) * spec.count, row, spec.count, spec];
     }
   }
 
@@ -346,7 +417,7 @@
 
   function comboDamageByType(setup, build) {
     const pools = Object.fromEntries(DAMAGE_TYPES.map((damageType) => [damageType, 0]));
-    for (const [, damageType, damage] of walkCombo(setup.champ, setup.combo, setup.ranks, setup.championLevel, build, setup.abilityMultipliers, setup.pressTheAttack)) {
+    for (const [, damageType, damage] of walkCombo(setup.champ, setup.combo, setup.ranks, setup.championLevel, build, setup.abilityMultipliers, setup.pressTheAttack, setup.abilityAmps)) {
       pools[damageType] += damage;
     }
     for (const [, damageType, damage] of extraHits(setup.champ, setup.ranks, setup.championLevel, build, setup.extraHitSpecs)) {
@@ -433,7 +504,7 @@
 
   function breakdown(setup, build, resist) {
     const rows = [];
-    for (const [label, damageType, damage] of walkCombo(setup.champ, setup.combo, setup.ranks, setup.championLevel, build, setup.abilityMultipliers, setup.pressTheAttack)) {
+    for (const [label, damageType, damage] of walkCombo(setup.champ, setup.combo, setup.ranks, setup.championLevel, build, setup.abilityMultipliers, setup.pressTheAttack, setup.abilityAmps)) {
       rows.push([label, damageType, damage]);
     }
     const procAmpNote = setup.procAmp !== 1 ? " (Press the Attack)" : "";
@@ -548,30 +619,65 @@
     for (const [alias, sourceAbility] of Object.entries(RANK_ALIASES[champ] || {})) ranks[alias] = ranks[sourceAbility];
 
     const availableAbilities = new Set((abilityRowsByChampion[champ] || []).map((row) => row.ability));
-    const combo = calcState.combo.replace(/\s/g, "").toUpperCase().split("")
+    if (ULT_BONUS_AD_BY_RANK[champ]) availableAbilities.add("R");   // no damage row, but it buffs what follows
+    let combo = calcState.combo.replace(/\s/g, "").toUpperCase().split("")
       .filter((token) => token === ATTACK_TOKEN || availableAbilities.has(token));
 
     const abilityMultipliers = {};
+    const abilityAmps = {};   // ability -> [multiplier, note]
     const extraHitSpecs = [];
     let bonusPercentPen = 0;
     let championApBonus = 0;   // a champion's own AP amp (Syndra's Transcendent), on every build
+    let burstCount = 0;
+    let stardust = 0;
+    let enemyMaxHealth = 0;
     const chosen = calcState.specialByChampion[champ] || {};
-    (CHAMPION_SPECIAL_OPTIONS[champ] || []).forEach((option, index) => {
-      const value = chosen[index] ?? option.default;
+    const options = CHAMPION_SPECIAL_OPTIONS[champ] || [];
+    const optionValue = (option, index) => chosen[index] ?? option.default;
+    const typedCombo = combo;
+    // Ability swaps first, so every other option sees the combo as it will be played.
+    options.forEach((option, index) => {
+      if (option.kind === "replace_ability" && optionValue(option, index) !== "Off") {
+        combo = combo.map((token) => (token === option.from ? option.to : token));
+      }
+    });
+    options.forEach((option, index) => {
+      const value = optionValue(option, index);
       if (option.kind === "scale") {
         abilityMultipliers[option.ability] = value;
         if (option.burstAbility && combo.includes(option.ability)) {
-          extraHitSpecs.push({ count: Math.floor(value), ability: option.burstAbility, label: option.burstLabel });
+          burstCount = Math.floor(value);
+          extraHitSpecs.push({ count: burstCount, ability: option.burstAbility, label: option.burstLabel });
         }
       } else if (option.kind === "stacks" && option.abilities) {
         for (const [ability, label] of Object.entries(option.abilities)) {
           const neededAbility = option.requiresComboAbility?.[ability];
-          if (!neededAbility || combo.includes(neededAbility)) extraHitSpecs.push({ count: value, ability, label });
+          if (neededAbility && !combo.includes(neededAbility)) continue;
+          const spec = { count: value, ability, label };
+          // Twitch's R buffs the E parts when it comes before E in the combo.
+          const ultPosition = combo.indexOf("R");
+          if (neededAbility && ULT_BONUS_AD_BY_RANK[champ] && ultPosition >= 0 && ultPosition < combo.indexOf(neededAbility)) {
+            spec.extraBonusAd = ultBonusAd(champ, ranks);
+            if (spec.extraBonusAd) spec.label += " (after R)";
+          }
+          extraHitSpecs.push(spec);
         }
       } else if (option.kind === "stacks") extraHitSpecs.push({ count: value, ability: option.ability, label: option.label });
       else if (option.kind === "shred") bonusPercentPen = combinePercent(bonusPercentPen, option.choices[value] ?? 0);
       else if (option.kind === "ap_amp") championApBonus += (option.choices[value] ?? 1) - 1;
+      else if (option.kind === "ability_amp") {
+        let multiplier = option.choices[value] ?? 1;
+        if (option.ampByRank) multiplier = multiplier && ranks[option.rankedBy] > 0 ? option.ampByRank[ranks[option.rankedBy] - 1] : 1;
+        if (multiplier !== 1) abilityAmps[option.ability] = [multiplier, option.note];
+      } else if (option.kind === "stardust") stardust = value;
+      else if (option.kind === "enemy_health") enemyMaxHealth = value;
     });
+    if (stardust && burstCount) {
+      extraHitSpecs.push({
+        count: burstCount, label: `Q burst Stardust (${stardust} × 0.031% of ${enemyMaxHealth} health)`,
+        flat: stardust * STARDUST_MAX_HEALTH_FRACTION * enemyMaxHealth, ratio: 0, damageType: "magic",
+      });
+    }
     for (const [runeName, rune] of Object.entries(RUNE_OPTIONS)) {
       extraHitSpecs.push({
         count: Math.min(calcState.runes[runeName] ?? rune.default, Math.max(...rune.choices)), label: runeName,
@@ -583,7 +689,7 @@
     // they get it whenever the combo reaches the third attack.
     const attacksInCombo = combo.filter((token) => token === ATTACK_TOKEN).length;
     const procAmp = calcState.pressTheAttack && attacksInCombo >= PTA_ATTACKS_REQUIRED ? 1 + PTA_DAMAGE_AMP : 1;
-    return { champ, combo, ranks, championLevel, abilityMultipliers, extraHitSpecs, bonusPercentPen, championApBonus, baseMoveSpeed,
+    return { champ, combo, typedCombo, ranks, championLevel, abilityMultipliers, abilityAmps, extraHitSpecs, bonusPercentPen, championApBonus, baseMoveSpeed,
       procAmp, pressTheAttack: calcState.pressTheAttack };
   }
 
@@ -689,14 +795,15 @@
     const chosen = calcState.specialByChampion[champ] || {};
     const championControls = (CHAMPION_SPECIAL_OPTIONS[champ] || []).map((option, index) => {
       const value = chosen[index] ?? option.default;
-      if (option.kind === "ap_amp") {
+      if (option.kind === "ap_amp" || option.toggle) {
         // An on/off switch, like Press the Attack.
-        const isOn = (option.choices[value] ?? 1) !== 1;   // same lookup as the damage math
+        const isOn = value !== "Off";
         return `<label class="toggle"><input type="checkbox" role="switch" data-champ-special="${index}"${isOn ? " checked" : ""}>` +
           `<span class="toggle-track" aria-hidden="true"></span><span>${escapeText(option.label)}</span></label>`;
       }
       if (option.display === "buttons") return buttonGroup(option.label, option.choices, value, `data-champ-special="${index}"`);
-      const choices = option.kind === "shred" ? Object.keys(option.choices) : option.choices;
+      // Labelled choices ({label: value}) list their labels; the label is what gets saved.
+      const choices = Array.isArray(option.choices) ? option.choices : Object.keys(option.choices);
       return `<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}</span><select data-champ-special="${index}">${optionTags(choices, value)}</select></label>`;
     });
     const itemControls = [];
@@ -932,7 +1039,7 @@
     const scalingParts = [];
     if (comboApRatio) scalingParts.push(`${(comboApRatio * 100).toFixed(0)}% AP`);
     if (comboAdRatio) scalingParts.push(`${(comboAdRatio * 100).toFixed(0)}% AD`);
-    const title = `${setup.champ} ${setup.combo.join("")} (${comboBase.toFixed(0)} base dmg + ${scalingParts.join(" + ") || "no scaling"})`;
+    const title = `${setup.champ} ${setup.typedCombo.join("")} (${comboBase.toFixed(0)} base dmg + ${scalingParts.join(" + ") || "no scaling"})`;
     const yLabel = `% damage increase vs ${baselineLabel}`;
     const goldNote = calcState.controlForGold && cheapestGold > 0 ? `Normalised to ${cheapestGold.toFixed(0)} gold: the pricier option is scaled down by how much more it costs.` : "";
     renderChart(title, yLabel, series, goldNote);
@@ -961,11 +1068,11 @@
         const option = CHAMPION_SPECIAL_OPTIONS[calcState.champ][Number(input.dataset.champSpecial)];
         calcState.specialByChampion[calcState.champ] = calcState.specialByChampion[calcState.champ] || {};
         let value;
-        if (option.kind === "ap_amp") {
+        if (option.kind === "ap_amp" || option.toggle) {
           // The switch: on picks the one choice that isn't "Off".
           value = input.checked ? Object.keys(option.choices).find((label) => label !== "Off") : "Off";
         } else {
-          value = option.kind === "shred" ? input.value : Number(input.value);
+          value = Array.isArray(option.choices) ? Number(input.value) : input.value;
         }
         calcState.specialByChampion[calcState.champ][input.dataset.champSpecial] = value;
       } else if (input.dataset.itemSpecial) calcState.itemSpecial[input.dataset.itemSpecial] = Number(input.value);
