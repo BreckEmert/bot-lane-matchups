@@ -611,14 +611,14 @@
       <label class="toggle"><input type="checkbox" id="calc-pta" role="switch"${calcState.pressTheAttack ? " checked" : ""}><span class="toggle-track" aria-hidden="true"></span><span title="Procs on the 3rd attack typed into the combo, then amplifies the rest of the combo by 8%.">Press the Attack</span></label>`;
   }
 
-  // "x% + y pen" chip; magic pen always shows, lethality (armor pen) only when the build has some.
-  function penetrationChip(percentPen, flatPen, word) {
-    return `<span class="calc-pen">${(percentPen * 100).toFixed(0)}% + ${flatPen.toFixed(0)} ${word}</span>`;
-  }
+  // Each stat in its own bordered chip; magic pen always shows, lethality (armor pen) only when the build has some.
+  const captionChip = (text) => `<span class="calc-chip">${text}</span>`;
+  const penetrationText = (percentPen, flatPen, word) => `${(percentPen * 100).toFixed(0)}% + ${flatPen.toFixed(0)} ${word}`;
   function buildCaption(build) {
-    const chips = [penetrationChip(build.percentPen, build.flatPen, "pen")];
-    if (build.percentArmorPen || build.flatArmorPen) chips.push(penetrationChip(build.percentArmorPen, build.flatArmorPen, "lethality"));
-    return `${(build.ap * build.apMult).toFixed(0)} AP · ${chips.join(" ")} · ${build.cost.toFixed(0)} gold`;
+    const chips = [`${(build.ap * build.apMult).toFixed(0)} AP`, penetrationText(build.percentPen, build.flatPen, "pen")];
+    if (build.percentArmorPen || build.flatArmorPen) chips.push(penetrationText(build.percentArmorPen, build.flatArmorPen, "lethality"));
+    chips.push(`${build.cost.toFixed(0)} gold`);
+    return `<span class="calc-chips">${chips.map(captionChip).join("")}</span>`;
   }
 
   // Shop price of the build against the gold a typical player of this champion has earned on reaching
@@ -646,7 +646,8 @@
     if (calcState.mode === MODE_BUILDS) {
       container.innerHTML = ["A", "B"].map((letter, index) => {
         const listName = letter === "A" ? "buildA" : "buildB";
-        return `<div class="calc-build" style="--series:${SERIES_COLORS[index]}"><h3>Build ${letter}</h3>
+        const copyButton = letter === "B" ? ` <button type="button" class="calc-text-button" id="calc-copy-build-a">(copy over build A)</button>` : "";
+        return `<div class="calc-build" style="--series:${SERIES_COLORS[index]}"><h3>Build ${letter}${copyButton}</h3>
           <div class="calc-slots">${calcState[listName].map((name, slot) => itemSelect(listName, slot, name)).join("")}</div>
           <p class="calc-hint tabular">${buildCaption(builds[index][1])}</p>
           ${goldWarning(calcState[listName], championLevel)}</div>`;
@@ -856,6 +857,12 @@
 
     // Item dropdowns: the button opens the two-column list; a cell picks that item for the slot.
     section.addEventListener("click", (event) => {
+      if (event.target.closest("#calc-copy-build-a")) {
+        calcState.buildB = [...calcState.buildA];
+        saveCalcState();
+        renderCalculator();
+        return;
+      }
       const pick = event.target.closest("[data-pick-item]");
       if (pick) {
         const button = pick.closest(".item-picker").querySelector(".item-picker-button");

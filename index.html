@@ -153,7 +153,10 @@ a { color: inherit; }
 .item-picker-list td.tier-other { background: color-mix(in srgb, var(--ink) 4%, var(--panel)); }
 .item-icon { width: 20px; height: 20px; border-radius: 3px; vertical-align: -5px; margin-right: 7px; }
 .item-picker-button .item-icon { margin-right: 8px; }
-.calc-pen { display: inline-block; padding: 0 6px; border: 1px solid #c8aa6e; border-radius: 4px; color: var(--ink); white-space: nowrap; }
+.calc-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.calc-chip { padding: 0 6px; border: 1px solid #c8aa6e; border-radius: 4px; white-space: nowrap; }
+.calc-text-button { padding: 0; border: 0; background: none; color: var(--muted); font-family: var(--font-body); font-size: 12px; font-weight: 400; letter-spacing: 0; cursor: pointer; }
+.calc-text-button:hover { color: var(--ink); text-decoration: underline; }
 .calc-gold-warning { font-weight: 700; font-size: 12.5px; }
 .calc-gold-warning.is-over { color: var(--bad); }
 .calc-gold-warning.is-under { color: #2e9e5b; }
@@ -1934,4 +1937,4 @@ async function boot() {
 }
 boot();
 </script>
-<script src="calculator.js?v=2026-11-29g"></script>
+<script src="calculator.js?v=2026-11-29h"></script>
