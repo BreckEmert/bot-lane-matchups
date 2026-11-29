@@ -47,8 +47,9 @@
     // Echo on one isolated target: 75 (+5% AP), plus 15 (+1% AP) for each of the 5 leftover stacks with no
     // secondary target = 150 (+10% AP) per proc, the sheet's per-proc value. 12 s cooldown, so 0-2 per fight.
     "Luden's Echo": [{ kind: "item_scale", label: "Luden's Echo procs", choices: [0, 1, 2], default: 1, display: "buttons" }],
-    // Baleful Blaze: 10 (+1% AP) every 0.5 s for 3 s; the sheet stores one second, 20 (+2% AP). Ability hits refresh it.
-    "Blackfire Torch": [{ kind: "item_scale", label: "Blackfire burn (seconds)", choices: [0, 1, 2, 3, 4, 5, 6], default: 3, display: "buttons" }],
+    // Baleful Blaze: 10 (+1% AP) every 0.5 s for 3 s; the sheet stores one second, 20 (+2% AP). Any combo lands
+    // at least one full burn, so the choices start at 3; more ability hits refresh it.
+    "Blackfire Torch": [{ kind: "item_scale", label: "Blackfire burn (seconds)", choices: [3, 4, 5, 6], default: 3, display: "buttons" }],
     "Lich Bane": [{ kind: "item_scale", label: "Lich Bane procs", choices: [1, 2, 3, 4, 5, 6], default: 1 }],
     "Essence Reaver": [{ kind: "item_scale", label: "Essence Reaver procs", choices: [1, 2, 3, 4, 5, 6], default: 1 }],
     "Sheen": [{ kind: "item_scale", label: "Sheen procs", choices: [1, 2, 3, 4, 5, 6], default: 1 }],
@@ -429,6 +430,12 @@
   const selectedItemNames = () => (calcState.mode === MODE_BUILDS
     ? [...calcState.buildA, ...calcState.buildB] : [...calcState.core, ...calcState.options]);
 
+  // A saved item option outside today's choices (Blackfire seconds below 3) falls back to the default.
+  function itemOptionValue(itemName, option) {
+    const value = calcState.itemSpecial[itemName] ?? option.default;
+    return option.choices && !option.choices.includes(value) ? option.default : value;
+  }
+
   function itemOptionValues() {
     const itemMultipliers = {};
     const itemStackCounts = {};
@@ -436,7 +443,7 @@
     for (const [itemName, options] of Object.entries(ITEM_SPECIAL_OPTIONS)) {
       if (!selected.has(itemName)) continue;
       for (const option of options) {
-        const value = calcState.itemSpecial[itemName] ?? option.default;
+        const value = itemOptionValue(itemName, option);
         if (option.kind === "item_stacks") itemStackCounts[itemName] = value;
         else itemMultipliers[itemName] = value;
       }
@@ -534,7 +541,7 @@
     for (const [itemName, options] of Object.entries(ITEM_SPECIAL_OPTIONS)) {
       if (!selected.has(itemName)) continue;
       for (const option of options) {
-        const value = calcState.itemSpecial[itemName] ?? option.default;
+        const value = itemOptionValue(itemName, option);
         if (option.display === "buttons") {
           itemControls.push(buttonGroup(option.label, option.choices, value, `data-item-special="${escapeText(itemName)}"`));
         } else if (option.kind === "item_stacks") {
