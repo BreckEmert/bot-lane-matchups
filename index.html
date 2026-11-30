@@ -114,6 +114,9 @@ a { color: inherit; }
 
 /* ---------- build calculator page ---------- */
 .calc-field { display: flex; flex-direction: column; gap: 4px; }
+/* Labels under a slider's ticks; the inset matches half the thumb so each label sits under its stop. */
+.calc-slider-ticks { position: relative; height: 13px; margin: -2px 8px 0; font-size: 10px; line-height: 1; color: var(--muted); }
+.calc-slider-ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 .calc-field select, .calc-build select { padding: 7px 8px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; width: 100%; }
 .calc-hint { color: var(--muted); font-size: 12px; }
 .calc-ranks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
@@ -133,8 +136,12 @@ a { color: inherit; }
 .calc-build[style*="--series"] h3 { color: var(--series); }
 .calc-slots { display: flex; flex-direction: column; gap: 5px; }
 /* Item dropdown: looks like the other selects; its list is AD | AP with a line down the middle. */
-.item-picker { position: relative; }
-.item-picker-button { width: 100%; padding: 7px 28px 7px 8px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; }
+.item-picker { position: relative; display: flex; gap: 4px; }
+.item-clear-button { flex: none; align-self: stretch; aspect-ratio: 1; display: grid; place-items: center; padding: 0; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); cursor: pointer; }
+.item-clear-button svg { width: 10px; height: 10px; stroke: #9b1c1c; stroke-width: 1.3; stroke-linecap: round; fill: none; }
+.item-clear-button:hover:not(:disabled) { background: var(--chip); }
+.item-clear-button:disabled { cursor: default; opacity: 0.35; }
+.item-picker-button { flex: 1; min-width: 0; width: 100%; padding: 7px 28px 7px 8px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; }
 .item-picker::after { content: ""; position: absolute; right: 12px; top: 50%; width: 6px; height: 6px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-70%) rotate(45deg); pointer-events: none; }
 .item-picker-button[aria-expanded="true"] { outline: 2px solid var(--accent); outline-offset: -1px; }
 .item-picker-list { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: max(100%, 400px); max-height: 340px; overflow-y: auto; padding: 4px; background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: 0 6px 18px rgb(0 0 0 / 0.18); }
@@ -1938,4 +1945,4 @@ async function boot() {
 }
 boot();
 </script>
-<script src="calculator.js?v=2026-11-30d"></script>
+<script src="calculator.js?v=2026-11-30e"></script>

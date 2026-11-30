@@ -111,7 +111,7 @@
         kind: "scale", ability: "Q", perCast: true, label: "Seconds of Q (Breath of Light)", choices: [0, 1, 2, 3, 4, 5, 6, 7], default: 3,
         display: "buttons", burstAbility: "B", burstLabel: "Q burst",
       },
-      { kind: "stardust", label: "Stardust", min: 0, max: 600, default: 50, display: "slider" },
+      { kind: "stardust", label: "Stardust", min: 0, max: 600, tickStep: 100, default: 50, display: "slider" },
       { kind: "enemy_health", label: "Enemy max health", choices: [1500, 2000, 2500, 3000, 3500, 4000], default: 2500, display: "buttons" },
       {
         kind: "ability_amp", toggle: true, ability: "Q", rankedBy: "W", ampByRank: [1.08, 1.09, 1.10, 1.11, 1.12],
@@ -135,7 +135,7 @@
     "Evelynn": [{
       kind: "shred", label: "W (Allure) MR shred",
       choices: { "Off": 0, "On – W1 (−35%)": 0.35, "On – W2 (−37.5%)": 0.375, "On – W3 (−40%)": 0.40, "On – W4 (−42.5%)": 0.425, "On – W5 (−45%)": 0.45 },
-      default: "On – W5 (−45%)",
+      default: "On – W5 (−45%)", tickLabels: ["Off", "W1", "W2", "W3", "W4", "W5"],
     }],
   };
 
@@ -850,7 +850,10 @@
   }).join("");
   // One dropdown per slot. A native <select> can't lay its list out in columns, so this is a button
   // styled like the other selects; it opens a list with AD items on the left and AP items on the right.
+  // The square before it clears the slot; the open list spans both, covering it.
   const itemSelect = (listName, slot, current) => `<div class="item-picker">
+    <button type="button" class="item-clear-button" data-clear-list="${listName}" data-clear-slot="${slot}"
+      aria-label="Clear ${listName} item ${slot + 1}" title="Clear slot"${current ? "" : " disabled"}><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2L8 8M8 2L2 8"/></svg></button>
     <button type="button" class="item-picker-button" data-picker-list="${listName}" data-picker-slot="${slot}"
       aria-haspopup="listbox" aria-expanded="false" aria-label="${listName} item ${slot + 1}">${itemIcon(current)}${
         escapeText(current || (isBootsSlot(listName, slot) ? "(boots slot)" : "—"))}</button></div>`;
@@ -898,7 +901,7 @@
     button.setAttribute("aria-expanded", "true");
     const list = button.nextElementSibling;
     // Open toward whichever side has room, so the right-hand build's list stays on screen.
-    if (button.getBoundingClientRect().left + list.offsetWidth > document.documentElement.clientWidth - 8) list.classList.add("align-right");
+    if (button.parentElement.getBoundingClientRect().left + list.offsetWidth > document.documentElement.clientWidth - 8) list.classList.add("align-right");
     (list.querySelector('[aria-selected="true"]') || list.querySelector("button")).focus();
   }
 
@@ -915,13 +918,19 @@
   // Five or more choices: a slider across the column that steps from one choice to the next, with a tick
   // per choice. It moves by index; data-choices maps the index back to the choice.
   const SLIDER_MIN_CHOICES = 5;
-  function choiceSlider(label, choices, value, dataAttribute) {
+  // Small labels under a slider, each centred on its spot along the track (fraction 0 to 1).
+  const sliderTickLabels = (labelsWithFractions) => `<span class="calc-slider-ticks" aria-hidden="true">${labelsWithFractions.map(([text, fraction]) =>
+    `<span style="left:${(fraction * 100).toFixed(3)}%">${escapeText(text)}</span>`).join("")}</span>`;
+  // tickLabels: shorter names to print under the ticks (Evelynn's "W1" for "On – W1 (−35%)").
+  function choiceSlider(label, choices, value, dataAttribute, tickLabels = choices) {
     const tickListId = `calc-ticks-${buttonGroupCount++}`;
     const index = Math.max(0, choices.findIndex((choice) => String(choice) === String(value)));
-    return `<label class="calc-field"><span class="eyebrow">${escapeText(label)}: <output>${escapeText(choices[index])}</output></span>` +
-      `<input type="range" min="0" max="${choices.length - 1}" step="1" value="${index}" list="${tickListId}" ` +
-      `data-choices="${escapeText(JSON.stringify(choices))}" ${dataAttribute}>` +
-      `<datalist id="${tickListId}">${choices.map((_, choiceIndex) => `<option value="${choiceIndex}"></option>`).join("")}</datalist></label>`;
+    const lastIndex = choices.length - 1;
+    return `<label class="calc-field"><span class="eyebrow">${escapeText(label)}</span>` +
+      `<input type="range" min="0" max="${lastIndex}" step="1" value="${index}" list="${tickListId}" ` +
+      `aria-valuetext="${escapeText(choices[index])}" data-choices="${escapeText(JSON.stringify(choices))}" ${dataAttribute}>` +
+      `<datalist id="${tickListId}">${choices.map((_, choiceIndex) => `<option value="${choiceIndex}"></option>`).join("")}</datalist>` +
+      `${sliderTickLabels(tickLabels.map((text, choiceIndex) => [text, choiceIndex / lastIndex]))}</label>`;
   }
   // Buttons for a short list of choices, a stepped slider for a long one.
   const choiceControl = (label, choices, value, dataAttribute) => (choices.length >= SLIDER_MIN_CHOICES
@@ -943,8 +952,12 @@
           option.choices, castValue, `data-champ-special="${index}" data-cast="${cast}"`)).join("");
       }
       if (option.display === "slider") {
-        return `<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}: <output>${value}</output></span>` +
-          `<input type="range" min="${option.min}" max="${option.max}" step="1" value="${value}" data-champ-special="${index}"></label>`;
+        // Smooth, with a label every tickStep (Stardust: 0, 100, ... 600).
+        const tickValues = [];
+        for (let tickValue = option.min; tickValue <= option.max; tickValue += option.tickStep) tickValues.push(tickValue);
+        return `<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}</span>` +
+          `<input type="range" min="${option.min}" max="${option.max}" step="1" value="${value}" data-champ-special="${index}">` +
+          `${sliderTickLabels(tickValues.map((tickValue) => [tickValue, (tickValue - option.min) / (option.max - option.min)]))}</label>`;
       }
       if (option.kind === "ap_amp" || option.toggle) {
         // An on/off switch, like Press the Attack.
@@ -955,7 +968,7 @@
       if (option.display === "buttons") return choiceControl(option.label, option.choices, value, `data-champ-special="${index}"`);
       // Labelled choices ({label: value}) list their labels; the label is what gets saved.
       const choices = Array.isArray(option.choices) ? option.choices : Object.keys(option.choices);
-      if (choices.length >= SLIDER_MIN_CHOICES) return choiceSlider(option.label, choices, value, `data-champ-special="${index}"`);
+      if (choices.length >= SLIDER_MIN_CHOICES) return choiceSlider(option.label, choices, value, `data-champ-special="${index}"`, option.tickLabels);
       return `<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}</span><select data-champ-special="${index}">${optionTags(choices, value)}</select></label>`;
     });
     const itemControls = [];
@@ -1255,6 +1268,14 @@
         renderCalculator();
         return;
       }
+      const clearButton = event.target.closest("[data-clear-list]");
+      if (clearButton) {
+        calcState[clearButton.dataset.clearList][Number(clearButton.dataset.clearSlot)] = "";
+        closeItemPicker();
+        saveCalcState();
+        renderCalculator();
+        return;
+      }
       const pick = event.target.closest("[data-pick-item]");
       if (pick) {
         const button = pick.closest(".item-picker").querySelector(".item-picker-button");
@@ -1315,9 +1336,9 @@
         renderBreakdown(currentSetup(), ...breakdownInputs());
         document.getElementById("calc-breakdown-resist").focus();
       } else if (input.type === "range" && input.closest("#calc-controls")) {
-        // Show the value while dragging; the change event commits it.
-        input.previousElementSibling.querySelector("output").textContent =
-          input.dataset.choices ? JSON.parse(input.dataset.choices)[Number(input.value)] : input.value;
+        // Sliders with a readout (Mejai's stacks) show the value while dragging; the change event commits it.
+        const readout = input.previousElementSibling.querySelector("output");
+        if (readout) readout.textContent = input.value;
       }
     });
     document.getElementById("calc-breakdown").addEventListener("toggle", (event) => {
