@@ -62,12 +62,23 @@
   // of max health per Stardust.
   const STARDUST_MAX_HEALTH_FRACTION = 0.031 / 100;
 
-  // A champion option's saved value, or its default; a slider's value is kept within its range
-  // (an older saved Stardust of 300 becomes 60).
+  // A champion option's saved value, or its default; a slider's value is kept within its range.
   function championOptionValue(option, savedValue) {
     const value = savedValue ?? option.default;
     return option.display === "slider" ? Math.min(Math.max(Number(value), option.min), option.max) : value;
   }
+
+  // A per-cast option (Aurelion Sol's seconds of Q) saves one value per cast of the ability in the combo;
+  // casts without a saved value (or an older single saved value) take the default.
+  function perCastValues(option, savedValue, castCount) {
+    return Array.from({ length: castCount }, (_, cast) => (Array.isArray(savedValue) ? savedValue[cast] : savedValue) ?? option.default);
+  }
+
+  // Bloodletter's Curse, Vile Decay: magic damage from a champion ability adds a stack (6 s) of 7.5% MR
+  // reduction, up to 4 (30%). The wiki notes the hit that applies a stack doesn't benefit from it.
+  const BLOODLETTERS_CURSE = "Bloodletter's Curse";
+  const VILE_DECAY_MR_REDUCTION_PER_STACK = 0.075;
+  const VILE_DECAY_MAX_STACKS = 4;
 
   const CHAMPION_SPECIAL_OPTIONS = {
     "Syndra": [
@@ -97,10 +108,10 @@
     // The Skies Descend is the empowered R, ready after 75 Stardust since the last one.
     "Aurelion Sol": [
       {
-        kind: "scale", ability: "Q", label: "Seconds of Q (Breath of Light)", choices: [0, 1, 2, 3, 4, 5, 6, 7], default: 3,
+        kind: "scale", ability: "Q", perCast: true, label: "Seconds of Q (Breath of Light)", choices: [0, 1, 2, 3, 4, 5, 6, 7], default: 3,
         display: "buttons", burstAbility: "B", burstLabel: "Q burst",
       },
-      { kind: "stardust", label: "Stardust", min: 0, max: 60, default: 30, display: "slider" },
+      { kind: "stardust", label: "Stardust", min: 0, max: 600, default: 50, display: "slider" },
       { kind: "enemy_health", label: "Enemy max health", choices: [1500, 2000, 2500, 3000, 3500, 4000], default: 2500, display: "buttons" },
       {
         kind: "ability_amp", toggle: true, ability: "Q", rankedBy: "W", ampByRank: [1.08, 1.09, 1.10, 1.11, 1.12],
@@ -259,7 +270,7 @@
     baseMoveSpeed = 0) {
     if (!items.length) {
       return { ap: 0, apBeforeFirstAbility: 0, flatPen: 0, percentPen: 0, apMult: 1, apMultBeforeBurn: 1, dmgMult: 1, bonusAd: 0,
-        critChance: 0, critDamage: 0, hasInfinityEdge: false, flatArmorPen: 0, percentArmorPen: 0, extras: emptyExtras(), cost: 0,
+        critChance: 0, critDamage: 0, hasInfinityEdge: false, hasBloodletter: false, flatArmorPen: 0, percentArmorPen: 0, extras: emptyExtras(), cost: 0,
         moveSpeed: baseMoveSpeed, moveSpeedBeforeFirstAbility: baseMoveSpeed, swiftmarchForce: 0, swiftmarchAdaptive: "" };
     }
     const sum = (field) => items.reduce((total, item) => total + (Number(item[field]) || 0), 0);
@@ -315,6 +326,7 @@
     }
     return {
       hasInfinityEdge: items.some((item) => item.Item === INFINITY_EDGE),
+      hasBloodletter: items.some((item) => item.Item === BLOODLETTERS_CURSE),
       ap, apBeforeFirstAbility, flatPen: sum("FlatPen"), percentPen: 1 - percentFactor, apMult, apMultBeforeBurn: apMult - burnApAmp,
       dmgMult, bonusAd, critChance: Math.min(sum("CritChance"), 100) / 100, critDamage: sum("CritDamage") / 100,
       flatArmorPen: sum("FlatArmorPen"), percentArmorPen: 1 - armorFactor, extras, cost: sum("Cost"),
@@ -328,24 +340,57 @@
   }
   const critExpectation = (build) => 1 + build.critChance * (BASE_CRIT_MULTIPLIER - 1 + build.critDamage);
 
-  function abilityCount(champ, ability, abilityMultipliers, build) {
+  // cast: which cast of this ability in the combo (0 = first), for per-cast options.
+  function abilityCount(champ, ability, abilityMultipliers, build, cast = 0) {
     const shotsAtZeroCrit = CRIT_SCALED_SHOTS[champ]?.[ability];
     if (shotsAtZeroCrit) {
       return shotsAtZeroCrit * (1 + build.critChance) + SHOTS_FROM_FULL_CRIT_DAMAGE * Math.min(build.critDamage, 1);
     }
-    return abilityMultipliers[ability] ?? 1;
+    const multiplier = abilityMultipliers[ability];
+    if (Array.isArray(multiplier)) return multiplier[cast] ?? 1;
+    return multiplier ?? 1;
   }
   const adaptiveDamageType = (build) => (build.bonusAd >= build.ap * build.apMult ? "physical" : "magic");
   const formatCount = (count) => String(Number(count.toPrecision(6)));
 
-  // Each hit of the combo in order: [label, damageType, damage].
+  // Each hit of the combo in order: [label, damageType, damage, vileDecayParts].
   // abilityAmps: ability -> [multiplier, note] from champion options (Morgana's missing health, Aurelion Sol's flight).
-  function* walkCombo(champ, combo, ranks, championLevel, build, abilityMultipliers, pressTheAttack, abilityAmps = {}) {
+  // vileDecayParts (magic rows only): [[damage, Vile Decay stacks on the target when it lands], ...].
+  // comboState receives vileDecayStacks, the stacks left once the combo ends.
+  function* walkCombo(champ, combo, ranks, championLevel, build, abilityMultipliers, pressTheAttack, abilityAmps = {}, comboState = {}) {
     let bonusAd = build.bonusAd;
     let totalAd = estimateBaseAd(build.cost) + bonusAd;
     const onHit = ON_HIT_PASSIVES[champ];
     let attacksSoFar = 0;
     let amp = 1;
+    const castCountByAbility = {};
+    // Bloodletter's Curse: each magic ability hit lands at the stacks from earlier hits, then adds one.
+    // A row with a count (seconds of a channel, ult spheres) counts as that many hits.
+    let vileDecayStacks = 0;
+    const splitByVileDecay = (damage, damageType, hitCount, appliesStacks) => {
+      if (damageType !== "magic") return undefined;
+      if (!build.hasBloodletter || !appliesStacks || damage <= 0) return [[damage, vileDecayStacks]];
+      const instanceCount = Math.max(1, Math.ceil(hitCount));
+      const parts = [];
+      for (let instance = 0; instance < instanceCount; instance++) {
+        const share = hitCount > 1 ? Math.min(1, hitCount - instance) / hitCount : 1;
+        parts.push([damage * share, vileDecayStacks]);
+        vileDecayStacks = Math.min(vileDecayStacks + 1, VILE_DECAY_MAX_STACKS);
+      }
+      return parts;
+    };
+    const vileDecayNote = (parts) => {
+      if (!build.hasBloodletter || !parts) return "";
+      const firstStacks = parts[0][1];
+      const lastStacks = parts[parts.length - 1][1];
+      const stackText = firstStacks === lastStacks ? `${firstStacks}` : `${firstStacks}–${lastStacks}`;
+      return ` (Vile Decay ${stackText} stack${lastStacks === 1 ? "" : "s"})`;
+    };
+    // A magic row with its Vile Decay parts and note; other rows as they are.
+    const hitRow = (label, damageType, damage, hitCount, appliesStacks) => {
+      const parts = splitByVileDecay(damage, damageType, hitCount, appliesStacks);
+      return [label + vileDecayNote(parts), damageType, damage, parts];
+    };
     // Until an ability has hit: no Blackfire burn (its AP amp) and no Cosmic Drive speed (Swiftmarch's force).
     let abilityHasHit = false;
     // A planted charge (Tristana's E) waits for stacks and lands when full or when the combo ends.
@@ -353,8 +398,8 @@
     let pendingCharge = null;   // { label, damageType, hit, stacks }
     const detonateCharge = () => {
       const multiplier = 1 + charge.perStack * pendingCharge.stacks;
-      const detonation = [`${pendingCharge.label} (${pendingCharge.stacks} stack${pendingCharge.stacks === 1 ? "" : "s"} ×${formatCount(multiplier)})`,
-        pendingCharge.damageType, pendingCharge.hit * multiplier * amp];
+      const detonation = hitRow(`${pendingCharge.label} (${pendingCharge.stacks} stack${pendingCharge.stacks === 1 ? "" : "s"} ×${formatCount(multiplier)})`,
+        pendingCharge.damageType, pendingCharge.hit * multiplier * amp, 1, true);
       pendingCharge = null;
       return detonation;
     };
@@ -377,12 +422,12 @@
             const critAdRatio = CRIT_CHANCE_AD_RATIO[`${champ}|${onHit.ability}`];
             if (critAdRatio) hit += critChanceScaling(critAdRatio, build) * totalAd;
             if (ABILITIES_THAT_CRIT.has(`${champ}|${onHit.ability}`)) hit *= critExpectation(build);
-            yield [`Passive (${onHit.ability})`, row.damageType, hit * amp];
+            yield hitRow(`Passive (${onHit.ability})`, row.damageType, hit * amp, 1, true);
           }
         }
         if (pressTheAttack && attacksSoFar === PTA_ATTACKS_REQUIRED) {
-          yield ["Press the Attack", adaptiveDamageType(build),
-            interpolateByLevel(PTA_DAMAGE_AT_LEVEL_1, PTA_DAMAGE_AT_LEVEL_18, championLevel)];
+          yield hitRow("Press the Attack", adaptiveDamageType(build),
+            interpolateByLevel(PTA_DAMAGE_AT_LEVEL_1, PTA_DAMAGE_AT_LEVEL_18, championLevel), 1, false);
           amp = 1 + PTA_DAMAGE_AMP;
         }
         const detonation = stackCharge();
@@ -400,7 +445,9 @@
       }
       const row = getAbilityRow(champ, token, rank);
       if (!row) continue;
-      const count = abilityCount(champ, token, abilityMultipliers, build);
+      const cast = castCountByAbility[token] || 0;
+      castCountByAbility[token] = cast + 1;
+      const count = abilityCount(champ, token, abilityMultipliers, build, cast);
       let label = `${ABILITY_DISPLAY_NAMES[`${champ}|${token}`] || token} (rank ${rank})`;
       if (count !== 1) label += ` ×${formatCount(count)}`;
       let hit = abilityDamage(row, apTotal, totalAd, bonusAd) * count;
@@ -421,13 +468,14 @@
         pendingCharge = { label, damageType: row.damageType, hit, stacks: 0 };
         continue;
       }
-      yield [label, row.damageType, hit * amp];
+      yield hitRow(label, row.damageType, hit * amp, count, true);
       if (charge?.stackingAbilities.includes(token)) {
         const detonation = stackCharge();
         if (detonation) yield detonation;
       }
     }
     if (pendingCharge) yield detonateCharge();
+    comboState.vileDecayStacks = vileDecayStacks;
   }
 
   // Extra hits outside the combo (rune procs, per-stack rows): [label, damageType, damage, row-or-null, count].
@@ -456,22 +504,44 @@
   const itemProcTotal = (extra, build, baseAd) =>
     extra.flat + extra.apRatio * build.ap * build.apMult + extra.baseAdRatio * baseAd + extra.critFlat * build.critChance;
 
+  // Damage per type, plus magic split by the Vile Decay stacks it lands at (all at 0 without Bloodletter's).
+  // Hits outside the combo order (bursts, per-stack rows, item and rune procs) land at the combo's final stacks.
   function comboDamageByType(setup, build) {
     const pools = Object.fromEntries(DAMAGE_TYPES.map((damageType) => [damageType, 0]));
-    for (const [, damageType, damage] of walkCombo(setup.champ, setup.combo, setup.ranks, setup.championLevel, build, setup.abilityMultipliers, setup.pressTheAttack, setup.abilityAmps)) {
+    const magicByVileDecayStacks = Array(VILE_DECAY_MAX_STACKS + 1).fill(0);
+    const comboState = {};
+    for (const [, damageType, damage, vileDecayParts] of walkCombo(setup.champ, setup.combo, setup.ranks, setup.championLevel, build, setup.abilityMultipliers, setup.pressTheAttack, setup.abilityAmps, comboState)) {
       pools[damageType] += damage;
+      for (const [partDamage, stacks] of vileDecayParts || []) magicByVileDecayStacks[stacks] += partDamage;
     }
+    const finalStacks = comboState.vileDecayStacks || 0;
     for (const [, damageType, damage] of extraHits(setup.champ, setup.ranks, setup.championLevel, build, setup.extraHitSpecs)) {
       pools[damageType] += damage * setup.procAmp;
+      if (damageType === "magic") magicByVileDecayStacks[finalStacks] += damage * setup.procAmp;
     }
     const baseAd = estimateBaseAd(build.cost);
-    for (const [damageType, extra] of Object.entries(build.extras)) pools[damageType] += itemProcTotal(extra, build, baseAd) * setup.procAmp;
-    return pools;
+    for (const [damageType, extra] of Object.entries(build.extras)) {
+      const procDamage = itemProcTotal(extra, build, baseAd) * setup.procAmp;
+      pools[damageType] += procDamage;
+      if (damageType === "magic") magicByVileDecayStacks[finalStacks] += procDamage;
+    }
+    return { ...pools, magicByVileDecayStacks };
+  }
+
+  // The MR left after Vile Decay's reduction, % pen and shred, then flat pen (reduction comes before pen).
+  function effectiveMagicResist(resist, build, setup, vileDecayStacks) {
+    const percentReduction = combinePercent(combinePercent(build.percentPen, setup.bonusPercentPen), vileDecayStacks * VILE_DECAY_MR_REDUCTION_PER_STACK);
+    return resist * (1 - percentReduction) - build.flatPen;
+  }
+
+  function magicAfterResist(pools, resist, build, setup) {
+    return pools.magicByVileDecayStacks.reduce((total, damage, stacks) => total +
+      applyResist(damage, resist, build.flatPen, combinePercent(combinePercent(build.percentPen, setup.bonusPercentPen), stacks * VILE_DECAY_MR_REDUCTION_PER_STACK)), 0);
   }
 
   function comboDamageVsResist(setup, build, resist) {
     const pools = comboDamageByType(setup, build);
-    const magic = applyResist(pools.magic, resist, build.flatPen, combinePercent(build.percentPen, setup.bonusPercentPen));
+    const magic = magicAfterResist(pools, resist, build, setup);
     const physical = applyResist(pools.physical, resist, build.flatArmorPen, build.percentArmorPen);
     return (magic + physical + pools.true) * build.dmgMult;
   }
@@ -490,6 +560,7 @@
       adRatioTotal += (row.adRatio + row.bonusAdRatio) * count;
     };
     const onHit = ON_HIT_PASSIVES[champ];
+    const castCountByAbility = {};
     combo.forEach((token, position) => {
       if (token === ATTACK_TOKEN) {
         adRatioTotal += 1;
@@ -500,7 +571,9 @@
       }
       const rank = rankFor(token, ranks, championLevel);
       if (rank <= 0) return;
-      add(getAbilityRow(champ, token, rank), abilityCount(champ, token, setup.abilityMultipliers, build));
+      const cast = castCountByAbility[token] || 0;
+      castCountByAbility[token] = cast + 1;
+      add(getAbilityRow(champ, token, rank), abilityCount(champ, token, setup.abilityMultipliers, build, cast));
     });
     for (const [, , , row, count, spec] of extraHits(champ, ranks, championLevel, build, setup.extraHitSpecs)) {
       if (row) add(row, count);
@@ -561,9 +634,17 @@
     const totalAd = baseAd + build.bonusAd;
     const pools = comboDamageByType(setup, build);
     const magicPercentPen = combinePercent(build.percentPen, setup.bonusPercentPen);
-    const effectiveMr = resist * (1 - magicPercentPen) - build.flatPen;
+    let effectiveMrText = `effective MR ${effectiveMagicResist(resist, build, setup, 0).toFixed(1)}`;
+    if (build.hasBloodletter) {
+      const stacksUsed = pools.magicByVileDecayStacks.map((damage, stacks) => (damage > 0 ? stacks : -1)).filter((stacks) => stacks >= 0);
+      const fewestStacks = stacksUsed.length ? Math.min(...stacksUsed) : 0;
+      const mostStacks = stacksUsed.length ? Math.max(...stacksUsed) : 0;
+      effectiveMrText = `effective MR ${effectiveMagicResist(resist, build, setup, fewestStacks).toFixed(1)}` +
+        (mostStacks !== fewestStacks ? `–${effectiveMagicResist(resist, build, setup, mostStacks).toFixed(1)}` : "") +
+        ` (Vile Decay ${fewestStacks}${mostStacks !== fewestStacks ? `–${mostStacks}` : ""} stacks, −7.5% MR each)`;
+    }
     const effectiveArmor = resist * (1 - build.percentArmorPen) - build.flatArmorPen;
-    const magicFinal = applyResist(pools.magic, resist, build.flatPen, magicPercentPen);
+    const magicFinal = magicAfterResist(pools, resist, build, setup);
     const physicalFinal = applyResist(pools.physical, resist, build.flatArmorPen, build.percentArmorPen);
     const finalDamage = (magicFinal + physicalFinal + pools.true) * build.dmgMult;
     const firstAbilityAp = build.apBeforeFirstAbility * build.apMultBeforeBurn;
@@ -593,7 +674,7 @@
       lines.push(`Crit chance: <strong>${(build.critChance * 100).toFixed(0)}%</strong> (crit deals ${((BASE_CRIT_MULTIPLIER + build.critDamage) * 100).toFixed(0)}%, so critable hits average ×${critExpectation(build).toFixed(3)})`);
     }
     if (pools.magic) {
-      lines.push(`Magic: <strong>${pools.magic.toFixed(1)}</strong> raw → effective MR ${effectiveMr.toFixed(1)} (flat pen ${build.flatPen.toFixed(0)}, ${percentPenNote}) → <strong>${magicFinal.toFixed(1)}</strong>`);
+      lines.push(`Magic: <strong>${pools.magic.toFixed(1)}</strong> raw → ${effectiveMrText} (flat pen ${build.flatPen.toFixed(0)}, ${percentPenNote}) → <strong>${magicFinal.toFixed(1)}</strong>`);
     }
     if (pools.physical) {
       lines.push(`Physical: <strong>${pools.physical.toFixed(1)}</strong> raw → effective armor ${effectiveArmor.toFixed(1)} (flat pen ${build.flatArmorPen.toFixed(0)}, % pen ${(build.percentArmorPen * 100).toFixed(1)}%) → <strong>${physicalFinal.toFixed(1)}</strong>`);
@@ -685,9 +766,12 @@
     options.forEach((option, index) => {
       const value = optionValue(option, index);
       if (option.kind === "scale") {
-        abilityMultipliers[option.ability] = value;
+        // A per-cast option holds one value per cast in the combo; walkCombo picks each cast's own.
+        const castValues = option.perCast
+          ? perCastValues(option, chosen[index], combo.filter((token) => token === option.ability).length) : [value];
+        abilityMultipliers[option.ability] = option.perCast ? castValues : value;
         if (option.burstAbility && combo.includes(option.ability)) {
-          burstCount = Math.floor(value);
+          burstCount = castValues.reduce((total, seconds) => total + Math.floor(seconds), 0);
           extraHitSpecs.push({ count: burstCount, ability: option.burstAbility, label: option.burstLabel });
         }
       } else if (option.kind === "stacks" && option.abilities) {
@@ -828,6 +912,21 @@
         choice === value ? " checked" : ""}><label for="${groupName}-${index}">${choice}</label>`).join("")}</div></fieldset>`;
   }
 
+  // Five or more choices: a slider across the column that steps from one choice to the next, with a tick
+  // per choice. It moves by index; data-choices maps the index back to the choice.
+  const SLIDER_MIN_CHOICES = 5;
+  function choiceSlider(label, choices, value, dataAttribute) {
+    const tickListId = `calc-ticks-${buttonGroupCount++}`;
+    const index = Math.max(0, choices.findIndex((choice) => String(choice) === String(value)));
+    return `<label class="calc-field"><span class="eyebrow">${escapeText(label)}: <output>${escapeText(choices[index])}</output></span>` +
+      `<input type="range" min="0" max="${choices.length - 1}" step="1" value="${index}" list="${tickListId}" ` +
+      `data-choices="${escapeText(JSON.stringify(choices))}" ${dataAttribute}>` +
+      `<datalist id="${tickListId}">${choices.map((_, choiceIndex) => `<option value="${choiceIndex}"></option>`).join("")}</datalist></label>`;
+  }
+  // Buttons for a short list of choices, a stepped slider for a long one.
+  const choiceControl = (label, choices, value, dataAttribute) => (choices.length >= SLIDER_MIN_CHOICES
+    ? choiceSlider(label, choices, value, dataAttribute) : buttonGroup(label, choices, value, dataAttribute));
+
   function renderControls() {
     buttonGroupCount = 0;
     const champ = calcState.champ;
@@ -836,9 +935,16 @@
     const chosen = calcState.specialByChampion[champ] || {};
     const championControls = (CHAMPION_SPECIAL_OPTIONS[champ] || []).map((option, index) => {
       const value = championOptionValue(option, chosen[index]);
+      if (option.perCast) {
+        // One control per cast of the ability in the combo, none when it isn't cast.
+        const castValues = perCastValues(option, chosen[index], setup.combo.filter((token) => token === option.ability).length);
+        return castValues.map((castValue, cast) => choiceControl(
+          castValues.length > 1 ? `${option.label}, cast ${cast + 1}` : option.label,
+          option.choices, castValue, `data-champ-special="${index}" data-cast="${cast}"`)).join("");
+      }
       if (option.display === "slider") {
         return `<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}: <output>${value}</output></span>` +
-          `<input type="range" min="${option.min}" max="${option.max}" value="${value}" data-champ-special="${index}"></label>`;
+          `<input type="range" min="${option.min}" max="${option.max}" step="1" value="${value}" data-champ-special="${index}"></label>`;
       }
       if (option.kind === "ap_amp" || option.toggle) {
         // An on/off switch, like Press the Attack.
@@ -846,9 +952,10 @@
         return `<label class="toggle"><input type="checkbox" role="switch" data-champ-special="${index}"${isOn ? " checked" : ""}>` +
           `<span class="toggle-track" aria-hidden="true"></span><span>${escapeText(option.label)}</span></label>`;
       }
-      if (option.display === "buttons") return buttonGroup(option.label, option.choices, value, `data-champ-special="${index}"`);
+      if (option.display === "buttons") return choiceControl(option.label, option.choices, value, `data-champ-special="${index}"`);
       // Labelled choices ({label: value}) list their labels; the label is what gets saved.
       const choices = Array.isArray(option.choices) ? option.choices : Object.keys(option.choices);
+      if (choices.length >= SLIDER_MIN_CHOICES) return choiceSlider(option.label, choices, value, `data-champ-special="${index}"`);
       return `<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}</span><select data-champ-special="${index}">${optionTags(choices, value)}</select></label>`;
     });
     const itemControls = [];
@@ -857,8 +964,8 @@
       if (!selected.has(itemName)) continue;
       for (const option of options) {
         const value = itemOptionValue(itemName, option);
-        if (option.display === "buttons") {
-          itemControls.push(buttonGroup(option.label, option.choices, value, `data-item-special="${escapeText(itemName)}"`));
+        if (option.display === "buttons" || option.choices?.length >= SLIDER_MIN_CHOICES) {
+          itemControls.push(choiceControl(option.label, option.choices, value, `data-item-special="${escapeText(itemName)}"`));
         } else if (option.kind === "item_stacks") {
           itemControls.push(`<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}: <output>${value}</output></span><input type="range" min="${option.min}" max="${option.max}" value="${value}" data-item-special="${escapeText(itemName)}"></label>`);
         } else {
@@ -868,8 +975,8 @@
     }
     const runeControls = Object.entries(RUNE_OPTIONS).map(([runeName, rune]) => {
       const activations = Math.min(calcState.runes[runeName] ?? rune.default, Math.max(...rune.choices));
-      return rune.display === "buttons"
-        ? buttonGroup(rune.label, rune.choices, activations, `data-rune="${escapeText(runeName)}"`)
+      return rune.display === "buttons" || rune.choices.length >= SLIDER_MIN_CHOICES
+        ? choiceControl(rune.label, rune.choices, activations, `data-rune="${escapeText(runeName)}"`)
         : `<label class="calc-field"><span class="eyebrow">${escapeText(rune.label)}</span><select data-rune="${escapeText(runeName)}">${optionTags(rune.choices, activations)}</select></label>`;
     }).join("");
 
@@ -1104,6 +1211,8 @@
     const section = root();
     section.addEventListener("change", (event) => {
       const input = event.target;
+      // A stepped slider's position is an index into its choices.
+      const chosenValue = input.dataset.choices ? JSON.parse(input.dataset.choices)[Number(input.value)] : input.value;
       if (input.id === "calc-champ") {
         calcState.champ = input.value;
         applyChampionDefaults(calcState.champ);
@@ -1117,11 +1226,19 @@
           // The switch: on picks the one choice that isn't "Off".
           value = input.checked ? Object.keys(option.choices).find((label) => label !== "Off") : "Off";
         } else {
-          value = Array.isArray(option.choices) || option.display === "slider" ? Number(input.value) : input.value;
+          value = Array.isArray(option.choices) || option.display === "slider" ? Number(chosenValue) : chosenValue;
         }
-        calcState.specialByChampion[calcState.champ][input.dataset.champSpecial] = value;
-      } else if (input.dataset.itemSpecial) calcState.itemSpecial[input.dataset.itemSpecial] = Number(input.value);
-      else if (input.dataset.rune) calcState.runes[input.dataset.rune] = Number(input.value);
+        const savedOptions = calcState.specialByChampion[calcState.champ];
+        if (input.dataset.cast !== undefined) {
+          // A per-cast option keeps a list, one value per cast.
+          const castValues = Array.isArray(savedOptions[input.dataset.champSpecial]) ? [...savedOptions[input.dataset.champSpecial]] : [];
+          castValues[Number(input.dataset.cast)] = value;
+          savedOptions[input.dataset.champSpecial] = castValues;
+        } else {
+          savedOptions[input.dataset.champSpecial] = value;
+        }
+      } else if (input.dataset.itemSpecial) calcState.itemSpecial[input.dataset.itemSpecial] = Number(chosenValue);
+      else if (input.dataset.rune) calcState.runes[input.dataset.rune] = Number(chosenValue);
       else if (input.id === "calc-pta") calcState.pressTheAttack = input.checked;
       else if (input.name === "calc-mode") changeMode(input.value);
       else if (input.id === "calc-gold") calcState.controlForGold = input.checked;
@@ -1197,8 +1314,10 @@
         saveCalcState();
         renderBreakdown(currentSetup(), ...breakdownInputs());
         document.getElementById("calc-breakdown-resist").focus();
-      } else if ((input.dataset.itemSpecial || input.dataset.champSpecial !== undefined) && input.type === "range") {
-        input.previousElementSibling.querySelector("output").textContent = input.value;
+      } else if (input.type === "range" && input.closest("#calc-controls")) {
+        // Show the value while dragging; the change event commits it.
+        input.previousElementSibling.querySelector("output").textContent =
+          input.dataset.choices ? JSON.parse(input.dataset.choices)[Number(input.value)] : input.value;
       }
     });
     document.getElementById("calc-breakdown").addEventListener("toggle", (event) => {
