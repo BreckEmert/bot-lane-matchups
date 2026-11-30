@@ -49,6 +49,12 @@
   };
   const critChanceScaling = (scaling, build) =>
     build.critChance * (scaling.perCritChance + (build.hasInfinityEdge ? scaling.withInfinityEdge : 0));
+  // Explosive Charge: "Each basic attack or ability on the target adds a stack" worth 25% of the initial
+  // explosion, up to 4, and it detonates at once when full. Here it counts the attacks and damaging
+  // abilities typed after E, and lands when full or at the end of the combo (its 4 s timer is not checked).
+  const STACKING_CHARGES = {
+    "Tristana": { ability: "E", perStack: 0.25, maxStacks: 4, stackingAbilities: ["W", "R"] },
+  };
   // Ults that deal no damage but give bonus AD to everything after them in the combo (Spray and Pray, 6 s).
   const ULT_BONUS_AD_BY_RANK = { "Twitch": [30, 45, 60] };
   const ultBonusAd = (champ, ranks) => (ranks.R > 0 ? ULT_BONUS_AD_BY_RANK[champ]?.[ranks.R - 1] || 0 : 0);
@@ -108,11 +114,6 @@
       },
       { kind: "scale", ability: "R", label: "Soul Shackles hits (2 = tether held)", choices: [1, 2], default: 2, display: "buttons" },
     ],
-    // Explosive Charge: each attack or ability on the target adds a stack worth 25% of the initial explosion.
-    "Tristana": [{
-      kind: "ability_stacks", ability: "E", perStack: 0.25, label: "E stacks (Explosive Charge, +25% each)",
-      choices: [0, 1, 2, 3, 4], default: 4, display: "buttons",
-    }],
     "Evelynn": [{
       kind: "shred", label: "W (Allure) MR shred",
       choices: { "Off": 0, "On – W1 (−35%)": 0.35, "On – W2 (−37.5%)": 0.375, "On – W3 (−40%)": 0.40, "On – W4 (−42.5%)": 0.425, "On – W5 (−45%)": 0.45 },
@@ -340,6 +341,22 @@
     let amp = 1;
     // Until an ability has hit: no Blackfire burn (its AP amp) and no Cosmic Drive speed (Swiftmarch's force).
     let abilityHasHit = false;
+    // A planted charge (Tristana's E) waits for stacks and lands when full or when the combo ends.
+    const charge = STACKING_CHARGES[champ];
+    let pendingCharge = null;   // { label, damageType, hit, stacks }
+    const detonateCharge = () => {
+      const multiplier = 1 + charge.perStack * pendingCharge.stacks;
+      const detonation = [`${pendingCharge.label} (${pendingCharge.stacks} stack${pendingCharge.stacks === 1 ? "" : "s"} ×${formatCount(multiplier)})`,
+        pendingCharge.damageType, pendingCharge.hit * multiplier * amp];
+      pendingCharge = null;
+      return detonation;
+    };
+    // Adds a stack for a hit on the charged target; returns the detonation once the charge is full.
+    const stackCharge = () => {
+      if (!pendingCharge) return null;
+      pendingCharge.stacks += 1;
+      return pendingCharge.stacks >= charge.maxStacks ? detonateCharge() : null;
+    };
     for (let position = 0; position < combo.length; position++) {
       const token = combo[position];
       const apTotal = abilityHasHit ? build.ap * build.apMult : build.apBeforeFirstAbility * build.apMultBeforeBurn;
@@ -361,6 +378,8 @@
             interpolateByLevel(PTA_DAMAGE_AT_LEVEL_1, PTA_DAMAGE_AT_LEVEL_18, championLevel)];
           amp = 1 + PTA_DAMAGE_AMP;
         }
+        const detonation = stackCharge();
+        if (detonation) yield detonation;
         continue;
       }
       const rank = rankFor(token, ranks, championLevel);
@@ -377,7 +396,7 @@
       const count = abilityCount(champ, token, abilityMultipliers, build);
       let label = `${ABILITY_DISPLAY_NAMES[`${champ}|${token}`] || token} (rank ${rank})`;
       if (count !== 1) label += ` ×${formatCount(count)}`;
-      let hit = abilityDamage(row, apTotal, totalAd, bonusAd) * count * amp;
+      let hit = abilityDamage(row, apTotal, totalAd, bonusAd) * count;
       const critIncrease = CRIT_CHANCE_DAMAGE_INCREASE[`${champ}|${token}`];
       if (critIncrease && build.critChance) {
         const increase = critChanceScaling(critIncrease, build);
@@ -389,9 +408,19 @@
         hit *= abilityAmp;
         label += ` (${ampNote} ×${formatCount(abilityAmp)})`;
       }
-      yield [label, row.damageType, hit];
       abilityHasHit = true;
+      if (charge && token === charge.ability) {
+        if (pendingCharge) yield detonateCharge();   // a recast sets off the old charge first
+        pendingCharge = { label, damageType: row.damageType, hit, stacks: 0 };
+        continue;
+      }
+      yield [label, row.damageType, hit * amp];
+      if (charge?.stackingAbilities.includes(token)) {
+        const detonation = stackCharge();
+        if (detonation) yield detonation;
+      }
     }
+    if (pendingCharge) yield detonateCharge();
   }
 
   // Extra hits outside the combo (rune procs, per-stack rows): [label, damageType, damage, row-or-null, count].
@@ -674,8 +703,6 @@
         let multiplier = option.choices[value] ?? 1;
         if (option.ampByRank) multiplier = multiplier && ranks[option.rankedBy] > 0 ? option.ampByRank[ranks[option.rankedBy] - 1] : 1;
         if (multiplier !== 1) abilityAmps[option.ability] = [multiplier, option.note];
-      } else if (option.kind === "ability_stacks") {
-        if (value) abilityAmps[option.ability] = [1 + option.perStack * value, `${value} stack${value === 1 ? "" : "s"}`];
       } else if (option.kind === "stardust") stardust = value;
       else if (option.kind === "enemy_health") enemyMaxHealth = value;
     });
