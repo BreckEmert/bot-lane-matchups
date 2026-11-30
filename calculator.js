@@ -114,8 +114,9 @@
       { kind: "stardust", label: "Stardust", min: 0, max: 600, tickStep: 100, default: 50, display: "slider" },
       { kind: "enemy_health", label: "Enemy max health", choices: [1500, 2000, 2500, 3000, 3500, 4000], default: 2500, display: "buttons" },
       {
-        kind: "ability_amp", toggle: true, ability: "Q", rankedBy: "W", ampByRank: [1.08, 1.09, 1.10, 1.11, 1.12],
-        label: "Flying (W): Q beam +8–12%", choices: { "Off": 0, "On": 1 }, default: "Off", note: "flying",
+        // Per cast: a small switch beside each Q's seconds slider.
+        kind: "ability_amp", toggle: true, perCast: true, ability: "Q", rankedBy: "W", ampByRank: [1.08, 1.09, 1.10, 1.11, 1.12],
+        label: "Flying", choices: { "Off": 0, "On": 1 }, default: "Off", note: "flying",
       },
       {
         kind: "replace_ability", toggle: true, from: "R", to: "D", label: "Upgraded R",
@@ -172,6 +173,7 @@
   const ABILITIES_THAT_CRIT = new Set(["Lucian|P"]);
   const MID_LANE_QUEST_AP_MULT = 1.08;
   const ITEM_LEVEL_SCALED_EXTRA = { "Hextech Gunblade": [175, 253] };
+  const ARCANE_COMET = "Arcane Comet";
   const RUNE_OPTIONS = {
     "Arcane Comet": { label: "Comet activations", damageAtLevel1: 30, damageAtLevel18: 220, apRatio: 10, choices: [0, 1, 2, 3], default: 0, display: "buttons" },
   };
@@ -457,7 +459,7 @@
         hit *= 1 + increase;
         label += ` (+${(increase * 100).toFixed(1)}% from crit chance)`;
       }
-      const [abilityAmp, ampNote] = abilityAmps[token] || [1, ""];
+      const [abilityAmp, ampNote] = abilityAmps[`${token}#${cast}`] || abilityAmps[token] || [1, ""];
       if (abilityAmp !== 1) {
         hit *= abilityAmp;
         label += ` (${ampNote} ×${formatCount(abilityAmp)})`;
@@ -719,10 +721,12 @@
   }
 
   // What a typical player of this champion has at level 11: its skill points, and its items in
-  // every build (Build A, Build B and the core build). The combo is left as typed.
+  // every build (Build A, Build B and the core build). The combo is left as typed. Champions whose
+  // most common keystone is Arcane Comet start with one activation; the rest with none.
   function applyChampionDefaults(champ) {
     const defaults = expectedGold?.champions?.[champ];
     if (!defaults) return;
+    calcState.runes[ARCANE_COMET] = defaults.keystone === ARCANE_COMET ? 1 : 0;
     if (defaults.default_ranks) calcState.ranks = { ...defaults.default_ranks };
     if (defaults.default_items) {
       calcState.buildA = [...defaults.default_items];
@@ -791,9 +795,22 @@
       else if (option.kind === "shred") bonusPercentPen = combinePercent(bonusPercentPen, option.choices[value] ?? 0);
       else if (option.kind === "ap_amp") championApBonus += (option.choices[value] ?? 1) - 1;
       else if (option.kind === "ability_amp") {
-        let multiplier = option.choices[value] ?? 1;
-        if (option.ampByRank) multiplier = multiplier && ranks[option.rankedBy] > 0 ? option.ampByRank[ranks[option.rankedBy] - 1] : 1;
-        if (multiplier !== 1) abilityAmps[option.ability] = [multiplier, option.note];
+        const ampMultiplier = (choice) => {
+          const multiplier = option.choices[choice] ?? 1;
+          if (!option.ampByRank) return multiplier;
+          return multiplier && ranks[option.rankedBy] > 0 ? option.ampByRank[ranks[option.rankedBy] - 1] : 1;
+        };
+        if (option.perCast) {
+          // Keyed "Q#0", "Q#1": walkCombo looks up each cast's own.
+          const castChoices = perCastValues(option, chosen[index], combo.filter((token) => token === option.ability).length);
+          castChoices.forEach((choice, cast) => {
+            const multiplier = ampMultiplier(choice);
+            if (multiplier !== 1) abilityAmps[`${option.ability}#${cast}`] = [multiplier, option.note];
+          });
+        } else {
+          const multiplier = ampMultiplier(value);
+          if (multiplier !== 1) abilityAmps[option.ability] = [multiplier, option.note];
+        }
       } else if (option.kind === "stardust") stardust = value;
       else if (option.kind === "enemy_health") enemyMaxHealth = value;
     });
@@ -922,19 +939,24 @@
   const sliderTickLabels = (labelsWithFractions) => `<span class="calc-slider-ticks" aria-hidden="true">${labelsWithFractions.map(([text, fraction]) =>
     `<span style="left:${(fraction * 100).toFixed(3)}%">${escapeText(text)}</span>`).join("")}</span>`;
   // tickLabels: shorter names to print under the ticks (Evelynn's "W1" for "On – W1 (−35%)").
-  function choiceSlider(label, choices, value, dataAttribute, tickLabels = choices) {
+  // headerExtra: markup shown right of the label (Aurelion Sol's per-cast Flying switch).
+  function choiceSlider(label, choices, value, dataAttribute, tickLabels = choices, headerExtra = "") {
     const tickListId = `calc-ticks-${buttonGroupCount++}`;
     const index = Math.max(0, choices.findIndex((choice) => String(choice) === String(value)));
     const lastIndex = choices.length - 1;
-    return `<label class="calc-field"><span class="eyebrow">${escapeText(label)}</span>` +
-      `<input type="range" min="0" max="${lastIndex}" step="1" value="${index}" list="${tickListId}" ` +
+    return `<div class="calc-field"><div class="calc-slider-head"><span class="eyebrow">${escapeText(label)}</span>${headerExtra}</div>` +
+      `<input type="range" min="0" max="${lastIndex}" step="1" value="${index}" list="${tickListId}" aria-label="${escapeText(label)}" ` +
       `aria-valuetext="${escapeText(choices[index])}" data-choices="${escapeText(JSON.stringify(choices))}" ${dataAttribute}>` +
       `<datalist id="${tickListId}">${choices.map((_, choiceIndex) => `<option value="${choiceIndex}"></option>`).join("")}</datalist>` +
-      `${sliderTickLabels(tickLabels.map((text, choiceIndex) => [text, choiceIndex / lastIndex]))}</label>`;
+      `${sliderTickLabels(tickLabels.map((text, choiceIndex) => [text, choiceIndex / lastIndex]))}</div>`;
   }
   // Buttons for a short list of choices, a stepped slider for a long one.
-  const choiceControl = (label, choices, value, dataAttribute) => (choices.length >= SLIDER_MIN_CHOICES
-    ? choiceSlider(label, choices, value, dataAttribute) : buttonGroup(label, choices, value, dataAttribute));
+  const choiceControl = (label, choices, value, dataAttribute, headerExtra = "") => (choices.length >= SLIDER_MIN_CHOICES
+    ? choiceSlider(label, choices, value, dataAttribute, choices, headerExtra) : buttonGroup(label, choices, value, dataAttribute));
+  // An on/off switch; `small` is the compact one that sits beside a label.
+  const toggleSwitch = (label, isOn, dataAttribute, small = false) =>
+    `<label class="toggle${small ? " toggle-small" : ""}"><input type="checkbox" role="switch" ${dataAttribute}${isOn ? " checked" : ""}>` +
+    `<span class="toggle-track" aria-hidden="true"></span><span>${escapeText(label)}</span></label>`;
 
   function renderControls() {
     buttonGroupCount = 0;
@@ -942,14 +964,24 @@
     const setup = currentSetup();
     const champions = Object.keys(abilityRowsByChampion).sort((first, second) => first.localeCompare(second));
     const chosen = calcState.specialByChampion[champ] || {};
-    const championControls = (CHAMPION_SPECIAL_OPTIONS[champ] || []).map((option, index) => {
+    const championOptions = CHAMPION_SPECIAL_OPTIONS[champ] || [];
+    const championControls = championOptions.map((option, index) => {
       const value = championOptionValue(option, chosen[index]);
+      // A per-cast switch is drawn beside its ability's per-cast slider instead of on its own.
+      if (option.perCast && option.kind === "ability_amp") return "";
       if (option.perCast) {
         // One control per cast of the ability in the combo, none when it isn't cast.
-        const castValues = perCastValues(option, chosen[index], setup.combo.filter((token) => token === option.ability).length);
-        return castValues.map((castValue, cast) => choiceControl(
-          castValues.length > 1 ? `${option.label}, cast ${cast + 1}` : option.label,
-          option.choices, castValue, `data-champ-special="${index}" data-cast="${cast}"`)).join("");
+        const castCount = setup.combo.filter((token) => token === option.ability).length;
+        const castValues = perCastValues(option, chosen[index], castCount);
+        const castSwitches = championOptions.map((switchOption, switchIndex) => [switchOption, switchIndex])
+          .filter(([switchOption]) => switchOption.perCast && switchOption.kind === "ability_amp" && switchOption.ability === option.ability);
+        return castValues.map((castValue, cast) => {
+          const switches = castSwitches.map(([switchOption, switchIndex]) => toggleSwitch(switchOption.label,
+            perCastValues(switchOption, chosen[switchIndex], castCount)[cast] !== "Off",
+            `data-champ-special="${switchIndex}" data-cast="${cast}"`, true)).join("");
+          return choiceControl(castValues.length > 1 ? `${option.label}, cast ${cast + 1}` : option.label,
+            option.choices, castValue, `data-champ-special="${index}" data-cast="${cast}"`, switches);
+        }).join("");
       }
       if (option.display === "slider") {
         // Smooth, with a label every tickStep (Stardust: 0, 100, ... 600).
@@ -961,9 +993,7 @@
       }
       if (option.kind === "ap_amp" || option.toggle) {
         // An on/off switch, like Press the Attack.
-        const isOn = value !== "Off";
-        return `<label class="toggle"><input type="checkbox" role="switch" data-champ-special="${index}"${isOn ? " checked" : ""}>` +
-          `<span class="toggle-track" aria-hidden="true"></span><span>${escapeText(option.label)}</span></label>`;
+        return toggleSwitch(option.label, value !== "Off", `data-champ-special="${index}"`);
       }
       if (option.display === "buttons") return choiceControl(option.label, option.choices, value, `data-champ-special="${index}"`);
       // Labelled choices ({label: value}) list their labels; the label is what gets saved.
@@ -995,10 +1025,10 @@
 
     document.getElementById("calc-controls").innerHTML = `
       <label class="calc-field"><span class="eyebrow">Champion</span><select id="calc-champ">${optionTags(champions, champ)}</select></label>
-      <label class="calc-field"><span class="eyebrow">Combo</span><input class="search" id="calc-combo" type="text" value="${escapeText(calcState.combo)}" placeholder="e.g. QAWAR" autocomplete="off" spellcheck="false"><span class="calc-hint">Input "a" for an attack — QAWAR is Q, attack, W, attack, R.</span></label>
+      <label class="calc-field"><span class="eyebrow">Combo</span><input class="search" id="calc-combo" type="text" value="${escapeText(calcState.combo)}" placeholder="e.g. QAWAR" autocomplete="off" spellcheck="false"><span class="calc-hint">Input "a" for an attack, e.g. QAWAR</span></label>
       <div class="calc-field"><span class="eyebrow">Ability ranks</span><div class="calc-ranks">${Object.entries(ABILITY_MAX_RANKS).map(([ability, maxRank]) =>
         `<label><span>${ability}</span><select data-rank="${ability}">${optionTags(Array.from({ length: maxRank + 1 }, (_, rank) => rank), calcState.ranks[ability] || 0)}</select></label>`).join("")}</div>
-        <span class="calc-hint">Champion level ${setup.championLevel} (from ability points)</span></div>
+        <span class="calc-hint">Champion level ${setup.championLevel}</span></div>
       ${championControls.length ? `<h3 class="calc-group-title">${escapeText(champ)} Special</h3>${championControls.join("")}` : ""}
       ${itemControls.length ? `<h3 class="calc-group-title">Items</h3>${itemControls.join("")}` : ""}
       <h3 class="calc-group-title">Runes</h3>
