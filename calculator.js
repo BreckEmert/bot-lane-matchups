@@ -108,6 +108,11 @@
       },
       { kind: "scale", ability: "R", label: "Soul Shackles hits (2 = tether held)", choices: [1, 2], default: 2, display: "buttons" },
     ],
+    // Explosive Charge: each attack or ability on the target adds a stack worth 25% of the initial explosion.
+    "Tristana": [{
+      kind: "ability_stacks", ability: "E", perStack: 0.25, label: "E stacks (Explosive Charge, +25% each)",
+      choices: [0, 1, 2, 3, 4], default: 4, display: "buttons",
+    }],
     "Evelynn": [{
       kind: "shred", label: "W (Allure) MR shred",
       choices: { "Off": 0, "On – W1 (−35%)": 0.35, "On – W2 (−37.5%)": 0.375, "On – W3 (−40%)": 0.40, "On – W4 (−42.5%)": 0.425, "On – W5 (−45%)": 0.45 },
@@ -669,6 +674,8 @@
         let multiplier = option.choices[value] ?? 1;
         if (option.ampByRank) multiplier = multiplier && ranks[option.rankedBy] > 0 ? option.ampByRank[ranks[option.rankedBy] - 1] : 1;
         if (multiplier !== 1) abilityAmps[option.ability] = [multiplier, option.note];
+      } else if (option.kind === "ability_stacks") {
+        if (value) abilityAmps[option.ability] = [1 + option.perStack * value, `${value} stack${value === 1 ? "" : "s"}`];
       } else if (option.kind === "stardust") stardust = value;
       else if (option.kind === "enemy_health") enemyMaxHealth = value;
     });
