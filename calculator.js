@@ -108,7 +108,7 @@
     // The Skies Descend is the empowered R, ready after 75 Stardust since the last one.
     "Aurelion Sol": [
       {
-        kind: "scale", ability: "Q", perCast: true, label: "Seconds of Q (Breath of Light)", choices: [0, 1, 2, 3, 4, 5, 6, 7], default: 3,
+        kind: "scale", ability: "Q", perCast: true, label: "Seconds of Q", choices: [0, 1, 2, 3, 4, 5, 6, 7], default: 3,
         display: "buttons", burstAbility: "B", burstLabel: "Q burst",
       },
       { kind: "stardust", label: "Stardust", min: 0, max: 600, tickStep: 100, default: 50, display: "slider" },
@@ -118,7 +118,7 @@
         label: "Flying (W): Q beam +8–12%", choices: { "Off": 0, "On": 1 }, default: "Off", note: "flying",
       },
       {
-        kind: "replace_ability", toggle: true, from: "R", to: "D", label: "R is The Skies Descend",
+        kind: "replace_ability", toggle: true, from: "R", to: "D", label: "Upgraded R",
         choices: { "Off": 0, "On": 1 }, default: "Off",
       },
     ],
