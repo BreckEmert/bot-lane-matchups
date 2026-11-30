@@ -62,6 +62,13 @@
   // of max health per Stardust.
   const STARDUST_MAX_HEALTH_FRACTION = 0.031 / 100;
 
+  // A champion option's saved value, or its default; a slider's value is kept within its range
+  // (an older saved Stardust of 300 becomes 60).
+  function championOptionValue(option, savedValue) {
+    const value = savedValue ?? option.default;
+    return option.display === "slider" ? Math.min(Math.max(Number(value), option.min), option.max) : value;
+  }
+
   const CHAMPION_SPECIAL_OPTIONS = {
     "Syndra": [
       { kind: "scale", ability: "R", label: "Ult spheres", choices: [3, 4, 5, 6, 7], default: 5, display: "buttons" },
@@ -93,7 +100,7 @@
         kind: "scale", ability: "Q", label: "Seconds of Q (Breath of Light)", choices: [0, 1, 2, 3, 4, 5, 6, 7], default: 3,
         display: "buttons", burstAbility: "B", burstLabel: "Q burst",
       },
-      { kind: "stardust", label: "Stardust", choices: [0, 25, 50, 75, 100, 150, 200, 300], default: 50, display: "buttons" },
+      { kind: "stardust", label: "Stardust", min: 0, max: 60, default: 30, display: "slider" },
       { kind: "enemy_health", label: "Enemy max health", choices: [1500, 2000, 2500, 3000, 3500, 4000], default: 2500, display: "buttons" },
       {
         kind: "ability_amp", toggle: true, ability: "Q", rankedBy: "W", ampByRank: [1.08, 1.09, 1.10, 1.11, 1.12],
@@ -667,7 +674,7 @@
     let enemyMaxHealth = 0;
     const chosen = calcState.specialByChampion[champ] || {};
     const options = CHAMPION_SPECIAL_OPTIONS[champ] || [];
-    const optionValue = (option, index) => chosen[index] ?? option.default;
+    const optionValue = (option, index) => championOptionValue(option, chosen[index]);
     const typedCombo = combo;
     // Ability swaps first, so every other option sees the combo as it will be played.
     options.forEach((option, index) => {
@@ -828,7 +835,11 @@
     const champions = Object.keys(abilityRowsByChampion).sort((first, second) => first.localeCompare(second));
     const chosen = calcState.specialByChampion[champ] || {};
     const championControls = (CHAMPION_SPECIAL_OPTIONS[champ] || []).map((option, index) => {
-      const value = chosen[index] ?? option.default;
+      const value = championOptionValue(option, chosen[index]);
+      if (option.display === "slider") {
+        return `<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}: <output>${value}</output></span>` +
+          `<input type="range" min="${option.min}" max="${option.max}" value="${value}" data-champ-special="${index}"></label>`;
+      }
       if (option.kind === "ap_amp" || option.toggle) {
         // An on/off switch, like Press the Attack.
         const isOn = value !== "Off";
@@ -1106,7 +1117,7 @@
           // The switch: on picks the one choice that isn't "Off".
           value = input.checked ? Object.keys(option.choices).find((label) => label !== "Off") : "Off";
         } else {
-          value = Array.isArray(option.choices) ? Number(input.value) : input.value;
+          value = Array.isArray(option.choices) || option.display === "slider" ? Number(input.value) : input.value;
         }
         calcState.specialByChampion[calcState.champ][input.dataset.champSpecial] = value;
       } else if (input.dataset.itemSpecial) calcState.itemSpecial[input.dataset.itemSpecial] = Number(input.value);
@@ -1186,7 +1197,7 @@
         saveCalcState();
         renderBreakdown(currentSetup(), ...breakdownInputs());
         document.getElementById("calc-breakdown-resist").focus();
-      } else if (input.dataset.itemSpecial && input.type === "range") {
+      } else if ((input.dataset.itemSpecial || input.dataset.champSpecial !== undefined) && input.type === "range") {
         input.previousElementSibling.querySelector("output").textContent = input.value;
       }
     });
