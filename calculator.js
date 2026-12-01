@@ -174,6 +174,7 @@
   const MID_LANE_QUEST_AP_MULT = 1.08;
   const ITEM_LEVEL_SCALED_EXTRA = { "Hextech Gunblade": [175, 253] };
   const ARCANE_COMET = "Arcane Comet";
+  const PRESS_THE_ATTACK = "Press the Attack";
   const RUNE_OPTIONS = {
     "Arcane Comet": { label: "Comet activations", damageAtLevel1: 30, damageAtLevel18: 220, apRatio: 10, choices: [0, 1, 2, 3], default: 0, display: "buttons" },
   };
@@ -727,6 +728,7 @@
     const defaults = expectedGold?.champions?.[champ];
     if (!defaults) return;
     calcState.runes[ARCANE_COMET] = defaults.keystone === ARCANE_COMET ? 1 : 0;
+    calcState.pressTheAttack = defaults.keystone === PRESS_THE_ATTACK;
     if (defaults.default_ranks) calcState.ranks = { ...defaults.default_ranks };
     if (defaults.default_items) {
       calcState.buildA = [...defaults.default_items];
