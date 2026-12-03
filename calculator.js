@@ -139,8 +139,8 @@
       { kind: "scale", ability: "R", label: "Soul Shackles hits (2 = tether held)", choices: [1, 2], default: 2, display: "buttons" },
     ],
     "Sivir": [
-      { kind: "scale", ability: "Q", label: "Boomerang Blade passes (out and back)", choices: [1, 2], default: 2, display: "buttons" },
-      { kind: "scale", ability: "B", label: "Ricochet bounces back per attack (needs a 2nd enemy)", choices: [0, 1], default: 1, display: "buttons" },
+      { kind: "scale", ability: "Q", label: "Q passes", choices: [1, 2], default: 2, display: "buttons" },
+      { kind: "scale", ability: "B", label: "W bounces", choices: [0, 1], default: 1, display: "buttons" },
     ],
     "Evelynn": [{
       kind: "shred", label: "W (Allure) MR shred",
@@ -161,13 +161,20 @@
     "Sheen": [{ kind: "item_scale", label: "Sheen procs", choices: [1, 2, 3, 4, 5, 6], default: 1 }],
     "Mejai's Soulstealer": [{ kind: "item_stacks", label: "Mejai's stacks", apPerStack: 5, min: 0, max: 25, default: 25 }],
     "Dark Seal": [{ kind: "item_stacks", label: "Dark Seal stacks", apPerStack: 4, min: 0, max: 10, default: 10 }],
+    // Practice Makes Lethal: each attack grants 0.2% crit (ranged), up to 125 stacks = 25%.
+    "Yun Tal Wildarrows": [{ kind: "item_stacks", label: "Yun Tal stacks", critPerStack: 0.2, min: 0, max: 125, tickStep: 25, default: 125 }],
   };
   // Items whose AP amp needs a burning target (Blackfire: +4% AP per burning enemy). The first ability cast
   // of the combo lights the burn, so the amp applies from the second ability onward.
   const ITEMS_WITH_BURN_AP_AMP = new Set(["Blackfire Torch"]);
   const ITEM_AP_PER_STACK = {};
+  const ITEM_CRIT_PER_STACK = {};
   for (const [itemName, options] of Object.entries(ITEM_SPECIAL_OPTIONS)) {
-    for (const option of options) if (option.kind === "item_stacks") ITEM_AP_PER_STACK[itemName] = option.apPerStack;
+    for (const option of options) {
+      if (option.kind !== "item_stacks") continue;
+      if (option.apPerStack) ITEM_AP_PER_STACK[itemName] = option.apPerStack;
+      if (option.critPerStack) ITEM_CRIT_PER_STACK[itemName] = option.critPerStack;
+    }
   }
 
   const BASE_AD_AT_ZERO_GOLD = 52.0;
@@ -301,6 +308,8 @@
       const apPerStack = ITEM_AP_PER_STACK[item.Item];
       if (apPerStack) ap += apPerStack * (itemStackCounts[item.Item] || 0);
     }
+    let stackedCritChance = 0;   // percent, like the sheet's CritChance
+    for (const item of items) stackedCritChance += (ITEM_CRIT_PER_STACK[item.Item] || 0) * (itemStackCounts[item.Item] || 0);
     let percentFactor = 1;
     let armorFactor = 1;
     // AP amps add together, as the wiki states ("stacks additively with other ability power multipliers"):
@@ -349,7 +358,7 @@
       hasInfinityEdge: items.some((item) => item.Item === INFINITY_EDGE),
       hasBloodletter: items.some((item) => item.Item === BLOODLETTERS_CURSE),
       ap, apBeforeFirstAbility, flatPen: sum("FlatPen"), percentPen: 1 - percentFactor, apMult, apMultBeforeBurn: apMult - burnApAmp,
-      dmgMult, bonusAd, critChance: Math.min(sum("CritChance"), 100) / 100, critDamage: sum("CritDamage") / 100,
+      dmgMult, bonusAd, critChance: Math.min(sum("CritChance") + stackedCritChance, 100) / 100, critDamage: sum("CritDamage") / 100,
       flatArmorPen: sum("FlatArmorPen"), percentArmorPen: 1 - armorFactor, extras, cost: sum("Cost"),
       moveSpeed: moveSpeed.after, moveSpeedBeforeFirstAbility: moveSpeed.before, swiftmarchForce, swiftmarchAdaptive,
     };
@@ -1050,6 +1059,13 @@
         const value = itemOptionValue(itemName, option);
         if (option.display === "buttons" || option.choices?.length >= SLIDER_MIN_CHOICES) {
           itemControls.push(choiceControl(option.label, option.choices, value, `data-item-special="${escapeText(itemName)}"`));
+        } else if (option.kind === "item_stacks" && option.tickStep) {
+          // Smooth, with a label every tickStep (Yun Tal: 0, 25, ... 125).
+          const tickValues = [];
+          for (let tickValue = option.min; tickValue <= option.max; tickValue += option.tickStep) tickValues.push(tickValue);
+          itemControls.push(`<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}</span>` +
+            `<input type="range" min="${option.min}" max="${option.max}" step="1" value="${value}" data-item-special="${escapeText(itemName)}">` +
+            `${sliderTickLabels(tickValues.map((tickValue) => [tickValue, (tickValue - option.min) / (option.max - option.min)]))}</label>`);
         } else if (option.kind === "item_stacks") {
           itemControls.push(`<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}: <output>${value}</output></span><input type="range" min="${option.min}" max="${option.max}" value="${value}" data-item-special="${escapeText(itemName)}"></label>`);
         } else {
