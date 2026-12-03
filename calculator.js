@@ -21,21 +21,25 @@
     "Mel": { ability: "P", requiresPrecedingAbility: false },
     // Headshot comes free on an attack against a trapped (W) or netted (E) target.
     "Caitlyn": { ability: "P", requiresPrecedingAbility: true, triggeringAbilities: ["W", "E"] },
+    // Ricochet's bounce (B) rides on every attack typed anywhere after W.
+    "Sivir": { ability: "B", requiresEarlierAbility: "W" },
   };
   // Whether the attack at this combo position carries the champion's on-hit passive.
   function onHitApplies(onHit, combo, position) {
     if (!onHit) return false;
+    if (onHit.requiresEarlierAbility) return combo.slice(0, position).includes(onHit.requiresEarlierAbility);
     if (!onHit.requiresPrecedingAbility) return true;
     const previousToken = position > 0 ? combo[position - 1] : ATTACK_TOKEN;
     if (previousToken === ATTACK_TOKEN) return false;
     return !onHit.triggeringAbilities || onHit.triggeringAbilities.includes(previousToken);
   }
   // Breakdown names for rows that stand in for a real key (D is Aurelion Sol's R when empowered).
-  const ABILITY_DISPLAY_NAMES = { "Aurelion Sol|D": "R: The Skies Descend" };
+  const ABILITY_DISPLAY_NAMES = { "Aurelion Sol|D": "R: The Skies Descend", "Sivir|B": "W: Ricochet bounce" };
   const RANK_ALIASES = {
     "Mel": { S: "R", F: "E" },
     "Twitch": { X: "E", Y: "E" },
     "Aurelion Sol": { B: "Q", D: "R" },
+    "Sivir": { B: "W" },
   };
   // Damage that grows with crit chance without critting. The wiki gives a range, "increased by 0% − 80%
   // (+ 0% − 24% with Infinity Edge) based on critical strike chance", read here as linear in crit chance.
@@ -46,6 +50,7 @@
   const CRIT_CHANCE_DAMAGE_INCREASE = {
     "Caitlyn|R": { perCritChance: 0.30, withInfinityEdge: 0.09 },
     "Tristana|E": { perCritChance: 0.40, withInfinityEdge: 0.12 },
+    "Sivir|Q": { perCritChance: 0.40, withInfinityEdge: 0.12 },
   };
   const critChanceScaling = (scaling, build) =>
     build.critChance * (scaling.perCritChance + (build.hasInfinityEdge ? scaling.withInfinityEdge : 0));
@@ -133,6 +138,10 @@
       },
       { kind: "scale", ability: "R", label: "Soul Shackles hits (2 = tether held)", choices: [1, 2], default: 2, display: "buttons" },
     ],
+    "Sivir": [
+      { kind: "scale", ability: "Q", label: "Boomerang Blade passes (out and back)", choices: [1, 2], default: 2, display: "buttons" },
+      { kind: "scale", ability: "B", label: "Ricochet bounces back per attack (needs a 2nd enemy)", choices: [0, 1], default: 1, display: "buttons" },
+    ],
     "Evelynn": [{
       kind: "shred", label: "W (Allure) MR shred",
       choices: { "Off": 0, "On – W1 (−35%)": 0.35, "On – W2 (−37.5%)": 0.375, "On – W3 (−40%)": 0.40, "On – W4 (−42.5%)": 0.425, "On – W5 (−45%)": 0.45 },
@@ -170,13 +179,22 @@
   const CRIT_SCALED_SHOTS = { "Lucian": { R: 22 } };
   const SHOTS_FROM_FULL_CRIT_DAMAGE = 6;
   const BASE_CRIT_MULTIPLIER = 2.0;
-  const ABILITIES_THAT_CRIT = new Set(["Lucian|P"]);
+  const ABILITIES_THAT_CRIT = new Set(["Lucian|P", "Sivir|B"]);
   const MID_LANE_QUEST_AP_MULT = 1.08;
   const ITEM_LEVEL_SCALED_EXTRA = { "Hextech Gunblade": [175, 253] };
   const ARCANE_COMET = "Arcane Comet";
   const PRESS_THE_ATTACK = "Press the Attack";
+  const DEATHFIRE_TOUCH = "Deathfire Touch";
+  // One spell's hit burns for 4 s; the default for champions who mostly take the rune.
+  const DEATHFIRE_DEFAULT_SECONDS = 4;
+  // Comet counts activations. Deathfire counts seconds of burn, priced per second (two 0.5 s ticks:
+  // 1.5-6.53 by level + 3.5% bonus AD + 1.25% AP each, magic); after 3 s of burn it deals 75% more.
   const RUNE_OPTIONS = {
     "Arcane Comet": { label: "Comet activations", damageAtLevel1: 30, damageAtLevel18: 220, apRatio: 10, choices: [0, 1, 2, 3], default: 0, display: "buttons" },
+    [DEATHFIRE_TOUCH]: {
+      label: "Seconds of Deathfire burn", damageAtLevel1: 3, damageAtLevel18: 13.06, apRatio: 2.5, bonusAdRatio: 7,
+      choices: [0, 1, 2, 3, 4, 5, 6, 7, 8], default: 0, burnRampSeconds: 3, burnRampAmp: 0.75,
+    },
   };
   const PTA_ATTACKS_REQUIRED = 3;
   const PTA_DAMAGE_AT_LEVEL_1 = 40;
@@ -420,12 +438,15 @@
         yield ["Basic attack", "physical", totalAd * critExpectation(build) * amp];
         if (onHitApplies(onHit, combo, position)) {
           const row = getAbilityRow(champ, onHit.ability, rankFor(onHit.ability, ranks, championLevel));
-          if (row) {
-            let hit = abilityDamage(row, apTotal, totalAd, bonusAd);
+          // An option can set the hits per attack (Sivir's bounces: 0 with no second enemy nearby).
+          const onHitCount = abilityCount(champ, onHit.ability, abilityMultipliers, build);
+          if (row && onHitCount > 0) {
+            let hit = abilityDamage(row, apTotal, totalAd, bonusAd) * onHitCount;
             const critAdRatio = CRIT_CHANCE_AD_RATIO[`${champ}|${onHit.ability}`];
-            if (critAdRatio) hit += critChanceScaling(critAdRatio, build) * totalAd;
+            if (critAdRatio) hit += critChanceScaling(critAdRatio, build) * totalAd * onHitCount;
             if (ABILITIES_THAT_CRIT.has(`${champ}|${onHit.ability}`)) hit *= critExpectation(build);
-            yield hitRow(`Passive (${onHit.ability})`, row.damageType, hit * amp, 1, true);
+            const onHitLabel = ABILITY_DISPLAY_NAMES[`${champ}|${onHit.ability}`] || `Passive (${onHit.ability})`;
+            yield hitRow(onHitCount === 1 ? onHitLabel : `${onHitLabel} ×${formatCount(onHitCount)}`, row.damageType, hit * amp, onHitCount, true);
           }
         }
         if (pressTheAttack && attacksSoFar === PTA_ATTACKS_REQUIRED) {
@@ -489,7 +510,8 @@
     for (const spec of extraHitSpecs) {
       if (!spec.count) continue;
       if ("flat" in spec) {
-        yield [`${spec.label} ×${formatCount(spec.count)}`, spec.damageType || "magic", (spec.flat + spec.ratio * apTotal) * spec.count, null, spec.count, spec];
+        const perUnit = spec.flat + spec.ratio * apTotal + (spec.bonusAdRatio || 0) * bonusAd;
+        yield [`${spec.label} ×${formatCount(spec.count)}`, spec.damageType || "magic", perUnit * spec.count, null, spec.count, spec];
         continue;
       }
       if (!spec.ability) continue;
@@ -568,7 +590,8 @@
       if (token === ATTACK_TOKEN) {
         adRatioTotal += 1;
         if (onHitApplies(onHit, combo, position)) {
-          add(getAbilityRow(champ, onHit.ability, rankFor(onHit.ability, ranks, championLevel)), 1);
+          add(getAbilityRow(champ, onHit.ability, rankFor(onHit.ability, ranks, championLevel)),
+            abilityCount(champ, onHit.ability, setup.abilityMultipliers, build));
         }
         return;
       }
@@ -580,7 +603,11 @@
     });
     for (const [, , , row, count, spec] of extraHits(champ, ranks, championLevel, build, setup.extraHitSpecs)) {
       if (row) add(row, count);
-      else { baseTotal += spec.flat * count; apRatioTotal += spec.ratio * count; }
+      else {
+        baseTotal += spec.flat * count;
+        apRatioTotal += spec.ratio * count;
+        adRatioTotal += (spec.bonusAdRatio || 0) * count;
+      }
     }
     for (const extra of Object.values(build.extras)) {
       baseTotal += extra.flat + extra.baseAdRatio * baseAd;
@@ -728,6 +755,7 @@
     const defaults = expectedGold?.champions?.[champ];
     if (!defaults) return;
     calcState.runes[ARCANE_COMET] = defaults.keystone === ARCANE_COMET ? 1 : 0;
+    calcState.runes[DEATHFIRE_TOUCH] = defaults.keystone === DEATHFIRE_TOUCH ? DEATHFIRE_DEFAULT_SECONDS : 0;
     calcState.pressTheAttack = defaults.keystone === PRESS_THE_ATTACK;
     if (defaults.default_ranks) calcState.ranks = { ...defaults.default_ranks };
     if (defaults.default_items) {
@@ -748,6 +776,8 @@
 
     const availableAbilities = new Set((abilityRowsByChampion[champ] || []).map((row) => row.ability));
     if (ULT_BONUS_AD_BY_RANK[champ]) availableAbilities.add("R");   // no damage row, but it buffs what follows
+    const onHitTrigger = ON_HIT_PASSIVES[champ]?.requiresEarlierAbility;
+    if (onHitTrigger) availableAbilities.add(onHitTrigger);   // Sivir's W: no damage, but it empowers later attacks
     let combo = calcState.combo.replace(/\s/g, "").toUpperCase().split("")
       .filter((token) => token === ATTACK_TOKEN || availableAbilities.has(token));
 
@@ -823,9 +853,18 @@
       });
     }
     for (const [runeName, rune] of Object.entries(RUNE_OPTIONS)) {
+      const chosenCount = Math.min(calcState.runes[runeName] ?? rune.default, Math.max(...rune.choices));
+      let count = chosenCount;
+      let label = runeName;
+      if (rune.burnRampSeconds) {
+        // Seconds past the ramp count 1.75 times: a 4 s burn is worth 3 + 1.75 = 4.75 plain seconds.
+        count = Math.min(chosenCount, rune.burnRampSeconds) + (1 + rune.burnRampAmp) * Math.max(0, chosenCount - rune.burnRampSeconds);
+        label = `${runeName} (${chosenCount} s burn, ×${1 + rune.burnRampAmp} after ${rune.burnRampSeconds} s)`;
+      }
       extraHitSpecs.push({
-        count: Math.min(calcState.runes[runeName] ?? rune.default, Math.max(...rune.choices)), label: runeName,
+        count, label,
         flat: interpolateByLevel(rune.damageAtLevel1, rune.damageAtLevel18, championLevel), ratio: rune.apRatio / 100,
+        bonusAdRatio: (rune.bonusAdRatio || 0) / 100,
       });
     }
     const baseMoveSpeed = expectedGold?.champion_move_speed?.[champ] || 0;
