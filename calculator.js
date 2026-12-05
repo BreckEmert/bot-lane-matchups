@@ -51,7 +51,17 @@
     "Caitlyn|R": { perCritChance: 0.30, withInfinityEdge: 0.09 },
     "Tristana|E": { perCritChance: 0.40, withInfinityEdge: 0.12 },
     "Sivir|Q": { perCritChance: 0.40, withInfinityEdge: 0.12 },
+    "Smolder|Q": { perCritChance: 0.75, withInfinityEdge: 0.225 },
   };
+  // Smolder's Dragon Practice: each basic ability adds magic damage worth a share of his stacks
+  // (Q 25-60% and E bolts 8-14% grow with crit chance, read as linear like the rest).
+  const DRAGON_PRACTICE_BONUS = {
+    Q: { label: "Q Dragon Practice", fraction: 0.25, critScaling: { perCritChance: 0.35, withInfinityEdge: 0.105 } },
+    W: { label: "W Dragon Practice", fraction: 0.55 },
+    E: { label: "E bolt Dragon Practice", fraction: 0.08, critScaling: { perCritChance: 0.06, withInfinityEdge: 0.018 } },
+  };
+  const DRAGON_PRACTICE_BASE_BOLTS = 5;
+  const DRAGON_PRACTICE_BURN_STACKS = 225;
   const critChanceScaling = (scaling, build) =>
     build.critChance * (scaling.perCritChance + (build.hasInfinityEdge ? scaling.withInfinityEdge : 0));
   // Explosive Charge: "Each basic attack or ability on the target adds a stack" worth 25% of the initial
@@ -141,6 +151,11 @@
     "Sivir": [
       { kind: "scale", ability: "Q", label: "Q passes", choices: [1, 2], default: 2, display: "buttons" },
       { kind: "scale", ability: "B", label: "W bounces", choices: [0, 1], default: 1, display: "buttons" },
+    ],
+    "Smolder": [
+      { kind: "dragon_practice", label: "Dragon Practice stacks", min: 0, max: 500, tickStep: 100, default: 100, display: "slider" },
+      { kind: "enemy_health", label: "Enemy max health (Q burn at 225+ stacks)", choices: [1500, 2000, 2500, 3000, 3500, 4000], default: 2500, display: "buttons" },
+      { kind: "ability_amp", toggle: true, ability: "R", label: "R centre hit (+50%)", choices: { "Off": 1, "On": 1.5 }, default: "Off", note: "centre" },
     ],
     "Evelynn": [{
       kind: "shred", label: "W (Allure) MR shred",
@@ -519,7 +534,8 @@
     for (const spec of extraHitSpecs) {
       if (!spec.count) continue;
       if ("flat" in spec) {
-        const perUnit = spec.flat + spec.ratio * apTotal + (spec.bonusAdRatio || 0) * bonusAd;
+        let perUnit = spec.flat + spec.ratio * apTotal + (spec.bonusAdRatio || 0) * bonusAd;
+        if (spec.critScaledFlat) perUnit += spec.critScaledFlat * critChanceScaling(spec.critScaling, build);
         yield [`${spec.label} ×${formatCount(spec.count)}`, spec.damageType || "magic", perUnit * spec.count, null, spec.count, spec];
         continue;
       }
@@ -798,6 +814,7 @@
     let burstCount = 0;
     let stardust = 0;
     let enemyMaxHealth = 0;
+    let dragonPracticeStacks = null;   // Smolder only
     const chosen = calcState.specialByChampion[champ] || {};
     const options = CHAMPION_SPECIAL_OPTIONS[champ] || [];
     const optionValue = (option, index) => championOptionValue(option, chosen[index]);
@@ -852,7 +869,8 @@
           const multiplier = ampMultiplier(value);
           if (multiplier !== 1) abilityAmps[option.ability] = [multiplier, option.note];
         }
-      } else if (option.kind === "stardust") stardust = value;
+      } else if (option.kind === "dragon_practice") dragonPracticeStacks = value;
+      else if (option.kind === "stardust") stardust = value;
       else if (option.kind === "enemy_health") enemyMaxHealth = value;
     });
     if (stardust && burstCount) {
@@ -860,6 +878,27 @@
         count: burstCount, label: `Q burst Stardust (${stardust} × 0.031% of ${enemyMaxHealth} health)`,
         flat: stardust * STARDUST_MAX_HEALTH_FRACTION * enemyMaxHealth, ratio: 0, damageType: "magic",
       });
+    }
+    if (dragonPracticeStacks !== null) {
+      const stacks = dragonPracticeStacks;
+      // Flap, Flap, Flap fires 5 bolts plus 1 per 100 stacks, all assumed on the target.
+      const boltsPerCast = DRAGON_PRACTICE_BASE_BOLTS + Math.floor(stacks / 100);
+      abilityMultipliers.E = boltsPerCast;
+      const castCount = (ability) => (ranks[ability] > 0 ? combo.filter((token) => token === ability).length : 0);
+      for (const [ability, part] of Object.entries(DRAGON_PRACTICE_BONUS)) {
+        const hits = castCount(ability) * (ability === "E" ? boltsPerCast : 1);
+        extraHitSpecs.push({
+          count: hits, label: `${part.label} (${stacks} stacks)`, flat: stacks * part.fraction, ratio: 0, damageType: "magic",
+          critScaledFlat: part.critScaling ? stacks : 0, critScaling: part.critScaling,
+        });
+      }
+      if (stacks >= DRAGON_PRACTICE_BURN_STACKS) {
+        // Tier 3: each fireball burns for 2.5% max health per 100 bonus AD + 0.5% per 100 stacks, true damage.
+        extraHitSpecs.push({
+          count: castCount("Q"), label: `Q burn (true, ${enemyMaxHealth} max health)`, damageType: "true", ratio: 0,
+          flat: enemyMaxHealth * 0.005 * stacks / 100, bonusAdRatio: enemyMaxHealth * 0.025 / 100,
+        });
+      }
     }
     for (const [runeName, rune] of Object.entries(RUNE_OPTIONS)) {
       const chosenCount = Math.min(calcState.runes[runeName] ?? rune.default, Math.max(...rune.choices));
