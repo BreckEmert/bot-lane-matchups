@@ -178,17 +178,28 @@
     "Dark Seal": [{ kind: "item_stacks", label: "Dark Seal stacks", apPerStack: 4, min: 0, max: 10, default: 10 }],
     // Practice Makes Lethal: each attack grants 0.2% crit (ranged), up to 125 stacks = 25%.
     "Yun Tal Wildarrows": [{ kind: "item_stacks", label: "Yun Tal stacks", critPerStack: 0.2, min: 0, max: 125, tickStep: 25, default: 125 }],
+    // Giant Slayer: 1% more damage per 100 of the target's BONUS health, up to 15% at 1500.
+    "Lord Dominik's Regards": [{
+      kind: "item_stacks", label: "Enemy bonus health", damageAmpPerStack: 0.0001, maxDamageAmp: 0.15,
+      min: 0, max: 2000, tickStep: 500, default: 0,
+    }],
   };
+  // Hexoptics' Magnification: +1% basic damage per 50 units to the target, up to 10% at 500. An ADC
+  // attacking from max range (500+) always gets the full 10%, so it is applied flat to basic attacks.
+  const HEXOPTICS = "Hexoptics C44";
+  const HEXOPTICS_BASIC_DAMAGE_AMP = 0.10;
   // Items whose AP amp needs a burning target (Blackfire: +4% AP per burning enemy). The first ability cast
   // of the combo lights the burn, so the amp applies from the second ability onward.
   const ITEMS_WITH_BURN_AP_AMP = new Set(["Blackfire Torch"]);
   const ITEM_AP_PER_STACK = {};
   const ITEM_CRIT_PER_STACK = {};
+  const ITEM_DAMAGE_AMP_PER_STACK = {};   // item -> [amp per stack, max amp]
   for (const [itemName, options] of Object.entries(ITEM_SPECIAL_OPTIONS)) {
     for (const option of options) {
       if (option.kind !== "item_stacks") continue;
       if (option.apPerStack) ITEM_AP_PER_STACK[itemName] = option.apPerStack;
       if (option.critPerStack) ITEM_CRIT_PER_STACK[itemName] = option.critPerStack;
+      if (option.damageAmpPerStack) ITEM_DAMAGE_AMP_PER_STACK[itemName] = [option.damageAmpPerStack, option.maxDamageAmp];
     }
   }
 
@@ -312,7 +323,7 @@
   function summarizeBuild(items, itemMultipliers = {}, itemStackCounts = {}, championLevel = MAX_CHAMPION_LEVEL, bonusApAmp = 0,
     baseMoveSpeed = 0) {
     if (!items.length) {
-      return { ap: 0, apBeforeFirstAbility: 0, flatPen: 0, percentPen: 0, apMult: 1, apMultBeforeBurn: 1, dmgMult: 1, bonusAd: 0,
+      return { ap: 0, apBeforeFirstAbility: 0, flatPen: 0, percentPen: 0, apMult: 1, apMultBeforeBurn: 1, dmgMult: 1, basicDamageMult: 1, bonusAd: 0,
         critChance: 0, critDamage: 0, hasInfinityEdge: false, hasBloodletter: false, flatArmorPen: 0, percentArmorPen: 0, extras: emptyExtras(), cost: 0,
         moveSpeed: baseMoveSpeed, moveSpeedBeforeFirstAbility: baseMoveSpeed, swiftmarchForce: 0, swiftmarchAdaptive: "" };
     }
@@ -339,7 +350,13 @@
       apMult += itemApAmp;
       if (ITEMS_WITH_BURN_AP_AMP.has(item.Item)) burnApAmp += itemApAmp;
       dmgMult *= Number(item.DamageMult) || 1;
+      const damageAmpPerStack = ITEM_DAMAGE_AMP_PER_STACK[item.Item];
+      if (damageAmpPerStack) {
+        const [ampPerStack, maxAmp] = damageAmpPerStack;
+        dmgMult *= 1 + Math.min(ampPerStack * (itemStackCounts[item.Item] || 0), maxAmp);
+      }
     }
+    const basicDamageMult = items.some((item) => item.Item === HEXOPTICS) ? 1 + HEXOPTICS_BASIC_DAMAGE_AMP : 1;
     const extras = emptyExtras();
     for (const item of items) {
       const count = itemMultipliers[item.Item] ?? 1;
@@ -373,7 +390,7 @@
       hasInfinityEdge: items.some((item) => item.Item === INFINITY_EDGE),
       hasBloodletter: items.some((item) => item.Item === BLOODLETTERS_CURSE),
       ap, apBeforeFirstAbility, flatPen: sum("FlatPen"), percentPen: 1 - percentFactor, apMult, apMultBeforeBurn: apMult - burnApAmp,
-      dmgMult, bonusAd, critChance: Math.min(sum("CritChance") + stackedCritChance, 100) / 100, critDamage: sum("CritDamage") / 100,
+      dmgMult, basicDamageMult, bonusAd, critChance: Math.min(sum("CritChance") + stackedCritChance, 100) / 100, critDamage: sum("CritDamage") / 100,
       flatArmorPen: sum("FlatArmorPen"), percentArmorPen: 1 - armorFactor, extras, cost: sum("Cost"),
       moveSpeed: moveSpeed.after, moveSpeedBeforeFirstAbility: moveSpeed.before, swiftmarchForce, swiftmarchAdaptive,
     };
@@ -459,7 +476,8 @@
       const apTotal = abilityHasHit ? build.ap * build.apMult : build.apBeforeFirstAbility * build.apMultBeforeBurn;
       if (token === ATTACK_TOKEN) {
         attacksSoFar += 1;
-        yield ["Basic attack", "physical", totalAd * critExpectation(build) * amp];
+        yield [build.basicDamageMult !== 1 ? `Basic attack (Hexoptics ×${formatCount(build.basicDamageMult)})` : "Basic attack",
+          "physical", totalAd * critExpectation(build) * build.basicDamageMult * amp];
         if (onHitApplies(onHit, combo, position)) {
           const row = getAbilityRow(champ, onHit.ability, rankFor(onHit.ability, ranks, championLevel));
           // An option can set the hits per attack (Sivir's bounces: 0 with no second enemy nearby).
