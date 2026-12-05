@@ -34,13 +34,32 @@
     return !onHit.triggeringAbilities || onHit.triggeringAbilities.includes(previousToken);
   }
   // Breakdown names for rows that stand in for a real key (D is Aurelion Sol's R when empowered).
-  const ABILITY_DISPLAY_NAMES = { "Aurelion Sol|D": "R: The Skies Descend", "Sivir|B": "W: Ricochet bounce" };
+  const ABILITY_DISPLAY_NAMES = {
+    "Aurelion Sol|D": "R: The Skies Descend", "Sivir|B": "W: Ricochet bounce",
+    "Fizz|U": "Q physical (100% AD)", "Fizz|V": "W empowered attack", "Fizz|O": "W on-hit",
+  };
   const RANK_ALIASES = {
     "Mel": { S: "R", F: "E" },
     "Twitch": { X: "E", Y: "E" },
     "Aurelion Sol": { B: "Q", D: "R" },
     "Sivir": { B: "W" },
+    "Fizz": { U: "Q", V: "W", O: "W" },
   };
+  // A second row that lands with every cast, for an ability that deals two damage types (Fizz's Q:
+  // magic plus 100% AD physical).
+  const COMPANION_HITS = { "Fizz|Q": "U" };
+  // An ability that empowers the next attack (row `empowered`), then adds on-hit damage to the attacks
+  // after it (row `onHit`), until it is cast again. Fizz's W: the 5 s on-hit window is assumed to cover them.
+  const EMPOWERED_ATTACKS = { "Fizz": { ability: "W", empowered: "V", onHit: "O" } };
+  // The row the attack at this combo position gets from an earlier empowering cast, or null.
+  function empoweredAttackRow(champ, combo, position) {
+    const empowering = EMPOWERED_ATTACKS[champ];
+    if (!empowering || position === 0) return null;
+    const castPosition = combo.lastIndexOf(empowering.ability, position - 1);
+    if (castPosition < 0) return null;
+    const attacksSinceCast = combo.slice(castPosition + 1, position).filter((token) => token === ATTACK_TOKEN).length;
+    return attacksSinceCast === 0 ? empowering.empowered : empowering.onHit;
+  }
   // Damage that grows with crit chance without critting. The wiki gives a range, "increased by 0% − 80%
   // (+ 0% − 24% with Infinity Edge) based on critical strike chance", read here as linear in crit chance.
   const INFINITY_EDGE = "Infinity Edge";
@@ -491,6 +510,15 @@
             yield hitRow(onHitCount === 1 ? onHitLabel : `${onHitLabel} ×${formatCount(onHitCount)}`, row.damageType, hit * amp, onHitCount, true);
           }
         }
+        const empoweredAbility = empoweredAttackRow(champ, combo, position);
+        if (empoweredAbility) {
+          const rank = rankFor(empoweredAbility, ranks, championLevel);
+          const row = rank > 0 ? getAbilityRow(champ, empoweredAbility, rank) : null;
+          if (row) {
+            yield hitRow(`${ABILITY_DISPLAY_NAMES[`${champ}|${empoweredAbility}`] || empoweredAbility} (rank ${rank})`,
+              row.damageType, abilityDamage(row, apTotal, totalAd, bonusAd) * amp, 1, true);
+          }
+        }
         if (pressTheAttack && attacksSoFar === PTA_ATTACKS_REQUIRED) {
           yield hitRow("Press the Attack", adaptiveDamageType(build),
             interpolateByLevel(PTA_DAMAGE_AT_LEVEL_1, PTA_DAMAGE_AT_LEVEL_18, championLevel), 1, false);
@@ -535,6 +563,12 @@
         continue;
       }
       yield hitRow(label, row.damageType, hit * amp, count, true);
+      const companionAbility = COMPANION_HITS[`${champ}|${token}`];
+      const companionRow = companionAbility ? getAbilityRow(champ, companionAbility, rank) : null;
+      if (companionRow) {
+        yield hitRow(`${ABILITY_DISPLAY_NAMES[`${champ}|${companionAbility}`] || companionAbility} (rank ${rank})`,
+          companionRow.damageType, abilityDamage(companionRow, apTotal, totalAd, bonusAd) * amp, 1, true);
+      }
       if (charge?.stackingAbilities.includes(token)) {
         const detonation = stackCharge();
         if (detonation) yield detonation;
@@ -636,6 +670,8 @@
           add(getAbilityRow(champ, onHit.ability, rankFor(onHit.ability, ranks, championLevel)),
             abilityCount(champ, onHit.ability, setup.abilityMultipliers, build));
         }
+        const empoweredAbility = empoweredAttackRow(champ, combo, position);
+        if (empoweredAbility) add(getAbilityRow(champ, empoweredAbility, rankFor(empoweredAbility, ranks, championLevel)), 1);
         return;
       }
       const rank = rankFor(token, ranks, championLevel);
@@ -643,6 +679,8 @@
       const cast = castCountByAbility[token] || 0;
       castCountByAbility[token] = cast + 1;
       add(getAbilityRow(champ, token, rank), abilityCount(champ, token, setup.abilityMultipliers, build, cast));
+      const companionAbility = COMPANION_HITS[`${champ}|${token}`];
+      if (companionAbility) add(getAbilityRow(champ, companionAbility, rank), 1);
     });
     for (const [, , , row, count, spec] of extraHits(champ, ranks, championLevel, build, setup.extraHitSpecs)) {
       if (row) add(row, count);
