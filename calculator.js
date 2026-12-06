@@ -33,6 +33,22 @@
     if (previousToken === ATTACK_TOKEN) return false;
     return !onHit.triggeringAbilities || onHit.triggeringAbilities.includes(previousToken);
   }
+  // On-hit passives that are a separate attack of their own (Lucian's second Lightslinger shot),
+  // so they count as a hit toward Press the Attack's three.
+  const PASSIVE_SHOTS_COUNT_AS_ATTACKS = new Set(["Lucian"]);
+  // Abilities with no damage row that still trigger the on-hit passive, so they stay in the combo (Lucian's E dash).
+  const DAMAGELESS_PASSIVE_TRIGGERS = { "Lucian": ["E"] };
+  // Attack hits in the combo for Press the Attack: typed attacks plus any passive second shots.
+  function attackHitCount(champ, combo) {
+    const onHit = ON_HIT_PASSIVES[champ];
+    let hitCount = 0;
+    combo.forEach((token, position) => {
+      if (token !== ATTACK_TOKEN) return;
+      hitCount += 1;
+      if (PASSIVE_SHOTS_COUNT_AS_ATTACKS.has(champ) && onHitApplies(onHit, combo, position)) hitCount += 1;
+    });
+    return hitCount;
+  }
   // Breakdown names for rows that stand in for a real key (D is Aurelion Sol's R when empowered).
   const ABILITY_DISPLAY_NAMES = {
     "Aurelion Sol|D": "R: The Skies Descend", "Sivir|B": "W: Ricochet bounce",
@@ -443,7 +459,16 @@
     let totalAd = estimateBaseAd(build.cost) + bonusAd;
     const onHit = ON_HIT_PASSIVES[champ];
     let attacksSoFar = 0;
+    let pressTheAttackProcced = false;
     let amp = 1;
+    // Procs once the combo reaches its third attack hit, then amplifies everything after it.
+    function* pressTheAttackProc() {
+      if (!pressTheAttack || pressTheAttackProcced || attacksSoFar < PTA_ATTACKS_REQUIRED) return;
+      pressTheAttackProcced = true;
+      yield hitRow("Press the Attack", adaptiveDamageType(build),
+        interpolateByLevel(PTA_DAMAGE_AT_LEVEL_1, PTA_DAMAGE_AT_LEVEL_18, championLevel), 1, false);
+      amp = 1 + PTA_DAMAGE_AMP;
+    }
     const castCountByAbility = {};
     // Bloodletter's Curse: each magic ability hit lands at the stacks from earlier hits, then adds one.
     // A row with a count (seconds of a channel, ult spheres) counts as that many hits.
@@ -498,6 +523,11 @@
         yield [build.basicDamageMult !== 1 ? `Basic attack (Hexoptics ×${formatCount(build.basicDamageMult)})` : "Basic attack",
           "physical", totalAd * critExpectation(build) * build.basicDamageMult * amp];
         if (onHitApplies(onHit, combo, position)) {
+          if (PASSIVE_SHOTS_COUNT_AS_ATTACKS.has(champ)) {
+            // The second shot lands after the first: if the first was the third hit, the shot already gets +8%.
+            yield* pressTheAttackProc();
+            attacksSoFar += 1;
+          }
           const row = getAbilityRow(champ, onHit.ability, rankFor(onHit.ability, ranks, championLevel));
           // An option can set the hits per attack (Sivir's bounces: 0 with no second enemy nearby).
           const onHitCount = abilityCount(champ, onHit.ability, abilityMultipliers, build);
@@ -519,11 +549,7 @@
               row.damageType, abilityDamage(row, apTotal, totalAd, bonusAd) * amp, 1, true);
           }
         }
-        if (pressTheAttack && attacksSoFar === PTA_ATTACKS_REQUIRED) {
-          yield hitRow("Press the Attack", adaptiveDamageType(build),
-            interpolateByLevel(PTA_DAMAGE_AT_LEVEL_1, PTA_DAMAGE_AT_LEVEL_18, championLevel), 1, false);
-          amp = 1 + PTA_DAMAGE_AMP;
-        }
+        yield* pressTheAttackProc();
         const detonation = stackCharge();
         if (detonation) yield detonation;
         continue;
@@ -859,6 +885,7 @@
     if (ULT_BONUS_AD_BY_RANK[champ]) availableAbilities.add("R");   // no damage row, but it buffs what follows
     const onHitTrigger = ON_HIT_PASSIVES[champ]?.requiresEarlierAbility;
     if (onHitTrigger) availableAbilities.add(onHitTrigger);   // Sivir's W: no damage, but it empowers later attacks
+    for (const ability of DAMAGELESS_PASSIVE_TRIGGERS[champ] || []) availableAbilities.add(ability);
     let combo = calcState.combo.replace(/\s/g, "").toUpperCase().split("")
       .filter((token) => token === ATTACK_TOKEN || availableAbilities.has(token));
 
@@ -974,7 +1001,7 @@
     const baseMoveSpeed = expectedGold?.champion_move_speed?.[champ] || 0;
     // Press the Attack's +8% also covers item and rune procs, which are counted outside the combo order:
     // they get it whenever the combo reaches the third attack.
-    const attacksInCombo = combo.filter((token) => token === ATTACK_TOKEN).length;
+    const attacksInCombo = attackHitCount(champ, combo);
     const procAmp = calcState.pressTheAttack && attacksInCombo >= PTA_ATTACKS_REQUIRED ? 1 + PTA_DAMAGE_AMP : 1;
     return { champ, combo, typedCombo, ranks, championLevel, abilityMultipliers, abilityAmps, extraHitSpecs, bonusPercentPen, championApBonus, baseMoveSpeed,
       procAmp, pressTheAttack: calcState.pressTheAttack };
@@ -1185,7 +1212,7 @@
       ${itemControls.length ? `<h3 class="calc-group-title">Items</h3>${itemControls.join("")}` : ""}
       <h3 class="calc-group-title">Runes</h3>
       ${runeControls}
-      <label class="toggle"><input type="checkbox" id="calc-pta" role="switch"${calcState.pressTheAttack ? " checked" : ""}><span class="toggle-track" aria-hidden="true"></span><span title="Procs on the 3rd attack typed into the combo, then amplifies the rest of the combo by 8%.">Press the Attack</span></label>`;
+      <label class="toggle"><input type="checkbox" id="calc-pta" role="switch"${calcState.pressTheAttack ? " checked" : ""}><span class="toggle-track" aria-hidden="true"></span><span title="Procs on the 3rd attack hit in the combo (Lucian's passive second shot counts as one), then amplifies the rest of the combo by 8%.">Press the Attack</span></label>`;
   }
 
   // Each stat in its own bordered chip; magic pen always shows, lethality (armor pen) only when the build has some.
