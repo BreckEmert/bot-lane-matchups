@@ -258,12 +258,17 @@
   // Comet counts activations. Deathfire counts seconds of burn, priced per second (two 0.5 s ticks:
   // 1.5-6.53 by level + 3.5% bonus AD + 1.25% AP each, magic); after 3 s of burn it deals 75% more.
   const RUNE_OPTIONS = {
-    "Arcane Comet": { label: "Comet activations", damageAtLevel1: 30, damageAtLevel18: 220, apRatio: 10, choices: [0, 1, 2, 3], default: 0, display: "buttons" },
+    "Arcane Comet": { label: "Comet activations", damageAtLevel1: 30, damageAtLevel18: 220, apRatio: 10, choices: [0, 1, 2, 3], default: 1, display: "buttons" },
     [DEATHFIRE_TOUCH]: {
       label: "Seconds of Deathfire burn", damageAtLevel1: 3, damageAtLevel18: 13.06, apRatio: 2.5, bonusAdRatio: 7,
-      choices: [0, 1, 2, 3, 4, 5, 6, 7, 8], default: 0, burnRampSeconds: 3, burnRampAmp: 0.75,
+      choices: [0, 1, 2, 3, 4, 5, 6, 7, 8], default: DEATHFIRE_DEFAULT_SECONDS, burnRampSeconds: 3, burnRampAmp: 0.75,
     },
   };
+  // Only one keystone can be taken. "Other" stands for every keystone the calculator doesn't model
+  // (Electrocute, Lethal Tempo, Conqueror, Aery, First Strike...), so it adds nothing.
+  const OTHER_KEYSTONE = "Other";
+  const KEYSTONE_CHOICES = [ARCANE_COMET, DEATHFIRE_TOUCH, PRESS_THE_ATTACK, OTHER_KEYSTONE];
+  const KEYSTONE_BUTTON_LABELS = { [ARCANE_COMET]: "Comet", [DEATHFIRE_TOUCH]: "Deathfire", [PRESS_THE_ATTACK]: "PTA", [OTHER_KEYSTONE]: "Other" };
   const PTA_ATTACKS_REQUIRED = 3;
   const PTA_DAMAGE_AT_LEVEL_1 = 40;
   const PTA_DAMAGE_AT_LEVEL_18 = 174.12;
@@ -829,8 +834,8 @@
     ranks: { Q: 5, W: 3, E: 1, R: 2 },
     specialByChampion: {},   // champ -> {optionIndex: value}
     itemSpecial: {},         // item name -> value
-    runes: {},               // rune name -> activations
-    pressTheAttack: false,
+    runes: {},               // rune name -> activations (Comet) or seconds (Deathfire)
+    keystone: null,          // one of KEYSTONE_CHOICES; null until the champion's most common one is filled in
     mode: MODE_BUILDS,
     controlForGold: false,
     buildA: Array(6).fill(""),
@@ -856,14 +861,16 @@
   }
 
   // What a typical player of this champion has at level 11: its skill points, and its items in
-  // every build (Build A, Build B and the core build). The combo is left as typed. Champions whose
-  // most common keystone is Arcane Comet start with one activation; the rest with none.
+  // every build (Build A, Build B and the core build), and its most common keystone. The combo is left as typed.
+  function defaultKeystone(champ) {
+    const keystone = expectedGold?.champions?.[champ]?.keystone;
+    return KEYSTONE_CHOICES.includes(keystone) ? keystone : OTHER_KEYSTONE;
+  }
   function applyChampionDefaults(champ) {
     const defaults = expectedGold?.champions?.[champ];
     if (!defaults) return;
-    calcState.runes[ARCANE_COMET] = defaults.keystone === ARCANE_COMET ? 1 : 0;
-    calcState.runes[DEATHFIRE_TOUCH] = defaults.keystone === DEATHFIRE_TOUCH ? DEATHFIRE_DEFAULT_SECONDS : 0;
-    calcState.pressTheAttack = defaults.keystone === PRESS_THE_ATTACK;
+    calcState.keystone = defaultKeystone(champ);
+    for (const [runeName, rune] of Object.entries(RUNE_OPTIONS)) calcState.runes[runeName] = rune.default;
     if (defaults.default_ranks) calcState.ranks = { ...defaults.default_ranks };
     if (defaults.default_items) {
       calcState.buildA = [...defaults.default_items];
@@ -984,6 +991,7 @@
       }
     }
     for (const [runeName, rune] of Object.entries(RUNE_OPTIONS)) {
+      if (runeName !== calcState.keystone) continue;
       const chosenCount = Math.min(calcState.runes[runeName] ?? rune.default, Math.max(...rune.choices));
       let count = chosenCount;
       let label = runeName;
@@ -1002,9 +1010,10 @@
     // Press the Attack's +8% also covers item and rune procs, which are counted outside the combo order:
     // they get it whenever the combo reaches the third attack.
     const attacksInCombo = attackHitCount(champ, combo);
-    const procAmp = calcState.pressTheAttack && attacksInCombo >= PTA_ATTACKS_REQUIRED ? 1 + PTA_DAMAGE_AMP : 1;
+    const pressTheAttack = calcState.keystone === PRESS_THE_ATTACK;
+    const procAmp = pressTheAttack && attacksInCombo >= PTA_ATTACKS_REQUIRED ? 1 + PTA_DAMAGE_AMP : 1;
     return { champ, combo, typedCombo, ranks, championLevel, abilityMultipliers, abilityAmps, extraHitSpecs, bonusPercentPen, championApBonus, baseMoveSpeed,
-      procAmp, pressTheAttack: calcState.pressTheAttack };
+      procAmp, pressTheAttack };
   }
 
   const selectedItemNames = () => (calcState.mode === MODE_BUILDS
@@ -1195,12 +1204,20 @@
         }
       }
     }
-    const runeControls = Object.entries(RUNE_OPTIONS).map(([runeName, rune]) => {
-      const activations = Math.min(calcState.runes[runeName] ?? rune.default, Math.max(...rune.choices));
-      return rune.display === "buttons" || rune.choices.length >= SLIDER_MIN_CHOICES
-        ? choiceControl(rune.label, rune.choices, activations, `data-rune="${escapeText(runeName)}"`)
-        : `<label class="calc-field"><span class="eyebrow">${escapeText(rune.label)}</span><select data-rune="${escapeText(runeName)}">${optionTags(rune.choices, activations)}</select></label>`;
-    }).join("");
+    // One keystone at a time; only the chosen one's amount control shows.
+    const keystonePicker = buttonGroup("Keystone", KEYSTONE_CHOICES.map((keystone) => KEYSTONE_BUTTON_LABELS[keystone]),
+      KEYSTONE_BUTTON_LABELS[calcState.keystone], "data-keystone");
+    const chosenRune = RUNE_OPTIONS[calcState.keystone];
+    let runeControls = "";
+    if (chosenRune) {
+      const runeName = calcState.keystone;
+      const activations = Math.min(calcState.runes[runeName] ?? chosenRune.default, Math.max(...chosenRune.choices));
+      runeControls = chosenRune.display === "buttons" || chosenRune.choices.length >= SLIDER_MIN_CHOICES
+        ? choiceControl(chosenRune.label, chosenRune.choices, activations, `data-rune="${escapeText(runeName)}"`)
+        : `<label class="calc-field"><span class="eyebrow">${escapeText(chosenRune.label)}</span><select data-rune="${escapeText(runeName)}">${optionTags(chosenRune.choices, activations)}</select></label>`;
+    } else if (calcState.keystone === PRESS_THE_ATTACK) {
+      runeControls = `<span class="calc-hint">Procs on the 3rd attack hit in the combo (Lucian's passive second shot counts as one), then amplifies the rest of the combo by 8%.</span>`;
+    }
 
     document.getElementById("calc-controls").innerHTML = `
       <label class="calc-field"><span class="eyebrow">Champion</span><select id="calc-champ">${optionTags(champions, champ)}</select></label>
@@ -1211,8 +1228,8 @@
       ${championControls.length ? `<h3 class="calc-group-title">${escapeText(champ)} Special</h3>${championControls.join("")}` : ""}
       ${itemControls.length ? `<h3 class="calc-group-title">Items</h3>${itemControls.join("")}` : ""}
       <h3 class="calc-group-title">Runes</h3>
-      ${runeControls}
-      <label class="toggle"><input type="checkbox" id="calc-pta" role="switch"${calcState.pressTheAttack ? " checked" : ""}><span class="toggle-track" aria-hidden="true"></span><span title="Procs on the 3rd attack hit in the combo (Lucian's passive second shot counts as one), then amplifies the rest of the combo by 8%.">Press the Attack</span></label>`;
+      ${keystonePicker}
+      ${runeControls}`;
   }
 
   // Each stat in its own bordered chip; magic pen always shows, lethality (armor pen) only when the build has some.
@@ -1461,7 +1478,9 @@
         }
       } else if (input.dataset.itemSpecial) calcState.itemSpecial[input.dataset.itemSpecial] = Number(chosenValue);
       else if (input.dataset.rune) calcState.runes[input.dataset.rune] = Number(chosenValue);
-      else if (input.id === "calc-pta") calcState.pressTheAttack = input.checked;
+      else if (input.dataset.keystone !== undefined) {
+        calcState.keystone = KEYSTONE_CHOICES.find((keystone) => KEYSTONE_BUTTON_LABELS[keystone] === input.value);
+      }
       else if (input.name === "calc-mode") changeMode(input.value);
       else if (input.id === "calc-gold") calcState.controlForGold = input.checked;
       else return;
@@ -1636,6 +1655,11 @@
     if (!hadSavedSettings && !firstVisitDefaultsApplied) {
       applyChampionDefaults(calcState.champ);
       firstVisitDefaultsApplied = true;
+    }
+    // Settings saved before the keystone picker carry no keystone: start from the champion's most common one.
+    if (!KEYSTONE_CHOICES.includes(calcState.keystone)) {
+      calcState.keystone = defaultKeystone(calcState.champ);
+      for (const [runeName, rune] of Object.entries(RUNE_OPTIONS)) calcState.runes[runeName] = rune.default;
     }
     renderCalculator();
   }
