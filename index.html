@@ -163,9 +163,11 @@ a { color: inherit; }
 .item-picker-list td.tier-other { background: color-mix(in srgb, var(--ink) 4%, var(--panel)); }
 .item-icon { width: 20px; height: 20px; border-radius: 3px; vertical-align: -5px; margin-right: 7px; }
 .item-picker-button .item-icon { margin-right: 8px; }
-.calc-chips { display: inline-flex; flex-wrap: wrap; padding: 0 6px; border: 1px solid #c8aa6e; border-radius: 4px; }
-.calc-chip { white-space: nowrap; }
-.calc-chip + .calc-chip::before { content: "·"; padding: 0 5px; }
+/* Stat box under each build: AP/AD + pen and move speed on line 1, price and the typical-gold comparison on line 2. */
+.calc-stat-box { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px; border: 1px solid #c8aa6e; border-radius: 4px; color: var(--ink); font-size: 14px; }
+.calc-stat-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.calc-stat { white-space: nowrap; }
+.calc-stat-box .calc-gold-warning { font-size: 14px; }
 .calc-text-button { padding: 0; border: 0; background: none; color: var(--muted); font-family: var(--font-body); font-size: 12px; font-weight: 400; letter-spacing: 0; cursor: pointer; }
 .calc-text-button:hover { color: var(--ink); text-decoration: underline; }
 .calc-gold-warning { font-weight: 700; font-size: 12.5px; }
@@ -189,7 +191,15 @@ a { color: inherit; }
 .calc-breakdown-column[style*="--series"] { background: color-mix(in srgb, var(--series) 8%, transparent); border-left: 3px solid var(--series); }
 .calc-breakdown-column[style*="--series"] h4 { color: var(--series); }
 .calc-breakdown-column h4 { margin: 0; font-size: 14px; }
-.calc-table { width: 100%; }
+/* Fixed layout: every breakdown column splits its width the same way, so a label wraps (or not) alike in all of them. */
+.calc-table { width: 100%; table-layout: fixed; }
+.calc-table { font-size: 13px; }
+.calc-table th, .calc-table td { padding-inline: 6px; }
+.calc-table th:nth-child(2) { width: 56px; }
+.calc-table th:nth-child(3) { width: 48px; }
+/* Keystone picker: two rows of four equal cells; long names (Lethal Tempo) wrap onto two lines. */
+#calc-controls .calc-keystones .segmented { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-self: stretch; }
+.calc-keystones .segmented label { white-space: normal; text-align: center; line-height: 1.2; padding: 5px 0; font-size: 11.5px; overflow-wrap: anywhere; display: flex; align-items: center; justify-content: center; }
 .calc-summary { margin: 0; padding-left: 16px; color: var(--ink-2); font-size: 12.5px; display: flex; flex-direction: column; gap: 3px; }
 .status-line { display: flex; flex-wrap: wrap; gap: 6px; }
 .status-chip { background: var(--chip); color: var(--ink-2); border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 500; max-width: 100%; }
@@ -1948,4 +1958,4 @@ async function boot() {
 }
 boot();
 </script>
-<script src="calculator.js?v=2026-12-06a"></script>
+<script src="calculator.js?v=2026-12-06c"></script>

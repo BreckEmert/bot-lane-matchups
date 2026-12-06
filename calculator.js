@@ -255,20 +255,66 @@
   const DEATHFIRE_TOUCH = "Deathfire Touch";
   // One spell's hit burns for 4 s; the default for champions who mostly take the rune.
   const DEATHFIRE_DEFAULT_SECONDS = 4;
-  // Comet counts activations. Deathfire counts seconds of burn, priced per second (two 0.5 s ticks:
-  // 1.5-6.53 by level + 3.5% bonus AD + 1.25% AP each, magic); after 3 s of burn it deals 75% more.
+  const ELECTROCUTE = "Electrocute";
+  const SUMMON_AERY = "Summon Aery";
+  const DARK_HARVEST = "Dark Harvest";
+  const HAIL_OF_BLADES = "Hail of Blades";
+  const LETHAL_TEMPO = "Lethal Tempo";
+  const GRASP_OF_THE_UNDYING = "Grasp of the Undying";
+  const AFTERSHOCK = "Aftershock";
+  const FIRST_STRIKE = "First Strike";
+  // Keystone damage from the League wiki (2026-12, endpoints by level, interpolated linearly like PTA).
+  // Each counts procs from its control unless noted; ratios are percents; "adaptive" follows the build's
+  // larger stat (AP on a tie). Comet is priced at max travel distance (30-220 + 20% bonus AD + 10% AP).
+  // Deathfire counts seconds of burn, priced per second (two 0.5 s ticks: 1.5-6.53 by level + 3.5% bonus AD
+  // + 1.25% AP each, magic); after 3 s of burn it deals 75% more.
   const RUNE_OPTIONS = {
-    "Arcane Comet": { label: "Comet activations", damageAtLevel1: 30, damageAtLevel18: 220, apRatio: 10, choices: [0, 1, 2, 3], default: 1, display: "buttons" },
+    [ARCANE_COMET]: {
+      label: "Comet activations", damageAtLevel1: 30, damageAtLevel18: 220, apRatio: 10, bonusAdRatio: 20, damageType: "adaptive",
+      choices: [0, 1, 2, 3], default: 1, display: "buttons",
+    },
     [DEATHFIRE_TOUCH]: {
-      label: "Seconds of Deathfire burn", damageAtLevel1: 3, damageAtLevel18: 13.06, apRatio: 2.5, bonusAdRatio: 7,
+      label: "Seconds of Deathfire burn", damageAtLevel1: 3, damageAtLevel18: 13.06, apRatio: 2.5, bonusAdRatio: 7, damageType: "magic",
       choices: [0, 1, 2, 3, 4, 5, 6, 7, 8], default: DEATHFIRE_DEFAULT_SECONDS, burnRampSeconds: 3, burnRampAmp: 0.75,
     },
+    [ELECTROCUTE]: {
+      label: "Electrocute procs", damageAtLevel1: 70, damageAtLevel18: 260, apRatio: 5, bonusAdRatio: 10, damageType: "adaptive",
+      choices: [0, 1], default: 1, display: "buttons",
+    },
+    [SUMMON_AERY]: {
+      label: "Aery hits", damageAtLevel1: 10, damageAtLevel18: 54.71, apRatio: 5, bonusAdRatio: 10, damageType: "adaptive",
+      choices: [0, 1, 2, 3], default: 1, display: "buttons",
+    },
+    // One reap on a target below 50% health: 30 + 11 per soul. The control counts souls, not procs.
+    [DARK_HARVEST]: {
+      label: "Dark Harvest souls", flatDamage: 30, damagePerSoul: 11, apRatio: 5, bonusAdRatio: 10, damageType: "adaptive",
+      choices: [0, 5, 10, 15, 20, 25, 30, 40, 50], default: 10,
+    },
+    // Bonus true damage on the first two attacks of the combo (no control).
+    [HAIL_OF_BLADES]: { damageAtLevel1: 2, damageAtLevel18: 22.12, apRatio: 10, bonusAdRatio: 12, damageType: "true", empoweredAttacks: 2 },
+    // A bolt per attack at 6 stacks: base by level (melee / ranged), +1% per 1% bonus attack speed, which
+    // includes the rune's own full stacks (melee 36%, ranged 28.8%).
+    [LETHAL_TEMPO]: {
+      label: "Attacks at full stacks", damageAtLevel1: 9, damageAtLevel18: 32.47, rangedDamageAtLevel1: 6, rangedDamageAtLevel18: 21.66,
+      fullStackAttackSpeed: 0.36, rangedFullStackAttackSpeed: 0.288, damageType: "adaptive",
+      choices: [0, 1, 2, 3, 4, 5, 6], default: 2,
+    },
+    // 3.5% (melee) or 1.4% (ranged) of own max health, magic.
+    [GRASP_OF_THE_UNDYING]: { label: "Grasp procs", maxHealthPercent: 3.5, rangedMaxHealthPercent: 1.4, damageType: "magic", choices: [0, 1], default: 1, display: "buttons" },
+    [AFTERSHOCK]: { label: "Aftershock procs", damageAtLevel1: 25, damageAtLevel18: 120, bonusHealthPercent: 8, damageType: "magic", choices: [0, 1], default: 1, display: "buttons" },
   };
-  // Only one keystone can be taken. "Other" stands for every keystone the calculator doesn't model
-  // (Electrocute, Lethal Tempo, Conqueror, Aery, First Strike...), so it adds nothing.
-  const OTHER_KEYSTONE = "Other";
-  const KEYSTONE_CHOICES = [ARCANE_COMET, DEATHFIRE_TOUCH, PRESS_THE_ATTACK, OTHER_KEYSTONE];
-  const KEYSTONE_BUTTON_LABELS = { [ARCANE_COMET]: "Comet", [DEATHFIRE_TOUCH]: "Deathfire", [PRESS_THE_ATTACK]: "PTA", [OTHER_KEYSTONE]: "Other" };
+  // First Strike: every hit adds 7% of its post-mitigation damage as bonus true damage (no control).
+  const FIRST_STRIKE_DAMAGE_AMP = 0.07;
+  // Attack range above this is ranged (Grasp and Lethal Tempo use their ranged values).
+  const MELEE_MAX_ATTACK_RANGE = 300;
+  // Only one keystone can be taken. "None" stands for keystones that deal no damage (Conqueror, Fleet
+  // Footwork, Glacial Augment, Guardian...).
+  const NO_KEYSTONE = "None";
+  const DAMAGING_KEYSTONES = [ARCANE_COMET, DEATHFIRE_TOUCH, PRESS_THE_ATTACK, ELECTROCUTE, SUMMON_AERY, DARK_HARVEST,
+    HAIL_OF_BLADES, LETHAL_TEMPO, FIRST_STRIKE, GRASP_OF_THE_UNDYING, AFTERSHOCK];
+  const KEYSTONE_CHOICES = [...DAMAGING_KEYSTONES, NO_KEYSTONE];
+  // The picker shows two rows of four: this champion's most taken damaging keystones, then None.
+  const KEYSTONE_PICKER_SLOTS = 8;
   const PTA_ATTACKS_REQUIRED = 3;
   const PTA_DAMAGE_AT_LEVEL_1 = 40;
   const PTA_DAMAGE_AT_LEVEL_18 = 174.12;
@@ -365,7 +411,8 @@
     if (!items.length) {
       return { ap: 0, apBeforeFirstAbility: 0, flatPen: 0, percentPen: 0, apMult: 1, apMultBeforeBurn: 1, dmgMult: 1, basicDamageMult: 1, bonusAd: 0,
         critChance: 0, critDamage: 0, hasInfinityEdge: false, hasBloodletter: false, flatArmorPen: 0, percentArmorPen: 0, extras: emptyExtras(), cost: 0,
-        moveSpeed: baseMoveSpeed, moveSpeedBeforeFirstAbility: baseMoveSpeed, swiftmarchForce: 0, swiftmarchAdaptive: "" };
+        moveSpeed: baseMoveSpeed, moveSpeedBeforeFirstAbility: baseMoveSpeed, swiftmarchForce: 0, swiftmarchAdaptive: "",
+        bonusHealth: 0, bonusAttackSpeed: 0 };
     }
     const sum = (field) => items.reduce((total, item) => total + (Number(item[field]) || 0), 0);
     let ap = sum("AP");
@@ -433,6 +480,9 @@
       dmgMult, basicDamageMult, bonusAd, critChance: Math.min(sum("CritChance") + stackedCritChance, 100) / 100, critDamage: sum("CritDamage") / 100,
       flatArmorPen: sum("FlatArmorPen"), percentArmorPen: 1 - armorFactor, extras, cost: sum("Cost"),
       moveSpeed: moveSpeed.after, moveSpeedBeforeFirstAbility: moveSpeed.before, swiftmarchForce, swiftmarchAdaptive,
+      // From Data Dragon (the sheet has neither): Grasp and Aftershock scale with health, Lethal Tempo with attack speed.
+      bonusHealth: items.reduce((total, item) => total + (expectedGold?.item_health?.[item.Item] || 0), 0),
+      bonusAttackSpeed: items.reduce((total, item) => total + (expectedGold?.item_attack_speed?.[item.Item] || 0), 0),
     };
   }
 
@@ -452,7 +502,8 @@
     if (Array.isArray(multiplier)) return multiplier[cast] ?? 1;
     return multiplier ?? 1;
   }
-  const adaptiveDamageType = (build) => (build.bonusAd >= build.ap * build.apMult ? "physical" : "magic");
+  // Physical when bonus AD is the larger stat, magic otherwise (magic on a tie, as runes resolve it).
+  const adaptiveDamageType = (build) => (build.bonusAd > build.ap * build.apMult ? "physical" : "magic");
   const formatCount = (count) => String(Number(count.toPrecision(6)));
 
   // Each hit of the combo in order: [label, damageType, damage, vileDecayParts].
@@ -617,9 +668,11 @@
     for (const spec of extraHitSpecs) {
       if (!spec.count) continue;
       if ("flat" in spec) {
-        let perUnit = spec.flat + spec.ratio * apTotal + (spec.bonusAdRatio || 0) * bonusAd;
+        let perUnit = spec.flat + spec.ratio * apTotal + (spec.bonusAdRatio || 0) * bonusAd
+          + (spec.bonusHealthRatio || 0) * build.bonusHealth + (spec.bonusAttackSpeedRatio || 0) * build.bonusAttackSpeed;
         if (spec.critScaledFlat) perUnit += spec.critScaledFlat * critChanceScaling(spec.critScaling, build);
-        yield [`${spec.label} ×${formatCount(spec.count)}`, spec.damageType || "magic", perUnit * spec.count, null, spec.count, spec];
+        const damageType = spec.damageType === "adaptive" ? adaptiveDamageType(build) : spec.damageType || "magic";
+        yield [`${spec.label} ×${formatCount(spec.count)}`, damageType, perUnit * spec.count, null, spec.count, spec];
         continue;
       }
       if (!spec.ability) continue;
@@ -676,7 +729,7 @@
     const pools = comboDamageByType(setup, build);
     const magic = magicAfterResist(pools, resist, build, setup);
     const physical = applyResist(pools.physical, resist, build.flatArmorPen, build.percentArmorPen);
-    return (magic + physical + pools.true) * build.dmgMult;
+    return (magic + physical + pools.true) * build.dmgMult * setup.firstStrikeMult;
   }
 
   // Headline numbers for the chart title: flat damage plus the AP and AD ratios behind it.
@@ -788,7 +841,7 @@
     const effectiveArmor = resist * (1 - build.percentArmorPen) - build.flatArmorPen;
     const magicFinal = magicAfterResist(pools, resist, build, setup);
     const physicalFinal = applyResist(pools.physical, resist, build.flatArmorPen, build.percentArmorPen);
-    const finalDamage = (magicFinal + physicalFinal + pools.true) * build.dmgMult;
+    const finalDamage = (magicFinal + physicalFinal + pools.true) * build.dmgMult * setup.firstStrikeMult;
     const firstAbilityAp = build.apBeforeFirstAbility * build.apMultBeforeBurn;
     const firstAbilityReasons = [];
     if (build.apMultBeforeBurn !== build.apMult) firstAbilityReasons.push("Blackfire's burn");
@@ -796,13 +849,16 @@
     let percentPenNote = `% pen ${(magicPercentPen * 100).toFixed(1)}%`;
     if (setup.bonusPercentPen) percentPenNote += ` (incl. ${(setup.bonusPercentPen * 100).toFixed(1)}% shred)`;
 
-    const lines = [
-      `Total AP: <strong>${apTotal.toFixed(0)}</strong>` + (build.apMult !== 1 ? ` (${build.ap.toFixed(0)} × ${build.apMult.toFixed(2)})` : "")
-        + (firstAbilityAp.toFixed(0) !== apTotal.toFixed(0)
-          ? `; first ability ${firstAbilityAp.toFixed(0)} (before ${firstAbilityReasons.join(" and ")})` : ""),
-      `Total AD: <strong>${totalAd.toFixed(1)}</strong> (${baseAd.toFixed(1)} base from ${build.cost.toFixed(0)} gold + ${build.bonusAd.toFixed(0)} bonus)`,
-    ];
-    if (build.moveSpeed) {
+    // Total AP, AD and move speed sit in each build's stat box; here only what the box doesn't say.
+    const lines = [];
+    if (apTotal && build.apMult !== 1) lines.push(`AP: <strong>${apTotal.toFixed(0)}</strong> (${build.ap.toFixed(0)} × ${build.apMult.toFixed(2)} amp)`);
+    if (firstAbilityAp.toFixed(0) !== apTotal.toFixed(0)) {
+      lines.push(`AP on the first ability: <strong>${firstAbilityAp.toFixed(0)}</strong> (before ${firstAbilityReasons.join(" and ")})`);
+    }
+    if (pools.physical) {
+      lines.push(`AD: <strong>${totalAd.toFixed(1)}</strong> (${baseAd.toFixed(1)} champion base AD + ${build.bonusAd.toFixed(0)} bonus)`);
+    }
+    if (build.moveSpeedBeforeFirstAbility !== build.moveSpeed || build.swiftmarchForce) {
       let speedLine = `Move speed: <strong>${build.moveSpeed.toFixed(0)}</strong>`;
       if (build.moveSpeedBeforeFirstAbility !== build.moveSpeed) speedLine += ` (${build.moveSpeedBeforeFirstAbility.toFixed(0)} before the first ability)`;
       if (build.swiftmarchForce) {
@@ -823,6 +879,9 @@
     }
     if (pools.true) lines.push(`True: <strong>${pools.true.toFixed(1)}</strong> (ignores armor and MR)`);
     if (build.dmgMult !== 1) lines.push(`Damage multiplier: <strong>${build.dmgMult.toFixed(2)}</strong>`);
+    if (setup.firstStrikeMult !== 1) {
+      lines.push(`First Strike: <strong>×${setup.firstStrikeMult.toFixed(2)}</strong> (${(FIRST_STRIKE_DAMAGE_AMP * 100).toFixed(0)}% of damage dealt added as true damage)`);
+    }
     lines.push(`Final damage: <strong>${finalDamage.toFixed(1)}</strong>`);
     return { rows, lines };
   }
@@ -862,9 +921,20 @@
 
   // What a typical player of this champion has at level 11: its skill points, and its items in
   // every build (Build A, Build B and the core build), and its most common keystone. The combo is left as typed.
+  // The champion's most taken keystone; None when that one deals no damage (Conqueror, Fleet Footwork...).
   function defaultKeystone(champ) {
     const keystone = expectedGold?.champions?.[champ]?.keystone;
-    return KEYSTONE_CHOICES.includes(keystone) ? keystone : OTHER_KEYSTONE;
+    return DAMAGING_KEYSTONES.includes(keystone) ? keystone : NO_KEYSTONE;
+  }
+  // The picker's keystones: the champion's most taken damaging ones first (ties in the fixed order), then None.
+  function pickerKeystones(champ) {
+    const shareByKeystone = expectedGold?.champions?.[champ]?.keystone_shares || {};
+    const byPopularity = [...DAMAGING_KEYSTONES].sort((first, second) =>
+      (shareByKeystone[second] || 0) - (shareByKeystone[first] || 0) || DAMAGING_KEYSTONES.indexOf(first) - DAMAGING_KEYSTONES.indexOf(second));
+    const shown = byPopularity.slice(0, KEYSTONE_PICKER_SLOTS - 1);
+    // A chosen keystone past the cut (from saved settings) stays visible in place of the least taken one.
+    if (DAMAGING_KEYSTONES.includes(calcState.keystone) && !shown.includes(calcState.keystone)) shown[shown.length - 1] = calcState.keystone;
+    return [...shown, NO_KEYSTONE];
   }
   function applyChampionDefaults(champ) {
     const defaults = expectedGold?.champions?.[champ];
@@ -990,22 +1060,54 @@
         });
       }
     }
-    for (const [runeName, rune] of Object.entries(RUNE_OPTIONS)) {
-      if (runeName !== calcState.keystone) continue;
-      const chosenCount = Math.min(calcState.runes[runeName] ?? rune.default, Math.max(...rune.choices));
-      let count = chosenCount;
-      let label = runeName;
-      if (rune.burnRampSeconds) {
+    const keystoneRune = RUNE_OPTIONS[calcState.keystone];
+    if (keystoneRune) {
+      const runeName = calcState.keystone;
+      const championStats = expectedGold?.champion_stats?.[champ];
+      const isRanged = (championStats?.attack_range || 0) > MELEE_MAX_ATTACK_RANGE;
+      const chosenCount = keystoneRune.choices
+        ? Math.min(calcState.runes[runeName] ?? keystoneRune.default, Math.max(...keystoneRune.choices)) : 0;
+      const spec = {
+        count: chosenCount, label: runeName, damageType: keystoneRune.damageType,
+        flat: keystoneRune.damageAtLevel1 !== undefined
+          ? interpolateByLevel(keystoneRune.damageAtLevel1, keystoneRune.damageAtLevel18, championLevel) : 0,
+        ratio: (keystoneRune.apRatio || 0) / 100, bonusAdRatio: (keystoneRune.bonusAdRatio || 0) / 100,
+        bonusHealthRatio: (keystoneRune.bonusHealthPercent || 0) / 100,
+      };
+      if (keystoneRune.burnRampSeconds) {
         // Seconds past the ramp count 1.75 times: a 4 s burn is worth 3 + 1.75 = 4.75 plain seconds.
-        count = Math.min(chosenCount, rune.burnRampSeconds) + (1 + rune.burnRampAmp) * Math.max(0, chosenCount - rune.burnRampSeconds);
-        label = `${runeName} (${chosenCount} s burn, ×${1 + rune.burnRampAmp} after ${rune.burnRampSeconds} s)`;
+        spec.count = Math.min(chosenCount, keystoneRune.burnRampSeconds)
+          + (1 + keystoneRune.burnRampAmp) * Math.max(0, chosenCount - keystoneRune.burnRampSeconds);
+        spec.label = `${runeName} (${chosenCount} s burn, ×${1 + keystoneRune.burnRampAmp} after ${keystoneRune.burnRampSeconds} s)`;
+      } else if (keystoneRune.damagePerSoul) {
+        spec.count = 1;
+        spec.flat = keystoneRune.flatDamage + keystoneRune.damagePerSoul * chosenCount;
+        spec.label = `${runeName} (${chosenCount} souls)`;
+      } else if (keystoneRune.empoweredAttacks) {
+        spec.count = Math.min(keystoneRune.empoweredAttacks, combo.filter((token) => token === ATTACK_TOKEN).length);
+        spec.label = `${runeName} (first ${keystoneRune.empoweredAttacks} attacks)`;
+      } else if (keystoneRune.fullStackAttackSpeed) {
+        // The bolt grows 1% per 1% bonus attack speed: the rune's own stacks here, the items' in extraHits.
+        const baseBolt = isRanged
+          ? interpolateByLevel(keystoneRune.rangedDamageAtLevel1, keystoneRune.rangedDamageAtLevel18, championLevel)
+          : spec.flat;
+        const runeAttackSpeed = isRanged ? keystoneRune.rangedFullStackAttackSpeed : keystoneRune.fullStackAttackSpeed;
+        spec.flat = baseBolt * (1 + runeAttackSpeed);
+        spec.bonusAttackSpeedRatio = baseBolt;
+        spec.label = `${runeName} bolt (${isRanged ? "ranged" : "melee"}, full stacks)`;
+      } else if (keystoneRune.maxHealthPercent) {
+        // Own max health = base health at this level (Riot's growth curve) + item health in extraHits.
+        const levelsGained = championLevel - 1;
+        const baseHealth = championStats
+          ? championStats.hp + championStats.hp_per_level * levelsGained * (0.7025 + 0.0175 * levelsGained) : 0;
+        const healthPercent = isRanged ? keystoneRune.rangedMaxHealthPercent : keystoneRune.maxHealthPercent;
+        spec.flat = baseHealth * healthPercent / 100;
+        spec.bonusHealthRatio = healthPercent / 100;
+        spec.label = `${runeName} (${healthPercent}% max health, ${isRanged ? "ranged" : "melee"})`;
       }
-      extraHitSpecs.push({
-        count, label,
-        flat: interpolateByLevel(rune.damageAtLevel1, rune.damageAtLevel18, championLevel), ratio: rune.apRatio / 100,
-        bonusAdRatio: (rune.bonusAdRatio || 0) / 100,
-      });
+      extraHitSpecs.push(spec);
     }
+    const firstStrikeMult = calcState.keystone === FIRST_STRIKE ? 1 + FIRST_STRIKE_DAMAGE_AMP : 1;
     const baseMoveSpeed = expectedGold?.champion_move_speed?.[champ] || 0;
     // Press the Attack's +8% also covers item and rune procs, which are counted outside the combo order:
     // they get it whenever the combo reaches the third attack.
@@ -1013,7 +1115,7 @@
     const pressTheAttack = calcState.keystone === PRESS_THE_ATTACK;
     const procAmp = pressTheAttack && attacksInCombo >= PTA_ATTACKS_REQUIRED ? 1 + PTA_DAMAGE_AMP : 1;
     return { champ, combo, typedCombo, ranks, championLevel, abilityMultipliers, abilityAmps, extraHitSpecs, bonusPercentPen, championApBonus, baseMoveSpeed,
-      procAmp, pressTheAttack };
+      procAmp, pressTheAttack, firstStrikeMult };
   }
 
   const selectedItemNames = () => (calcState.mode === MODE_BUILDS
@@ -1204,12 +1306,15 @@
         }
       }
     }
-    // One keystone at a time; only the chosen one's amount control shows.
-    const keystonePicker = buttonGroup("Keystone", KEYSTONE_CHOICES.map((keystone) => KEYSTONE_BUTTON_LABELS[keystone]),
-      KEYSTONE_BUTTON_LABELS[calcState.keystone], "data-keystone");
+    // One keystone at a time, in a 4-column grid (two rows); only the chosen one's amount control shows.
+    const keystonePicker = `<div class="calc-keystones">${buttonGroup("Keystone", pickerKeystones(champ), calcState.keystone, "data-keystone")}</div>`;
     const chosenRune = RUNE_OPTIONS[calcState.keystone];
     let runeControls = "";
-    if (chosenRune) {
+    if (calcState.keystone === HAIL_OF_BLADES) {
+      runeControls = `<span class="calc-hint">Bonus true damage on the first two attacks in the combo.</span>`;
+    } else if (calcState.keystone === FIRST_STRIKE) {
+      runeControls = `<span class="calc-hint">Adds 7% of all damage dealt as true damage.</span>`;
+    } else if (chosenRune) {
       const runeName = calcState.keystone;
       const activations = Math.min(calcState.runes[runeName] ?? chosenRune.default, Math.max(...chosenRune.choices));
       runeControls = chosenRune.display === "buttons" || chosenRune.choices.length >= SLIDER_MIN_CHOICES
@@ -1232,34 +1337,46 @@
       ${runeControls}`;
   }
 
-  // Each stat in its own bordered chip; magic pen always shows, lethality (armor pen) only when the build has some.
-  const captionChip = (text) => `<span class="calc-chip">${text}</span>`;
   const penetrationText = (percentPen, flatPen, word) => `${(percentPen * 100).toFixed(0)}% + ${flatPen.toFixed(0)} ${word}`;
-  function buildCaption(build) {
-    const chips = [`${(build.ap * build.apMult).toFixed(0)} AP`, penetrationText(build.percentPen, build.flatPen, "pen")];
-    if (build.percentArmorPen || build.flatArmorPen) chips.push(penetrationText(build.percentArmorPen, build.flatArmorPen, "lethality"));
-    chips.push(`${build.cost.toFixed(0)} gold`);
-    return `<span class="calc-chips">${chips.map(captionChip).join("")}</span>`;
+  // The stat box under a build. Line 1: the damage stat (AP and magic pen, AD and lethality when the build
+  // has bonus AD) and move speed. Line 2: the build's price and how it compares with a typical player's gold.
+  function buildStatBox(build, names, championLevel) {
+    const damageStats = [];
+    const apTotal = build.ap * build.apMult;
+    if (apTotal || !build.bonusAd) damageStats.push(`🔮 ${apTotal.toFixed(0)} AP · ${penetrationText(build.percentPen, build.flatPen, "pen")}`);
+    if (build.bonusAd) {
+      let adText = `⚔️ ${build.bonusAd.toFixed(0)} bonus AD`;
+      if (build.percentArmorPen || build.flatArmorPen) adText += ` · ${penetrationText(build.percentArmorPen, build.flatArmorPen, "lethality")}`;
+      damageStats.push(adText);
+    }
+    const statLine = damageStats.map((text) => `<span class="calc-stat">${text}</span>`).join("")
+      + (build.moveSpeed ? `<span class="calc-stat" title="Move speed">👟 ${build.moveSpeed.toFixed(0)} MS</span>` : "");
+    return `<div class="calc-stat-box tabular"><div class="calc-stat-line">${statLine}</div>` +
+      `<div class="calc-stat-line"><span class="calc-stat" title="Build price">💰 ${Math.round(build.cost).toLocaleString("en-US")}</span>${goldWarning(names, championLevel, true)}</div></div>`;
   }
 
   // Shop price of the build against the gold a typical player of this champion has earned on reaching
   // this level (median of recent Diamond+ games). Red: the build needs a gold lead. Green: it fits.
-  function goldWarning(names, championLevel) {
+  // compact: a short span for the stat box ("▼ 899 gold below a typical lvl 11 Syndra").
+  function goldWarning(names, championLevel, compact = false) {
     const champion = expectedGold?.champions?.[calcState.champ];
     const buildItems = itemsFromNames(names);
     if (!champion || championLevel < 1 || !buildItems.length) return "";
     const price = buildItems.reduce((total, item) => total + (Number(item.Price) || 0), 0);
     const typicalGold = champion.gold_by_level[championLevel - 1];
     if (typicalGold == null) {
-      return `<p class="calc-hint">Too few ${escapeText(calcState.champ)} games reach level ${championLevel} for a typical-gold figure.</p>`;
+      const tooFewText = `Too few ${escapeText(calcState.champ)} games reach level ${championLevel} for a typical-gold figure.`;
+      return compact ? `<span class="calc-hint">${tooFewText}</span>` : `<p class="calc-hint">${tooFewText}</p>`;
     }
     const difference = price - typicalGold;
     const isOver = difference > 0;
     const format = (value) => Math.round(value).toLocaleString("en-US");
     const tooltip = `Build price ${format(price)} gold vs ${format(typicalGold)} gold earned by a typical ${calcState.champ} ` +
       `(${champion.position.toLowerCase()}) on reaching level ${championLevel}, the median of ${champion.games} recent Diamond+ games.`;
-    return `<p class="calc-gold-warning ${isOver ? "is-over" : "is-under"} tabular" title="${escapeText(tooltip)}">` +
-      `${isOver ? "▲" : "▼"} ${format(Math.abs(difference))} gold ${isOver ? "above" : "below"} a typical ${escapeText(calcState.champ)} at level ${championLevel}</p>`;
+    const levelText = compact ? `lvl ${championLevel} ${escapeText(calcState.champ)}` : `${escapeText(calcState.champ)} at level ${championLevel}`;
+    const text = `${isOver ? "▲" : "▼"} ${format(Math.abs(difference))} gold ${isOver ? "above" : "below"} a typical ${levelText}`;
+    const tag = compact ? "span" : "p";
+    return `<${tag} class="calc-gold-warning ${isOver ? "is-over" : "is-under"} tabular" title="${escapeText(tooltip)}">${text}</${tag}>`;
   }
 
   function renderBuilds(builds, baselineBuild, championLevel) {
@@ -1270,14 +1387,12 @@
         const copyButton = letter === "B" ? ` <button type="button" class="calc-text-button" id="calc-copy-build-a">(copy over build A)</button>` : "";
         return `<div class="calc-build" style="--series:${SERIES_COLORS[index]}"><h3>Build ${letter}${copyButton}</h3>
           <div class="calc-slots">${calcState[listName].map((name, slot) => itemSelect(listName, slot, name)).join("")}</div>
-          <p class="calc-hint tabular">${buildCaption(builds[index][1])}</p>
-          ${goldWarning(calcState[listName], championLevel)}</div>`;
+          ${buildStatBox(builds[index][1], calcState[listName], championLevel)}</div>`;
       }).join("");
     } else {
       container.innerHTML = `<div class="calc-build"><h3>Core build</h3>
           <div class="calc-slots">${calcState.core.map((name, slot) => itemSelect("core", slot, name)).join("")}</div>
-          <p class="calc-hint tabular">${buildCaption(baselineBuild)}</p>
-          ${goldWarning(calcState.core, championLevel)}</div>
+          ${buildStatBox(baselineBuild, calcState.core, championLevel)}</div>
         <div class="calc-build"><h3>Next item options</h3>
           <div class="calc-slots">${calcState.options.map((name, slot) =>
             `<div class="calc-option" style="--series:${SERIES_COLORS[slot]}">${itemSelect("options", slot, name)}</div>`).join("")}</div>
@@ -1479,7 +1594,7 @@
       } else if (input.dataset.itemSpecial) calcState.itemSpecial[input.dataset.itemSpecial] = Number(chosenValue);
       else if (input.dataset.rune) calcState.runes[input.dataset.rune] = Number(chosenValue);
       else if (input.dataset.keystone !== undefined) {
-        calcState.keystone = KEYSTONE_CHOICES.find((keystone) => KEYSTONE_BUTTON_LABELS[keystone] === input.value);
+        calcState.keystone = KEYSTONE_CHOICES.includes(input.value) ? input.value : NO_KEYSTONE;
       }
       else if (input.name === "calc-mode") changeMode(input.value);
       else if (input.id === "calc-gold") calcState.controlForGold = input.checked;
