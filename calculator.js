@@ -141,6 +141,13 @@
     "Amumu": [{ kind: "scale", ability: "W", label: "Seconds in W (Despair)", choices: [1, 2, 3, 4, 5], default: 3 }],
     "Fizz": [{ kind: "scale", ability: "W", label: "Seconds of W (Seastone Trident)", choices: [1, 2, 3, 4, 5], default: 3 }],
     "Mel": [
+      // Radiant Barrage fires 6/7/8/9/10 bolts by rank: the first hit deals 60 + 25% AP, each later one
+      // 6/11/16/21/26 + 9% AP (all ten at rank 5 = 294 + 106% AP, the sheet's Q row). Choices run 1 to the
+      // rank's bolt count; the default is about 60% of them.
+      {
+        kind: "bolts_hit", ability: "Q", label: "Q bolts hit", choices: [], boltsByRank: [6, 7, 8, 9, 10], defaultShare: 0.6,
+        firstBoltBase: 60, firstBoltApRatio: 25, laterBoltBaseByRank: [6, 11, 16, 21, 26], laterBoltApRatio: 9,
+      },
       { kind: "stacks", ability: "S", label: "Ult Overwhelm stacks", choices: [0, 5, 10, 15, 20, 25, 26, 30, 40, 50], default: 10 },
       { kind: "stacks", ability: "F", label: "Seconds in E field", choices: [0, 1, 2, 3, 4], default: 0 },
     ],
@@ -210,7 +217,7 @@
     "Essence Reaver": [{ kind: "item_scale", label: "Essence Reaver procs", choices: [1, 2, 3, 4, 5, 6], default: 1 }],
     "Sheen": [{ kind: "item_scale", label: "Sheen procs", choices: [1, 2, 3, 4, 5, 6], default: 1 }],
     "Mejai's Soulstealer": [{ kind: "item_stacks", label: "Mejai's stacks", apPerStack: 5, min: 0, max: 25, default: 25 }],
-    "Dark Seal": [{ kind: "item_stacks", label: "Dark Seal stacks", apPerStack: 4, min: 0, max: 10, default: 10 }],
+    "Dark Seal": [{ kind: "item_stacks", label: "Dark Seal stacks", apPerStack: 4, min: 0, max: 10, default: 2 }],
     // Practice Makes Lethal: each attack grants 0.2% crit (ranged), up to 125 stacks = 25%.
     "Yun Tal Wildarrows": [{ kind: "item_stacks", label: "Yun Tal stacks", critPerStack: 0.2, min: 0, max: 125, tickStep: 25, default: 125 }],
     // Giant Slayer: 1% more damage per 100 of the target's BONUS health, up to 15% at 1500.
@@ -303,16 +310,40 @@
     [GRASP_OF_THE_UNDYING]: { label: "Grasp procs", maxHealthPercent: 3.5, rangedMaxHealthPercent: 1.4, damageType: "magic", choices: [0, 1], default: 1, display: "buttons" },
     [AFTERSHOCK]: { label: "Aftershock procs", damageAtLevel1: 25, damageAtLevel18: 120, bonusHealthPercent: 8, damageType: "magic", choices: [0, 1], default: 1, display: "buttons" },
   };
+  // Timing the combo "as fast as possible" for the Comet / Aery proc estimate. Each typed action takes
+  // COMBO_SECONDS_PER_ACTION; channels and long casts take longer and land their damage partway (wiki cast
+  // times, 2026-12). An ability typed again waits out its cooldown, shortened by the build's ability haste.
+  const COMBO_SECONDS_PER_ACTION = 0.4;
+  const ACTION_SECONDS = {   // "champ|ability": [seconds the action takes, seconds until its first damage]
+    "Karthus|R": [3.25, 3.25], "Miss Fortune|R": [3, 0.25], "Lucian|R": [3, 0.1], "Morgana|R": [3.35, 0.35],
+    "Caitlyn|R": [1.375, 1.375], "Mel|R": [0.75, 0.75], "Mel|Q": [0.85, 0.5], "Veigar|R": [0.4, 0.4],
+  };
+  // Comet recharges in 20-6.59 s by level, not shortened by haste; ability hits no longer cut it (V26.09).
+  const COMET_COOLDOWN_AT_LEVEL_1 = 20;
+  const COMET_COOLDOWN_AT_LEVEL_18 = 6.59;
+  // Aery pounces (0.45 s), lingers 2 s, then flies back before she can go again; about 3 s in a close fight.
+  const AERY_SECONDS_UNTIL_READY = 3;
   // First Strike: every hit adds 7% of its post-mitigation damage as bonus true damage (no control).
   const FIRST_STRIKE_DAMAGE_AMP = 0.07;
   // Attack range above this is ranged (Grasp and Lethal Tempo use their ranged values).
   const MELEE_MAX_ATTACK_RANGE = 300;
-  // Only one keystone can be taken. "None" stands for keystones that deal no damage (Conqueror, Fleet
-  // Footwork, Glacial Augment, Guardian...).
+  // Only one keystone can be taken. "None" stands for keystones that neither deal damage nor speed you up
+  // (Conqueror, Glacial Augment, Guardian...).
   const NO_KEYSTONE = "None";
   const DAMAGING_KEYSTONES = [ARCANE_COMET, DEATHFIRE_TOUCH, PRESS_THE_ATTACK, ELECTROCUTE, SUMMON_AERY, DARK_HARVEST,
     HAIL_OF_BLADES, LETHAL_TEMPO, FIRST_STRIKE, GRASP_OF_THE_UNDYING, AFTERSHOCK];
-  const KEYSTONE_CHOICES = [...DAMAGING_KEYSTONES, NO_KEYSTONE];
+  // Keystones that deal no damage but speed you up during the combo (wiki, 2026-12): Fleet Footwork's
+  // energized attack +20% melee / 15% ranged for 1 s (needs an attack in the combo); Stormraider's Surge
+  // (Phase Rush's replacement) +48% melee / 36% ranged for 4 s once you deal 25% of the target's max health
+  // within 3 s, assumed reached by the combo.
+  const FLEET_FOOTWORK = "Fleet Footwork";
+  const STORMRAIDERS_SURGE = "Stormraider's Surge";
+  const KEYSTONE_MOVE_SPEED = {
+    [FLEET_FOOTWORK]: { melee: 0.20, ranged: 0.15, needsAttack: true },
+    [STORMRAIDERS_SURGE]: { melee: 0.48, ranged: 0.36, needsAttack: false },
+  };
+  const PICKABLE_KEYSTONES = [...DAMAGING_KEYSTONES, FLEET_FOOTWORK, STORMRAIDERS_SURGE];
+  const KEYSTONE_CHOICES = [...PICKABLE_KEYSTONES, NO_KEYSTONE];
   // The picker shows two rows of four: this champion's most taken damaging keystones, then None.
   const KEYSTONE_PICKER_SLOTS = 8;
   const PTA_ATTACKS_REQUIRED = 3;
@@ -358,6 +389,9 @@
   const MOVE_SPEED_SECOND_CAP_RATIO = 0.5;
   // Speed that starts once the first ability has hit (Cosmic Drive's Spelldance).
   const ITEM_MOVE_SPEED_AFTER_FIRST_ABILITY = { "Cosmic Drive": 20 };
+  const MEJAIS = "Mejai's Soulstealer";
+  const MEJAIS_SPEED_STACKS = 10;
+  const MEJAIS_SPEED_PERCENT = 0.10;
   // Percent speed for 4 s after a damaging ability (Crimson Lucidity's Noxian Haste: 10% melee, 8% ranged).
   const ITEM_PERCENT_MOVE_SPEED_AFTER_FIRST_ABILITY = { "Crimson Lucidity": { melee: 0.10, ranged: 0.08 } };
   // Swiftmarch's Noxian Fervor: "Gain 5% of your Move Speed as Adaptive Force". 1 adaptive force = 1 AP or 0.6 AD.
@@ -383,22 +417,37 @@
   const emptyExtras = () => Object.fromEntries(DAMAGE_TYPES.map((damageType) =>
     [damageType, { flat: 0, apRatio: 0, baseAdRatio: 0, critFlat: 0 }]));
 
+  // Rows an option rewrites for the current setup (Mel's Q for the bolts that hit), keyed "champ|ability|rank".
+  // currentSetup refills it on every call, so every damage path sees the same rows.
+  let abilityRowOverrides = {};
   function getAbilityRow(champ, ability, rank) {
-    return (abilityRowsByChampion[champ] || []).find((row) => row.ability === ability && row.rank === rank) || null;
+    return abilityRowOverrides[`${champ}|${ability}|${rank}`]
+      || (abilityRowsByChampion[champ] || []).find((row) => row.ability === ability && row.rank === rank) || null;
+  }
+  // Bolts a "bolts_hit" option counts at this rank: the saved number, else defaultShare of the rank's bolts.
+  function boltsHitAtRank(option, savedValue, rank) {
+    const boltCount = option.boltsByRank[clamp(rank, 1, option.boltsByRank.length) - 1];
+    const chosenBolts = savedValue ?? Math.round(boltCount * option.defaultShare);
+    return { boltCount, boltsHit: clamp(Number(chosenBolts), 1, boltCount) };
   }
   const abilityDamage = (row, apTotal, totalAd, bonusAd) =>
     row.base + row.apRatio * apTotal + row.adRatio * totalAd + row.bonusAdRatio * bonusAd;
 
-  // Move speed before and after the first ability lands: (base + flat) × (1 + %), soft-capped.
-  function buildMoveSpeed(items, baseMoveSpeed, isRanged = false) {
+  // Move speed before the combo, and once it connects (Cosmic Drive and Crimson Lucidity after the first
+  // ability, the keystone's burst): (base + flat) × (1 + summed %), then the wiki's soft caps (×0.8 from
+  // 415 to 490, ×0.5 above). Every % bonus here is additive; out-of-combat speed (Symbiotic Soles, Forever
+  // Forward) is left out.
+  function buildMoveSpeed(items, baseMoveSpeed, isRanged = false, itemStackCounts = {}, keystoneSpeedPercent = 0) {
     let flatSpeed = 0;
     let percentSpeed = 0;
     let speedAfterFirstAbility = 0;
-    let percentSpeedAfterFirstAbility = 0;
+    let percentSpeedAfterFirstAbility = keystoneSpeedPercent;
     for (const item of items) {
       const [itemFlatSpeed, itemPercentSpeed] = expectedGold?.item_move_speed?.[item.Item] || [0, 0];
       flatSpeed += itemFlatSpeed;
       percentSpeed += itemPercentSpeed;
+      // Mejai's Soulstealer: +10% at 10 or more Glory.
+      if (item.Item === MEJAIS && (itemStackCounts[item.Item] || 0) >= MEJAIS_SPEED_STACKS) percentSpeed += MEJAIS_SPEED_PERCENT;
       speedAfterFirstAbility += ITEM_MOVE_SPEED_AFTER_FIRST_ABILITY[item.Item] || 0;
       const percentAfterAbility = ITEM_PERCENT_MOVE_SPEED_AFTER_FIRST_ABILITY[item.Item];
       if (percentAfterAbility) percentSpeedAfterFirstAbility += isRanged ? percentAfterAbility.ranged : percentAfterAbility.melee;
@@ -413,7 +462,7 @@
   // ap is the AP once the first ability has landed; apBeforeFirstAbility differs only by Swiftmarch's force
   // from the speed Cosmic Drive adds then.
   function summarizeBuild(items, itemMultipliers = {}, itemStackCounts = {}, championLevel = MAX_CHAMPION_LEVEL, bonusApAmp = 0,
-    baseMoveSpeed = 0, isRanged = false) {
+    baseMoveSpeed = 0, isRanged = false, keystoneSpeedPercent = 0) {
     if (!items.length) {
       return { ap: 0, apBeforeFirstAbility: 0, flatPen: 0, percentPen: 0, apMult: 1, apMultBeforeBurn: 1, dmgMult: 1, basicDamageMult: 1, bonusAd: 0,
         critChance: 0, critDamage: 0, hasInfinityEdge: false, hasBloodletter: false, flatArmorPen: 0, percentArmorPen: 0, extras: emptyExtras(), cost: 0,
@@ -462,7 +511,7 @@
       pool.baseAdRatio += (ITEM_BASE_AD_SCALING[item.Item] || 0) * count;
       pool.critFlat += (ITEM_CRIT_SCALED_FLAT[item.Item] || 0) * count;
     }
-    const moveSpeed = buildMoveSpeed(items, baseMoveSpeed, isRanged);
+    const moveSpeed = buildMoveSpeed(items, baseMoveSpeed, isRanged, itemStackCounts, keystoneSpeedPercent);
     // Swiftmarch's adaptive force is bonus AP (so AP amps multiply it), or bonus AD when that is the larger stat.
     let bonusAd = sum("AD");
     let apBeforeFirstAbility = ap;
@@ -791,6 +840,46 @@
   const pctIncrease = (buildDamage, baselineDamage) =>
     buildDamage.map((value, index) => (baselineDamage[index] <= 0 ? 0 : (value / baselineDamage[index] - 1) * 100));
   const itemsFromNames = (names) => names.filter(Boolean).map((name) => itemByName[name]).filter(Boolean);
+  const buildAbilityHaste = (names) => itemsFromNames(names).reduce((total, item) => total + (expectedGold?.item_ability_haste?.[item.Item] || 0), 0);
+
+  // Plays the combo as fast as possible and counts how often Comet (ability damage) or Aery (any damage)
+  // would fire. Returns { activations, seconds } or null when the keystone isn't one of them.
+  function comboProcEstimate(setup, abilityHaste, keystone) {
+    if (keystone !== ARCANE_COMET && keystone !== SUMMON_AERY) return null;
+    const { champ, combo, ranks, championLevel } = setup;
+    const cooldownsBySlot = expectedGold?.champion_cooldowns?.[champ] || {};
+    const hasteFactor = 100 / (100 + abilityHaste);
+    const readyAtBySlot = {};
+    const damageTimes = [];   // [seconds, isAbility]
+    let clock = 0;
+    for (const token of combo) {
+      if (token === ATTACK_TOKEN) {
+        damageTimes.push([clock, false]);
+        clock += COMBO_SECONDS_PER_ACTION;
+        continue;
+      }
+      // Stand-in keys (Mel's S is her R) share their source ability's cooldown and rank.
+      const slot = RANK_ALIASES[champ]?.[token] || token;
+      const rank = ranks[slot] || 0;
+      const castStart = Math.max(clock, readyAtBySlot[slot] ?? 0);
+      const baseCooldown = cooldownsBySlot[slot]?.[rank - 1];
+      if (baseCooldown) readyAtBySlot[slot] = castStart + baseCooldown * hasteFactor;
+      const [actionSeconds, secondsToDamage] = ACTION_SECONDS[`${champ}|${token}`] || [COMBO_SECONDS_PER_ACTION, 0];
+      if (rank > 0 && getAbilityRow(champ, token, rank)) damageTimes.push([castStart + secondsToDamage, true]);
+      clock = castStart + Math.max(actionSeconds, COMBO_SECONDS_PER_ACTION);
+    }
+    const secondsUntilReady = keystone === ARCANE_COMET
+      ? interpolateByLevel(COMET_COOLDOWN_AT_LEVEL_1, COMET_COOLDOWN_AT_LEVEL_18, championLevel) : AERY_SECONDS_UNTIL_READY;
+    let activations = 0;
+    let readyAt = 0;
+    for (const [seconds, isAbility] of damageTimes.sort((first, second) => first[0] - second[0])) {
+      if (keystone === ARCANE_COMET && !isAbility) continue;
+      if (seconds < readyAt) continue;
+      activations += 1;
+      readyAt = seconds + secondsUntilReady;
+    }
+    return { activations, seconds: clock };
+  }
 
   // Buying an item uses up its components, as in the shop: each part of its recipe is taken from the
   // held items if there, otherwise that part's own parts are looked for (two Amplifying Tomes can stand
@@ -858,9 +947,15 @@
 
     // Total AP, AD and move speed sit in each build's stat box; here only what the box doesn't say.
     const lines = [];
-    if (apTotal && build.apMult !== 1) lines.push(`AP: <strong>${apTotal.toFixed(0)}</strong> (${build.ap.toFixed(0)} × ${build.apMult.toFixed(2)} amp)`);
-    if (firstAbilityAp.toFixed(0) !== apTotal.toFixed(0)) {
-      lines.push(`AP on the first ability: <strong>${firstAbilityAp.toFixed(0)}</strong> (before ${firstAbilityReasons.join(" and ")})`);
+    // One AP row, read like move speed: the first ability's AP → the AP once it has landed (Blackfire's burn,
+    // Cosmic Drive's speed), with the item AP × amps behind it.
+    const apChanges = firstAbilityAp.toFixed(0) !== apTotal.toFixed(0);
+    const ampNote = build.apMult !== 1 ? `${build.ap.toFixed(0)} AP × ${build.apMult.toFixed(2)} amps` : "";
+    if (apChanges) {
+      lines.push(`AP: <strong>${firstAbilityAp.toFixed(0)} → ${apTotal.toFixed(0)}</strong> (after the first ability: ${firstAbilityReasons.join(" and ")}`
+        + `${ampNote ? `; ${ampNote}` : ""})`);
+    } else if (apTotal && ampNote) {
+      lines.push(`AP: <strong>${apTotal.toFixed(0)}</strong> (${ampNote})`);
     }
     if (pools.physical) {
       lines.push(`AD: <strong>${totalAd.toFixed(1)}</strong> (${baseAd.toFixed(1)} champion base AD + ${build.bonusAd.toFixed(0)} bonus)`);
@@ -928,19 +1023,19 @@
 
   // What a typical player of this champion has at level 11: its skill points, and its items in
   // every build (Build A, Build B and the core build), and its most common keystone. The combo is left as typed.
-  // The champion's most taken keystone; None when that one deals no damage (Conqueror, Fleet Footwork...).
+  // The champion's most taken keystone; None when the calculator doesn't model it (Conqueror, Guardian...).
   function defaultKeystone(champ) {
     const keystone = expectedGold?.champions?.[champ]?.keystone;
-    return DAMAGING_KEYSTONES.includes(keystone) ? keystone : NO_KEYSTONE;
+    return PICKABLE_KEYSTONES.includes(keystone) ? keystone : NO_KEYSTONE;
   }
-  // The picker's keystones: the champion's most taken damaging ones first (ties in the fixed order), then None.
+  // The picker's keystones: the champion's most taken modelled ones first (ties in the fixed order), then None.
   function pickerKeystones(champ) {
     const shareByKeystone = expectedGold?.champions?.[champ]?.keystone_shares || {};
-    const byPopularity = [...DAMAGING_KEYSTONES].sort((first, second) =>
-      (shareByKeystone[second] || 0) - (shareByKeystone[first] || 0) || DAMAGING_KEYSTONES.indexOf(first) - DAMAGING_KEYSTONES.indexOf(second));
+    const byPopularity = [...PICKABLE_KEYSTONES].sort((first, second) =>
+      (shareByKeystone[second] || 0) - (shareByKeystone[first] || 0) || PICKABLE_KEYSTONES.indexOf(first) - PICKABLE_KEYSTONES.indexOf(second));
     const shown = byPopularity.slice(0, KEYSTONE_PICKER_SLOTS - 1);
     // A chosen keystone past the cut (from saved settings) stays visible in place of the least taken one.
-    if (DAMAGING_KEYSTONES.includes(calcState.keystone) && !shown.includes(calcState.keystone)) shown[shown.length - 1] = calcState.keystone;
+    if (PICKABLE_KEYSTONES.includes(calcState.keystone) && !shown.includes(calcState.keystone)) shown[shown.length - 1] = calcState.keystone;
     return [...shown, NO_KEYSTONE];
   }
   function applyChampionDefaults(champ) {
@@ -992,9 +1087,21 @@
         combo = combo.map((token) => (token === option.from ? option.to : token));
       }
     });
+    abilityRowOverrides = {};
     options.forEach((option, index) => {
       const value = optionValue(option, index);
-      if (option.kind === "scale") {
+      if (option.kind === "bolts_hit") {
+        const rank = ranks[option.ability] || 0;
+        if (rank > 0) {
+          const { boltsHit } = boltsHitAtRank(option, chosen[index], rank);
+          const fullRow = getAbilityRow(champ, option.ability, rank);
+          abilityRowOverrides[`${champ}|${option.ability}|${rank}`] = {
+            ...fullRow,
+            base: option.firstBoltBase + (boltsHit - 1) * option.laterBoltBaseByRank[rank - 1],
+            apRatio: (option.firstBoltApRatio + (boltsHit - 1) * option.laterBoltApRatio) / 100,
+          };
+        }
+      } else if (option.kind === "scale") {
         // A per-cast option holds one value per cast in the combo; walkCombo picks each cast's own.
         const castValues = option.perCast
           ? perCastValues(option, chosen[index], combo.filter((token) => token === option.ability).length) : [value];
@@ -1067,11 +1174,11 @@
         });
       }
     }
+    const championStats = expectedGold?.champion_stats?.[champ];
+    const isRanged = (championStats?.attack_range || 0) > MELEE_MAX_ATTACK_RANGE;
     const keystoneRune = RUNE_OPTIONS[calcState.keystone];
     if (keystoneRune) {
       const runeName = calcState.keystone;
-      const championStats = expectedGold?.champion_stats?.[champ];
-      const isRanged = (championStats?.attack_range || 0) > MELEE_MAX_ATTACK_RANGE;
       const chosenCount = keystoneRune.choices
         ? Math.min(calcState.runes[runeName] ?? keystoneRune.default, Math.max(...keystoneRune.choices)) : 0;
       const spec = {
@@ -1115,6 +1222,9 @@
       extraHitSpecs.push(spec);
     }
     const firstStrikeMult = calcState.keystone === FIRST_STRIKE ? 1 + FIRST_STRIKE_DAMAGE_AMP : 1;
+    const keystoneSpeed = KEYSTONE_MOVE_SPEED[calcState.keystone];
+    const keystoneSpeedPercent = keystoneSpeed && (!keystoneSpeed.needsAttack || combo.includes(ATTACK_TOKEN))
+      ? (isRanged ? keystoneSpeed.ranged : keystoneSpeed.melee) : 0;
     const baseMoveSpeed = expectedGold?.champion_move_speed?.[champ] || 0;
     // Press the Attack's +8% also covers item and rune procs, which are counted outside the combo order:
     // they get it whenever the combo reaches the third attack.
@@ -1122,8 +1232,7 @@
     const pressTheAttack = calcState.keystone === PRESS_THE_ATTACK;
     const procAmp = pressTheAttack && attacksInCombo >= PTA_ATTACKS_REQUIRED ? 1 + PTA_DAMAGE_AMP : 1;
     return { champ, combo, typedCombo, ranks, championLevel, abilityMultipliers, abilityAmps, extraHitSpecs, bonusPercentPen, championApBonus, baseMoveSpeed,
-      procAmp, pressTheAttack, firstStrikeMult,
-      isRanged: (expectedGold?.champion_stats?.[champ]?.attack_range || 0) > MELEE_MAX_ATTACK_RANGE };
+      procAmp, pressTheAttack, firstStrikeMult, isRanged, keystoneSpeedPercent };
   }
 
   const selectedItemNames = () => (calcState.mode === MODE_BUILDS
@@ -1224,8 +1333,8 @@
         choice === value ? " checked" : ""}><label for="${groupName}-${index}">${choiceLabel(choice)}</label>`).join("")}</div></fieldset>`;
   }
   // A keystone's rune icon from keystone-icons/ ("Press the Attack" -> press_the_attack.webp); None has none.
-  const keystoneIcon = (keystone) => (DAMAGING_KEYSTONES.includes(keystone)
-    ? `<img class="calc-keystone-icon" src="keystone-icons/${keystone.toLowerCase().replace(/ /g, "_")}.webp" alt="" aria-hidden="true">` : "");
+  const keystoneIcon = (keystone) => (PICKABLE_KEYSTONES.includes(keystone)
+    ? `<img class="calc-keystone-icon" src="keystone-icons/${keystone.toLowerCase().replace(/'/g, "").replace(/ /g, "_")}.webp" alt="" aria-hidden="true">` : "");
 
   // Five or more choices: a slider across the column that steps from one choice to the next, with a tick
   // per choice. It moves by index; data-choices maps the index back to the choice.
@@ -1262,6 +1371,14 @@
     const championOptions = CHAMPION_SPECIAL_OPTIONS[champ] || [];
     const championControls = championOptions.map((option, index) => {
       const value = championOptionValue(option, chosen[index]);
+      if (option.kind === "bolts_hit") {
+        // 1 to the bolts this rank fires (Mel's Q: 6 at rank 1 ... 10 at rank 5); hidden while the ability is unranked.
+        const rank = calcState.ranks[option.ability] || 0;
+        if (rank <= 0) return "";
+        const { boltCount, boltsHit } = boltsHitAtRank(option, chosen[index], rank);
+        return choiceControl(`${option.label} (of ${boltCount})`, Array.from({ length: boltCount }, (_, boltIndex) => boltIndex + 1),
+          boltsHit, `data-champ-special="${index}"`);
+      }
       // A per-cast switch is drawn beside its ability's per-cast slider instead of on its own.
       if (option.perCast && option.kind === "ability_amp") return "";
       if (option.perCast) {
@@ -1327,6 +1444,10 @@
       runeControls = `<span class="calc-hint">Bonus true damage on the first two attacks in the combo.</span>`;
     } else if (calcState.keystone === FIRST_STRIKE) {
       runeControls = `<span class="calc-hint">Adds 7% of all damage dealt as true damage.</span>`;
+    } else if (calcState.keystone === FLEET_FOOTWORK) {
+      runeControls = `<span class="calc-hint">No damage. Its energized attack adds 20% move speed (15% ranged) for 1 s, counted in the build's combat speed when the combo has an attack.</span>`;
+    } else if (calcState.keystone === STORMRAIDERS_SURGE) {
+      runeControls = `<span class="calc-hint">No damage. Dealing 25% of the target's max health within 3 s adds 48% move speed (36% ranged) for 4 s, counted in the build's combat speed (assumes the combo reaches it).</span>`;
     } else if (chosenRune) {
       const runeName = calcState.keystone;
       const activations = Math.min(calcState.runes[runeName] ?? chosenRune.default, Math.max(...chosenRune.choices));
@@ -1347,7 +1468,26 @@
       ${itemControls.length ? `<h3 class="calc-group-title">Items</h3>${itemControls.join("")}` : ""}
       <h3 class="calc-group-title">Runes</h3>
       ${keystonePicker}
-      ${runeControls}`;
+      ${runeControls}
+      ${procEstimateHint(setup)}`;
+  }
+
+  // "If the combo is done as fast as possible, Comet activates 2 times", per build when their haste differs.
+  function procEstimateHint(setup) {
+    if (!setup.combo.length) return "";
+    const buildLists = calcState.mode === MODE_BUILDS ? [["Build A", calcState.buildA], ["Build B", calcState.buildB]] : [["Core build", calcState.core]];
+    const estimates = buildLists.map(([label, names]) => [label, comboProcEstimate(setup, buildAbilityHaste(names), calcState.keystone)]);
+    if (!estimates[0][1]) return "";
+    const keystoneShortName = calcState.keystone === ARCANE_COMET ? "Comet" : "Aery";
+    const timesText = (count) => `${count} time${count === 1 ? "" : "s"}`;
+    const counts = estimates.map(([, estimate]) => estimate.activations);
+    const countText = counts.every((count) => count === counts[0])
+      ? timesText(counts[0]) : estimates.map(([label, estimate]) => `${timesText(estimate.activations)} (${label})`).join(", ");
+    const tooltip = `${COMBO_SECONDS_PER_ACTION} s per cast or attack, longer for channels; repeated abilities wait for their cooldown after ability haste. `
+      + estimates.map(([label, estimate]) => `${label}: combo takes ${estimate.seconds.toFixed(1)} s.`).join(" ")
+      + (calcState.keystone === ARCANE_COMET ? " Comet recharges in 20-6.59 s by level, unaffected by haste."
+        : ` Aery is ready again about ${AERY_SECONDS_UNTIL_READY} s after she hits.`);
+    return `<p class="calc-hint" title="${escapeText(tooltip)}">If the combo is done as fast as possible, ${keystoneShortName} activates ${countText}.</p>`;
   }
 
   // A stat icon from stat-icons/ (rune shards adaptive_force, ability_haste, movement_speed; gold.svg), sized to the text.
@@ -1371,7 +1511,7 @@
       const speedAfter = build.moveSpeed.toFixed(0);
       speedText = speedBefore === speedAfter
         ? `<span class="calc-stat" title="Move speed">${statIcon("movement_speed")}${speedAfter} MS</span>`
-        : `<span class="calc-stat" title="Move speed, then after hitting an ability">${statIcon("movement_speed")}${speedBefore} → ${speedAfter} MS</span>`;
+        : `<span class="calc-stat" title="Move speed, then once the combo connects (Cosmic Drive, Crimson Lucidity, Fleet Footwork, Stormraider's Surge)">${statIcon("movement_speed")}${speedBefore} → ${speedAfter} MS</span>`;
     }
     // Ability haste and the cooldown reduction it works out to: haste / (100 + haste).
     const hasteText = build.abilityHaste
@@ -1526,7 +1666,7 @@
     const { itemMultipliers, itemStackCounts } = itemOptionValues();
     // Each build gets the quest's +8% AP from its own boots slot (a next-item build from the core's).
     const summarize = (names) => summarizeBuild(itemsFromNames(names), itemMultipliers, itemStackCounts, setup.championLevel,
-      questApBonusFor(names) + setup.championApBonus, setup.baseMoveSpeed, setup.isRanged);
+      questApBonusFor(names) + setup.championApBonus, setup.baseMoveSpeed, setup.isRanged, setup.keystoneSpeedPercent);
 
     let builds;
     let baselineBuild;
@@ -1721,7 +1861,7 @@
     const setup = currentSetup();
     const { itemMultipliers, itemStackCounts } = itemOptionValues();
     const summarize = (names) => summarizeBuild(itemsFromNames(names), itemMultipliers, itemStackCounts, setup.championLevel,
-      questApBonusFor(names) + setup.championApBonus, setup.baseMoveSpeed, setup.isRanged);
+      questApBonusFor(names) + setup.championApBonus, setup.baseMoveSpeed, setup.isRanged, setup.keystoneSpeedPercent);
     if (calcState.mode === MODE_BUILDS) {
       return ["no items", summarizeBuild([]), [["Build A", summarize(calcState.buildA)], ["Build B", summarize(calcState.buildB)]]];
     }
