@@ -1616,6 +1616,23 @@
     const lines = series.map((line) => `<polyline fill="none" stroke="${line.color}" stroke-width="3" stroke-linejoin="round" points="${
       line.values.map((value, index) => `${xScale(RESIST_VALUES[index]).toFixed(1)},${yScale(value).toFixed(1)}`).join(" ")}"/>`).join("");
 
+    // Break-even points: wherever two lines cross, interpolated between the two neighbouring resist samples.
+    const breakevenPoints = [];
+    series.forEach((firstLine, firstIndex) => series.slice(firstIndex + 1).forEach((secondLine) => {
+      for (let index = 0; index < RESIST_VALUES.length - 1; index++) {
+        const gapHere = firstLine.values[index] - secondLine.values[index];
+        const gapNext = firstLine.values[index + 1] - secondLine.values[index + 1];
+        if (gapHere * gapNext >= 0) continue;
+        const fraction = gapHere / (gapHere - gapNext);
+        const resist = RESIST_VALUES[index] + fraction * (RESIST_VALUES[index + 1] - RESIST_VALUES[index]);
+        const value = firstLine.values[index] + fraction * (firstLine.values[index + 1] - firstLine.values[index]);
+        breakevenPoints.push({ resist, value, x: xScale(resist), y: yScale(value), firstLine, secondLine });
+      }
+    }));
+    const breakevenDots = breakevenPoints.map((point) =>
+      `<circle cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="6" class="calc-breakeven-dot"/>`).join("");
+    const BREAKEVEN_HOVER_DISTANCE = 24;
+
     document.getElementById("calc-chart").innerHTML = `
       <h3 class="calc-chart-title">${escapeText(title)}</h3>
       ${goldNote ? `<p class="calc-hint">${escapeText(goldNote)}</p>` : ""}
@@ -1626,26 +1643,41 @@
           <text x="${margin.left + plotWidth / 2}" y="${height - 10}" text-anchor="middle" class="calc-axis-label">Enemy armor/MR</text>
           <text transform="translate(14, ${margin.top + plotHeight / 2}) rotate(-90)" text-anchor="middle" class="calc-axis-label">${escapeText(yLabel)}</text>
           ${lines}
+          ${breakevenDots}
           <line id="calc-hover-line" y1="${margin.top}" y2="${margin.top + plotHeight}" class="calc-hover-line" visibility="hidden"/>
           <rect x="${margin.left}" y="${margin.top}" width="${plotWidth}" height="${plotHeight}" fill="transparent" id="calc-hover-target"/>
         </svg>
         <div class="tooltip calc-tooltip" id="calc-tooltip" hidden></div>
       </div>`;
 
-    const svg = document.querySelector("#calc-chart svg");
+    const svg = document.querySelector("#calc-chart .calc-chart-frame svg");
     const hoverLine = document.getElementById("calc-hover-line");
     const tooltip = document.getElementById("calc-tooltip");
     const target = document.getElementById("calc-hover-target");
     target.addEventListener("mousemove", (event) => {
       const box = svg.getBoundingClientRect();
       const svgX = (event.clientX - box.left) / box.width * width;
-      const index = clamp(Math.round((svgX - margin.left) / plotWidth * (RESIST_VALUES.length - 1)), 0, RESIST_VALUES.length - 1);
-      const x = xScale(RESIST_VALUES[index]);
+      const svgY = (event.clientY - box.top) / box.height * height;
+      // Near a break-even dot: name the armor/MR where the two builds are equal. Otherwise: every line at this resist.
+      const nearestBreakeven = breakevenPoints
+        .map((point) => ({ point, distance: Math.hypot(point.x - svgX, point.y - svgY) }))
+        .filter((candidate) => candidate.distance <= BREAKEVEN_HOVER_DISTANCE)
+        .sort((first, second) => first.distance - second.distance)[0]?.point;
+      let x;
+      if (nearestBreakeven) {
+        x = nearestBreakeven.x;
+        const lineName = (line) => `<span style="color:${line.color}">●</span> ${escapeText(line.label)}`;
+        tooltip.innerHTML = `<h4>Break-even at ${nearestBreakeven.resist.toFixed(1)} armor/MR</h4>`
+          + `<p>${lineName(nearestBreakeven.firstLine)} = ${lineName(nearestBreakeven.secondLine)} at ${nearestBreakeven.value.toFixed(1)}%</p>`;
+      } else {
+        const index = clamp(Math.round((svgX - margin.left) / plotWidth * (RESIST_VALUES.length - 1)), 0, RESIST_VALUES.length - 1);
+        x = xScale(RESIST_VALUES[index]);
+        tooltip.innerHTML = `<h4>Resist ${RESIST_VALUES[index]}</h4><dl>${series.map((line) =>
+          `<dt><span style="color:${line.color}">●</span> ${escapeText(line.label)}</dt><dd>${line.values[index].toFixed(1)}%</dd>`).join("")}</dl>`;
+      }
       hoverLine.setAttribute("x1", x);
       hoverLine.setAttribute("x2", x);
       hoverLine.setAttribute("visibility", "visible");
-      tooltip.innerHTML = `<h4>Resist ${RESIST_VALUES[index]}</h4><dl>${series.map((line) =>
-        `<dt><span style="color:${line.color}">●</span> ${escapeText(line.label)}</dt><dd>${line.values[index].toFixed(1)}%</dd>`).join("")}</dl>`;
       tooltip.hidden = false;
       const frame = tooltip.parentElement.getBoundingClientRect();
       const left = event.clientX - frame.left + 14;
