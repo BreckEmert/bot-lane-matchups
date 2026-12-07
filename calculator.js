@@ -1752,7 +1752,8 @@
     if (calcState.mode === MODE_BUILDS) {
       container.innerHTML = ["A", "B"].map((letter, index) => {
         const listName = letter === "A" ? "buildA" : "buildB";
-        const copyButton = letter === "B" ? ` <button type="button" class="calc-text-button" id="calc-copy-build-a">(copy over build A)</button>` : "";
+        const otherLetter = letter === "A" ? "B" : "A";
+        const copyButton = ` <button type="button" class="calc-text-button" id="calc-copy-build-${otherLetter.toLowerCase()}">(copy over build ${otherLetter})</button>`;
         return `<div class="calc-build" style="--series:${SERIES_COLORS[index]}"><h3>Build ${letter}${copyButton}</h3>
           <div class="calc-slots">${calcState[listName].map((name, slot) => itemSelect(listName, slot, name)).join("")}</div>
           ${buildStatBox(builds[index][1], calcState[listName], championLevel)}</div>`;
@@ -1828,7 +1829,7 @@
     // The two-line title starts in the top margin; the bars may reach just under its second line.
     const BARS_TITLE_LINE_HEIGHT = 13;
     const BARS_TITLE_BASELINE = margin.top - 4 + BARS_TITLE_LINE_HEIGHT;
-    const BARS_TITLE_GAP = 2;
+    const BARS_TITLE_GAP = 8;   // about a lowercase letter's height of space under the title
     const PERCENT_LABEL_HEIGHT = 14;
     const barsPerGroup = hasBars ? 1 + hpBarGroups[0].bars.length : 0;
     const barWidth = hasBars
@@ -2162,6 +2163,12 @@
       }
       if (event.target.closest("#calc-copy-build-a")) {
         calcState.buildB = [...calcState.buildA];
+        saveCalcState();
+        renderCalculator();
+        return;
+      }
+      if (event.target.closest("#calc-copy-build-b")) {
+        calcState.buildA = [...calcState.buildB];
         saveCalcState();
         renderCalculator();
         return;
