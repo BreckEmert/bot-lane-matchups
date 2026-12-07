@@ -1032,8 +1032,10 @@
       lines.push(`AD: <strong>${totalAd.toFixed(1)}</strong> (${baseAd.toFixed(1)} champion base AD + ${build.bonusAd.toFixed(0)} bonus)`);
     }
     if (build.moveSpeedBeforeFirstAbility !== build.moveSpeed || build.swiftmarchForce) {
-      let speedLine = `Move speed: <strong>${build.moveSpeed.toFixed(0)}</strong>`;
-      if (build.moveSpeedBeforeFirstAbility !== build.moveSpeed) speedLine += ` (${build.moveSpeedBeforeFirstAbility.toFixed(0)} before the first ability)`;
+      // Before → after the first ability, like the AP line; one number when they match.
+      let speedLine = build.moveSpeedBeforeFirstAbility !== build.moveSpeed
+        ? `Move speed: <strong>${build.moveSpeedBeforeFirstAbility.toFixed(0)} → ${build.moveSpeed.toFixed(0)}</strong> (after the first ability)`
+        : `Move speed: <strong>${build.moveSpeed.toFixed(0)}</strong>`;
       if (build.swiftmarchForce) {
         const statGain = build.swiftmarchAdaptive === "AD"
           ? `${(BONUS_AD_PER_ADAPTIVE_FORCE * build.swiftmarchForce).toFixed(1)} bonus AD` : `${build.swiftmarchForce.toFixed(1)} AP`;
@@ -1045,7 +1047,7 @@
       lines.push(`Crit chance: <strong>${(build.critChance * 100).toFixed(0)}%</strong> (crit deals ${((BASE_CRIT_MULTIPLIER + build.critDamage) * 100).toFixed(0)}%, so critable hits average ×${critExpectation(build).toFixed(3)})`);
     }
     if (pools.magic) {
-      lines.push(`Magic: <strong>${pools.magic.toFixed(1)}</strong> raw → ${effectiveMrText} (flat pen ${build.flatPen.toFixed(0)}, ${percentPenNote}) → <strong>${magicFinal.toFixed(1)}</strong>`);
+      lines.push(`Magic: <strong>${pools.magic.toFixed(0)}</strong> raw → ${effectiveMrText} (flat pen ${build.flatPen.toFixed(0)}, ${percentPenNote}) → <strong>${magicFinal.toFixed(0)}</strong>`);
     }
     if (pools.physical) {
       lines.push(`Physical: <strong>${pools.physical.toFixed(1)}</strong> raw → effective armor ${effectiveArmor.toFixed(1)} (flat pen ${build.flatArmorPen.toFixed(0)}, % pen ${(build.percentArmorPen * 100).toFixed(1)}%) → <strong>${physicalFinal.toFixed(1)}</strong>`);
@@ -1055,7 +1057,7 @@
     if (setup.firstStrikeMult !== 1) {
       lines.push(`First Strike: <strong>×${setup.firstStrikeMult.toFixed(2)}</strong> (${(FIRST_STRIKE_DAMAGE_AMP * 100).toFixed(0)}% of damage dealt added as true damage)`);
     }
-    lines.push(`Final damage: <strong>${finalDamage.toFixed(1)}</strong>`);
+    lines.push(`Final damage: <strong>${finalDamage.toFixed(0)}</strong>`);
     return { rows, lines };
   }
 
@@ -1770,7 +1772,10 @@
     const lineResistCount = hasBars ? RESIST_VALUES.indexOf(HP_BAR_START_RESIST) + 1 : RESIST_VALUES.length;
     const lineResists = RESIST_VALUES.slice(0, lineResistCount);
     const lineMaxResist = lineResists.at(-1);
-    const linePlotWidth = plotWidth * (lineMaxResist - RESIST_VALUES[0]) / (RESIST_VALUES.at(-1) - RESIST_VALUES[0]);
+    // With bars, the lines give up a further 5% of their width so the bars get more room.
+    const LINE_WIDTH_SHARE_WITH_BARS = 0.95;
+    const linePlotWidth = plotWidth * (lineMaxResist - RESIST_VALUES[0]) / (RESIST_VALUES.at(-1) - RESIST_VALUES[0])
+      * (hasBars ? LINE_WIDTH_SHARE_WITH_BARS : 1);
     const lineValues = (line) => line.values.slice(0, lineResistCount);
     const allValues = series.flatMap(lineValues);
     const yMin = Math.min(0, ...allValues);
@@ -1798,13 +1803,18 @@
     const BARS_LEFT_PADDING = 8;
     const BARS_RIGHT_EDGE = width;
     const BAR_GROUP_GAP = 8;
-    const BARS_TITLE_HEIGHT = 18;
+    // The title sits in the top margin; the bars may reach just under it.
+    const BARS_TITLE_BASELINE = margin.top - 4;
+    const BARS_TITLE_GAP = 2;
     const PERCENT_LABEL_HEIGHT = 14;
     const barsPerGroup = hasBars ? 1 + hpBarGroups[0].bars.length : 0;
     const barWidth = hasBars
       ? (BARS_RIGHT_EDGE - barsLeft - BARS_LEFT_PADDING - BAR_GROUP_GAP * (hpBarGroups.length - 1)) / (hpBarGroups.length * barsPerGroup) : 0;
-    const highestPercent = Math.max(100, ...hpBarGroups.flatMap((group) => group.bars.map((bar) => bar.split.total / group.target.health * 100)));
-    const heightPerPercent = (plotHeight - BARS_TITLE_HEIGHT - barWidth - PERCENT_LABEL_HEIGHT) / highestPercent;
+    // As tall as fits: the HP bar (100%) with its icon on top, and the highest damage bar with its % label.
+    const barsHeight = barsBottom - BARS_TITLE_BASELINE - BARS_TITLE_GAP;
+    const highestDamagePercent = Math.max(0, ...hpBarGroups.flatMap((group) => group.bars.map((bar) => bar.split.total / group.target.health * 100)));
+    const heightPerPercent = Math.min((barsHeight - barWidth) / 100,
+      highestDamagePercent ? (barsHeight - PERCENT_LABEL_HEIGHT) / highestDamagePercent : Infinity);
     const barHoverZones = [];
     let hpBars = "";
     if (hasBars) {
@@ -1812,7 +1822,7 @@
       hpBars += `<defs><linearGradient id="calc-health-gradient" x1="0" y1="0" x2="0" y2="1">`
         + `<stop offset="0" stop-color="#7cc497"/><stop offset="1" stop-color="#3e8a5c"/></linearGradient></defs>`
         + `<line x1="${barsLeft}" x2="${barsLeft}" y1="${margin.top}" y2="${barsBottom}" class="calc-bars-divider"/>`
-        + `<text x="${barsCenter.toFixed(1)}" y="${margin.top + 11}" text-anchor="middle" class="calc-bar-title">Lethality</text>`;
+        + `<text x="${barsCenter.toFixed(1)}" y="${BARS_TITLE_BASELINE}" text-anchor="middle" class="calc-bar-title">Lethality</text>`;
       const fullHealthTop = barsBottom - 100 * heightPerPercent;
       hpBarGroups.forEach((group, groupIndex) => {
         const groupLeft = barsLeft + BARS_LEFT_PADDING + groupIndex * (barsPerGroup * barWidth + BAR_GROUP_GAP);
