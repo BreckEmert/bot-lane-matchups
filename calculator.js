@@ -1215,12 +1215,16 @@
   // A row of number buttons (the site's segmented control). `dataAttribute` is how the change handler
   // tells which setting it is, e.g. 'data-rune="Arcane Comet"'.
   let buttonGroupCount = 0;
-  function buttonGroup(label, choices, value, dataAttribute) {
+  // choiceLabel: the HTML shown for a choice (the keystone picker adds each rune's icon); the choice itself by default.
+  function buttonGroup(label, choices, value, dataAttribute, choiceLabel = (choice) => choice) {
     const groupName = `calc-buttons-${buttonGroupCount++}`;
     return `<fieldset class="filter-group calc-field"><legend class="eyebrow">${escapeText(label)}</legend><div class="segmented">${
       choices.map((choice, index) => `<input type="radio" name="${groupName}" id="${groupName}-${index}" value="${choice}" ${dataAttribute}${
-        choice === value ? " checked" : ""}><label for="${groupName}-${index}">${choice}</label>`).join("")}</div></fieldset>`;
+        choice === value ? " checked" : ""}><label for="${groupName}-${index}">${choiceLabel(choice)}</label>`).join("")}</div></fieldset>`;
   }
+  // A keystone's rune icon from keystone-icons/ ("Press the Attack" -> press_the_attack.webp); None has none.
+  const keystoneIcon = (keystone) => (DAMAGING_KEYSTONES.includes(keystone)
+    ? `<img class="calc-keystone-icon" src="keystone-icons/${keystone.toLowerCase().replace(/ /g, "_")}.webp" alt="" aria-hidden="true">` : "");
 
   // Five or more choices: a slider across the column that steps from one choice to the next, with a tick
   // per choice. It moves by index; data-choices maps the index back to the choice.
@@ -1314,7 +1318,8 @@
       }
     }
     // One keystone at a time, in a 4-column grid (two rows); only the chosen one's amount control shows.
-    const keystonePicker = `<div class="calc-keystones">${buttonGroup("Keystone", pickerKeystones(champ), calcState.keystone, "data-keystone")}</div>`;
+    const keystonePicker = `<div class="calc-keystones">${buttonGroup("Keystone", pickerKeystones(champ), calcState.keystone, "data-keystone",
+      (keystone) => `${keystoneIcon(keystone)}<span>${keystone}</span>`)}</div>`;
     const chosenRune = RUNE_OPTIONS[calcState.keystone];
     let runeControls = "";
     if (calcState.keystone === HAIL_OF_BLADES) {
@@ -1344,8 +1349,8 @@
       ${runeControls}`;
   }
 
-  // A rune-shard stat icon from stat-icons/ (adaptive_force, ability_haste, movement_speed), sized to the text.
-  const statIcon = (iconName) => `<img class="calc-stat-icon" src="stat-icons/${iconName}.webp" alt="" aria-hidden="true">`;
+  // A stat icon from stat-icons/ (rune shards adaptive_force, ability_haste, movement_speed; gold.svg), sized to the text.
+  const statIcon = (iconName, extension = "webp") => `<img class="calc-stat-icon" src="stat-icons/${iconName}.${extension}" alt="" aria-hidden="true">`;
   const penetrationText = (percentPen, flatPen, word) => `${(percentPen * 100).toFixed(0)}% + ${flatPen.toFixed(0)} ${word}`;
   // The stat box under a build. Line 1: the damage stat (AP and magic pen, AD and lethality when the build
   // has bonus AD) and move speed. Line 2: the build's price and how it compares with a typical player's gold.
@@ -1372,7 +1377,7 @@
       ? `<span class="calc-stat" title="Ability haste (cooldown reduction)">${statIcon("ability_haste")}${build.abilityHaste} AH (${(build.abilityHaste / (100 + build.abilityHaste) * 100).toFixed(0)}% CDR)</span>` : "";
     const statLine = damageStats.map((text) => `<span class="calc-stat">${text}</span>`).join("") + speedText + hasteText;
     return `<div class="calc-stat-box tabular"><div class="calc-stat-line">${statLine}</div>` +
-      `<div class="calc-stat-line"><span class="calc-stat" title="Build price">💰 ${Math.round(build.cost).toLocaleString("en-US")}</span>${goldWarning(names, championLevel, true)}</div></div>`;
+      `<div class="calc-stat-line"><span class="calc-stat" title="Build price">${statIcon("gold", "svg")}${Math.round(build.cost).toLocaleString("en-US")}</span>${goldWarning(names, championLevel, true)}</div></div>`;
   }
 
   // Shop price of the build against the gold a typical player of this champion has earned on reaching
