@@ -191,10 +191,12 @@ a { color: inherit; }
 .calc-breakeven-dot { fill: var(--ink); stroke: var(--panel); stroke-width: 2; }
 /* HP bars in the chart's right end: combo damage (Base / AP / Pen shades of the build colour) against the target's remaining HP. */
 .calc-bars-divider { stroke: var(--rule); stroke-width: 1; }
-.calc-bar-health { fill: #3fae5a; }
+.calc-bar-health { fill: url(#calc-health-gradient); }
+.calc-bar-health-label { fill: #000; font-size: 9px; font-family: var(--font-body); font-weight: 700; pointer-events: none; }
 .calc-bar-segment-label { fill: #000; font-size: 9px; font-family: var(--font-body); font-weight: 600; pointer-events: none; }
 .calc-bar-percent { fill: var(--ink); font-size: 10px; font-family: var(--font-body); font-weight: 600; }
-.calc-bar-note { color: var(--muted); font-size: 13px; margin-left: auto; }
+.calc-bar-title { fill: var(--ink-2); font-size: 12px; font-family: var(--font-body); font-weight: 700; letter-spacing: 0.04em; }
+.calc-bar-note { display: flex; flex-direction: column; align-items: flex-end; color: var(--muted); font-size: 13px; line-height: 1.3; margin-left: auto; }
 /* Saved comparisons: a menu right of the gold toggle; Save first, then each saved setup with its two icons. */
 .calc-saved { position: relative; }
 .calc-saved-toggle { padding: 6px 12px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
@@ -1987,4 +1989,4 @@ async function boot() {
 }
 boot();
 </script>
-<script src="calculator.js?v=2026-12-07o"></script>
+<script src="calculator.js?v=2026-12-07q"></script>

@@ -827,6 +827,20 @@
     return { total, base, scaling: withoutPen - base, pen: total - withoutPen, scalingLabel: scalesWithAd ? "AD" : "AP" };
   }
 
+  // The support target's level at the game minute this champion typically reaches championLevel: supports
+  // split lane XP and level later. The highest level the support has typically reached by then; the same
+  // level when either has no timings.
+  function supportLevelAt(champ, championLevel) {
+    const championMinutes = expectedGold?.defense_targets?.[champ]?.by_level?.[championLevel - 1]?.minutes;
+    const supportLevels = expectedGold?.defense_targets?.[expectedGold?.support_target]?.by_level;
+    if (championMinutes == null || !supportLevels) return championLevel;
+    let supportLevel = 1;
+    supportLevels.forEach((levelEntry, index) => {
+      if (levelEntry?.minutes != null && levelEntry.minutes <= championMinutes) supportLevel = index + 1;
+    });
+    return supportLevel;
+  }
+
   // A target's health, armor and MR at a level: base stats on Riot's growth curve, plus the median bonus from
   // the items (and health shards) players of it hold on reaching that level. Null without data for the level.
   function targetAtLevel(targetName, championLevel) {
@@ -835,6 +849,7 @@
     if (!levelBonus) return null;
     return {
       name: targetName,
+      level: championLevel,
       icon: target.icon,
       isSupport: targetName === expectedGold.support_target,
       health: statAtLevel(target.hp, target.hp_per_level, championLevel) + levelBonus.bonus_hp,
@@ -1741,15 +1756,16 @@
     return (scaled <= 1 ? 1 : scaled <= 2 ? 2 : scaled <= 2.5 ? 2.5 : scaled <= 5 ? 5 : 10) * magnitude;
   }
 
-  // hpBarSets: one set per build ({label, color, bars: [{target, split}]}), drawn where the lines' 125-150
-  // armor/MR would be. Each bar is the combo against one target as a share of its HP, stacked Base, AP, Pen.
-  function renderChart(title, yLabel, series, goldNote, hpBarSets = []) {
+  // hpBarGroups: one group per target ({target, bars: [{label, color, split}]}, a bar per build), drawn where
+  // the lines' 125-150 armor/MR would be. Each bar is the combo against the target as a share of its HP,
+  // stacked Base, AP, Pen.
+  function renderChart(title, yLabel, series, goldNote, hpBarGroups = []) {
     const width = 820;
     const height = 420;
     const margin = { top: 16, right: 22, bottom: 52, left: 84 };
     const plotWidth = width - margin.left - margin.right;
     const plotHeight = height - margin.top - margin.bottom;
-    const hasBars = hpBarSets.length > 0;
+    const hasBars = hpBarGroups.length > 0;
     // With bars, the lines stop at HP_BAR_START_RESIST and the bars take the rest of the width.
     const lineResistCount = hasBars ? RESIST_VALUES.indexOf(HP_BAR_START_RESIST) + 1 : RESIST_VALUES.length;
     const lineResists = RESIST_VALUES.slice(0, lineResistCount);
@@ -1775,47 +1791,57 @@
     const lines = series.map((line) => `<polyline fill="none" stroke="${line.color}" stroke-width="3" stroke-linejoin="round" points="${
       lineValues(line).map((value, index) => `${xScale(RESIST_VALUES[index]).toFixed(1)},${yScale(value).toFixed(1)}`).join(" ")}"/>`).join("");
 
-    // HP bars: two touching bars per build (the champion's mirror, then the support), a gap between builds.
+    // HP bars, one group per target (the champion's mirror, then the support): the target's HP bar (green,
+    // its icon on top), then each build's combo damage on the same scale. Packed tight to the right edge.
     const barsLeft = margin.left + linePlotWidth;
     const barsBottom = margin.top + plotHeight;
-    const BARS_SIDE_PADDING = 10;
-    const BAR_SET_GAP = 10;
-    const barCount = hpBarSets.length * 2;
+    const BARS_LEFT_PADDING = 8;
+    const BARS_RIGHT_EDGE = width;
+    const BAR_GROUP_GAP = 8;
+    const BARS_TITLE_HEIGHT = 18;
+    const PERCENT_LABEL_HEIGHT = 14;
+    const barsPerGroup = hasBars ? 1 + hpBarGroups[0].bars.length : 0;
     const barWidth = hasBars
-      ? (plotWidth - linePlotWidth - 2 * BARS_SIDE_PADDING - BAR_SET_GAP * (hpBarSets.length - 1)) / barCount : 0;
-    const PERCENT_LABEL_HEIGHT = 16;
-    const highestPercent = Math.max(100, ...hpBarSets.flatMap((set) => set.bars.map((bar) => bar.split.total / bar.target.health * 100)));
-    const heightPerPercent = (plotHeight - barWidth - PERCENT_LABEL_HEIGHT) / highestPercent;
+      ? (BARS_RIGHT_EDGE - barsLeft - BARS_LEFT_PADDING - BAR_GROUP_GAP * (hpBarGroups.length - 1)) / (hpBarGroups.length * barsPerGroup) : 0;
+    const highestPercent = Math.max(100, ...hpBarGroups.flatMap((group) => group.bars.map((bar) => bar.split.total / group.target.health * 100)));
+    const heightPerPercent = (plotHeight - BARS_TITLE_HEIGHT - barWidth - PERCENT_LABEL_HEIGHT) / highestPercent;
     const barHoverZones = [];
     let hpBars = "";
     if (hasBars) {
-      hpBars += `<line x1="${barsLeft}" x2="${barsLeft}" y1="${margin.top}" y2="${barsBottom}" class="calc-bars-divider"/>`;
-      hpBarSets.forEach((set, setIndex) => set.bars.forEach((bar, barIndex) => {
-        const barLeft = barsLeft + BARS_SIDE_PADDING + setIndex * (2 * barWidth + BAR_SET_GAP) + barIndex * barWidth;
-        const segments = [
-          ["Base", bar.split.base, `color-mix(in srgb, ${set.color} 72%, black)`],
-          [bar.split.scalingLabel, bar.split.scaling, set.color],
-          ["Pen", bar.split.pen, `color-mix(in srgb, ${set.color} 62%, white)`],
-        ];
-        let segmentBottom = barsBottom;
-        for (const [segmentLabel, damage, fill] of segments) {
-          const segmentHeight = Math.max(0, damage / bar.target.health * 100 * heightPerPercent);
-          if (!segmentHeight) continue;
-          segmentBottom -= segmentHeight;
-          hpBars += `<rect x="${barLeft.toFixed(1)}" y="${segmentBottom.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${segmentHeight.toFixed(1)}" style="fill:${fill}"/>`;
-          if (segmentHeight >= 11) {
-            hpBars += `<text x="${(barLeft + barWidth / 2).toFixed(1)}" y="${(segmentBottom + segmentHeight / 2 + 3).toFixed(1)}" text-anchor="middle" class="calc-bar-segment-label">${segmentLabel}</text>`;
+      const barsCenter = (barsLeft + BARS_LEFT_PADDING + BARS_RIGHT_EDGE) / 2;
+      hpBars += `<defs><linearGradient id="calc-health-gradient" x1="0" y1="0" x2="0" y2="1">`
+        + `<stop offset="0" stop-color="#7cc497"/><stop offset="1" stop-color="#3e8a5c"/></linearGradient></defs>`
+        + `<line x1="${barsLeft}" x2="${barsLeft}" y1="${margin.top}" y2="${barsBottom}" class="calc-bars-divider"/>`
+        + `<text x="${barsCenter.toFixed(1)}" y="${margin.top + 11}" text-anchor="middle" class="calc-bar-title">Lethality</text>`;
+      const fullHealthTop = barsBottom - 100 * heightPerPercent;
+      hpBarGroups.forEach((group, groupIndex) => {
+        const groupLeft = barsLeft + BARS_LEFT_PADDING + groupIndex * (barsPerGroup * barWidth + BAR_GROUP_GAP);
+        // The target's HP bar: 100% tall, its HP written near the top, its icon above.
+        hpBars += `<rect x="${groupLeft.toFixed(1)}" y="${fullHealthTop.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${(barsBottom - fullHealthTop).toFixed(1)}" class="calc-bar-health"/>`
+          + `<text x="${(groupLeft + barWidth / 2).toFixed(1)}" y="${(fullHealthTop + 12).toFixed(1)}" text-anchor="middle" class="calc-bar-health-label">${group.target.health.toFixed(0)}</text>`
+          + `<image href="${escapeText(group.target.icon)}" x="${groupLeft.toFixed(1)}" y="${(fullHealthTop - barWidth).toFixed(1)}" width="${barWidth.toFixed(1)}" height="${barWidth.toFixed(1)}"/>`;
+        barHoverZones.push({ left: groupLeft, right: groupLeft + barWidth, group });
+        group.bars.forEach((bar, barIndex) => {
+          const barLeft = groupLeft + (barIndex + 1) * barWidth;
+          const segments = [
+            ["Base", bar.split.base, `color-mix(in srgb, ${bar.color} 72%, black)`],
+            [bar.split.scalingLabel, bar.split.scaling, bar.color],
+            ["Pen", bar.split.pen, `color-mix(in srgb, ${bar.color} 62%, white)`],
+          ];
+          let segmentBottom = barsBottom;
+          for (const [segmentLabel, damage, fill] of segments) {
+            const segmentHeight = Math.max(0, damage / group.target.health * 100 * heightPerPercent);
+            if (!segmentHeight) continue;
+            segmentBottom -= segmentHeight;
+            hpBars += `<rect x="${barLeft.toFixed(1)}" y="${segmentBottom.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${segmentHeight.toFixed(1)}" style="fill:${fill}"/>`;
+            if (segmentHeight >= 11) {
+              hpBars += `<text x="${(barLeft + barWidth / 2).toFixed(1)}" y="${(segmentBottom + segmentHeight / 2 + 3).toFixed(1)}" text-anchor="middle" class="calc-bar-segment-label">${segmentLabel}</text>`;
+            }
           }
-        }
-        const fullHealthTop = barsBottom - 100 * heightPerPercent;
-        if (segmentBottom > fullHealthTop) {
-          hpBars += `<rect x="${barLeft.toFixed(1)}" y="${fullHealthTop.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${(segmentBottom - fullHealthTop).toFixed(1)}" class="calc-bar-health"/>`;
-        }
-        const barTop = Math.min(segmentBottom, fullHealthTop);
-        hpBars += `<image href="${escapeText(bar.target.icon)}" x="${barLeft.toFixed(1)}" y="${(barTop - barWidth).toFixed(1)}" width="${barWidth.toFixed(1)}" height="${barWidth.toFixed(1)}"/>`
-          + `<text x="${(barLeft + barWidth / 2).toFixed(1)}" y="${(barTop - barWidth - 4).toFixed(1)}" text-anchor="middle" class="calc-bar-percent">${(bar.split.total / bar.target.health * 100).toFixed(0)}%</text>`;
-        barHoverZones.push({ left: barLeft, right: barLeft + barWidth, set, bar });
-      }));
+          hpBars += `<text x="${(barLeft + barWidth / 2).toFixed(1)}" y="${(segmentBottom - 4).toFixed(1)}" text-anchor="middle" class="calc-bar-percent">${(bar.split.total / group.target.health * 100).toFixed(0)}%</text>`;
+          barHoverZones.push({ left: barLeft, right: barLeft + barWidth, group, bar });
+        });
+      });
     }
 
     // Break-even points: wherever two lines cross, interpolated between the two neighbouring resist samples.
@@ -1839,8 +1865,8 @@
       <h3 class="calc-chart-title">${escapeText(title)}</h3>
       ${goldNote ? `<p class="calc-hint">${escapeText(goldNote)}</p>` : ""}
       <div class="legend">${series.map((line) => `<span class="legend-item"><svg width="18" height="4"><rect width="18" height="4" rx="2" fill="${line.color}"/></svg>${escapeText(line.label)}</span>`).join("")}${
-        hasBars ? `<span class="calc-bar-note">${hpBarSets[0].bars.map((bar, barIndex) =>
-          `${barIndex ? "Right" : "Left"} bar: lvl ${hpBarSets[0].level} ${escapeText(bar.target.name)}${bar.target.isSupport ? " support" : ""}`).join(" · ")}</span>` : ""}</div>
+        hasBars ? `<span class="calc-bar-note">${hpBarGroups.map((group, groupIndex) =>
+          `<span>${groupIndex ? "Right" : "Left"} bars: lvl ${group.target.level} ${escapeText(group.target.name)}${group.target.isSupport ? " support" : ""}</span>`).join("")}</span>` : ""}</div>
       <div class="calc-chart-frame">
         <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeText(title)}">
           ${grid}
@@ -1875,13 +1901,19 @@
         hoverLine.setAttribute("visibility", "hidden");
         const zone = barHoverZones.find((candidate) => svgX >= candidate.left && svgX <= candidate.right);
         if (!zone) { tooltip.hidden = true; return; }
-        const { target: barTarget, split } = zone.bar;
-        const damageLine = (label, damage) =>
-          `<dt>${label}</dt><dd>${damage.toFixed(0)} (${(damage / barTarget.health * 100).toFixed(0)}% HP)</dd>`;
-        tooltip.innerHTML = `<h4><span style="color:${zone.set.color}">●</span> ${escapeText(zone.set.label)} vs lvl ${zone.set.level} ${escapeText(barTarget.name)}${barTarget.isSupport ? " support" : ""}</h4>`
-          + `<p>${barTarget.health.toFixed(0)} HP · ${barTarget.armor.toFixed(0)} armor · ${barTarget.magicResist.toFixed(0)} MR</p>`
-          + `<p class="calc-hint">Typical items: ${barTarget.items.length ? barTarget.items.map(escapeText).join(", ") : "none with defensive stats"}</p>`
-          + `<dl>${damageLine("Base", split.base)}${damageLine(split.scalingLabel, split.scaling)}${damageLine("Pen", split.pen)}${damageLine("Total", split.total)}</dl>`;
+        const barTarget = zone.group.target;
+        const targetName = `lvl ${barTarget.level} ${escapeText(barTarget.name)}${barTarget.isSupport ? " support" : ""}`;
+        const targetLines = `<p>${barTarget.health.toFixed(0)} HP · ${barTarget.armor.toFixed(0)} armor · ${barTarget.magicResist.toFixed(0)} MR</p>`
+          + `<p class="calc-hint">Typical items: ${barTarget.items.length ? barTarget.items.map(escapeText).join(", ") : "none with defensive stats"}</p>`;
+        if (zone.bar) {
+          const { split } = zone.bar;
+          const damageLine = (label, damage) =>
+            `<dt>${label}</dt><dd>${damage.toFixed(0)} (${(damage / barTarget.health * 100).toFixed(0)}% HP)</dd>`;
+          tooltip.innerHTML = `<h4><span style="color:${zone.bar.color}">●</span> ${escapeText(zone.bar.label)} vs ${targetName}</h4>${targetLines}`
+            + `<dl>${damageLine("Base", split.base)}${damageLine(split.scalingLabel, split.scaling)}${damageLine("Pen", split.pen)}${damageLine("Total", split.total)}</dl>`;
+        } else {
+          tooltip.innerHTML = `<h4>${targetName}</h4>${targetLines}`;
+        }
         placeTooltip();
         return;
       }
@@ -1983,16 +2015,22 @@
     const title = `${setup.champ} ${setup.typedCombo.join("")} (${comboBase.toFixed(0)} base dmg + ${scalingParts.join(" + ") || "no scaling"})`;
     const yLabel = `% damage increase vs ${baselineLabel}`;
     const goldNote = calcState.controlForGold && cheapestGold > 0 ? `Normalised to ${cheapestGold.toFixed(0)} gold: the pricier option is scaled down by how much more it costs.` : "";
-    // HP bars: each build's combo against this champion (the mirror) and the support target, both at this
-    // level with their typical items. Left out when either target lacks data for the level.
-    const barTargets = [setup.champ, expectedGold?.support_target].map((targetName) => targetName && targetAtLevel(targetName, setup.championLevel));
-    const hpBarSets = barTargets.every(Boolean)
-      ? builds.map(([label, build], index) => ({
-        label, color: SERIES_COLORS[index], level: setup.championLevel,
-        bars: barTargets.map((barTarget) => ({ target: barTarget, split: comboDamageSplit(setup, build, barTarget.armor, barTarget.magicResist) })),
+    // HP bars: each build's combo against this champion at this level (the mirror) and against the support
+    // target at the level it has by then, both with their typical items. Left out when either lacks data.
+    const supportTarget = expectedGold?.support_target;
+    const barTargets = [
+      targetAtLevel(setup.champ, setup.championLevel),
+      supportTarget && targetAtLevel(supportTarget, supportLevelAt(setup.champ, setup.championLevel)),
+    ];
+    const hpBarGroups = barTargets.every(Boolean)
+      ? barTargets.map((barTarget) => ({
+        target: barTarget,
+        bars: builds.map(([label, build], index) => ({
+          label, color: SERIES_COLORS[index], split: comboDamageSplit(setup, build, barTarget.armor, barTarget.magicResist),
+        })),
       }))
       : [];
-    renderChart(title, yLabel, series, goldNote, hpBarSets);
+    renderChart(title, yLabel, series, goldNote, hpBarGroups);
     breakdownSection.open = calcState.breakdownOpen;
     renderBreakdown(setup, baselineLabel, baselineBuild, builds);
   }
