@@ -812,19 +812,20 @@
     return (magic + physical + pools.true) * build.dmgMult * setup.firstStrikeMult;
   }
 
-  // The combo against one target, split into what each part adds: base damage (no AP or bonus AD, no pen),
-  // then the build's scaling stat (AP, or bonus AD when that is the larger), then pen and MR shred.
+  // The combo against one target, split into what each part adds: base damage (no AP, no bonus AD, no pen),
+  // then the build's scaling stats (AP and bonus AD, labelled by which it has), then pen on both sides:
+  // magic pen and MR shred, lethality and armor pen.
   function comboDamageSplit(setup, build, armor, magicResist) {
-    const scalesWithAd = build.bonusAd > build.ap * build.apMult;
+    const hasAp = build.ap * build.apMult > 0;
+    const hasBonusAd = build.bonusAd > 0;
+    const scalingLabel = hasAp && hasBonusAd ? "AP+AD" : hasBonusAd ? "AD" : "AP";
     const buildWithoutPen = { ...build, flatPen: 0, percentPen: 0, flatArmorPen: 0, percentArmorPen: 0 };
     const setupWithoutPen = { ...setup, bonusPercentPen: 0 };
-    const buildWithoutScaling = scalesWithAd
-      ? { ...buildWithoutPen, bonusAd: 0 }
-      : { ...buildWithoutPen, ap: 0, apBeforeFirstAbility: 0 };
+    const buildWithoutScaling = { ...buildWithoutPen, ap: 0, apBeforeFirstAbility: 0, bonusAd: 0 };
     const total = comboDamageVsDefenses(setup, build, armor, magicResist);
     const withoutPen = comboDamageVsDefenses(setupWithoutPen, buildWithoutPen, armor, magicResist, false);
     const base = comboDamageVsDefenses(setupWithoutPen, buildWithoutScaling, armor, magicResist, false);
-    return { total, base, scaling: withoutPen - base, pen: total - withoutPen, scalingLabel: scalesWithAd ? "AD" : "AP" };
+    return { total, base, scaling: withoutPen - base, pen: total - withoutPen, scalingLabel };
   }
 
   // The support target's level at the game minute this champion typically reaches championLevel: supports
@@ -1029,7 +1030,7 @@
       lines.push(`AP: <strong>${apTotal.toFixed(0)}</strong> (${ampNote})`);
     }
     if (pools.physical) {
-      lines.push(`AD: <strong>${totalAd.toFixed(1)}</strong> (${baseAd.toFixed(1)} champion base AD + ${build.bonusAd.toFixed(0)} bonus)`);
+      lines.push(`AD: <strong>${totalAd.toFixed(0)}</strong> (${baseAd.toFixed(0)} champion base AD + ${build.bonusAd.toFixed(0)} bonus)`);
     }
     if (build.moveSpeedBeforeFirstAbility !== build.moveSpeed || build.swiftmarchForce) {
       // Before → after the first ability, like the AP line; one number when they match.
@@ -1050,7 +1051,8 @@
       lines.push(`Magic: <strong>${pools.magic.toFixed(0)}</strong> raw → ${effectiveMrText} (flat pen ${build.flatPen.toFixed(0)}, ${percentPenNote}) → <strong>${magicFinal.toFixed(0)}</strong>`);
     }
     if (pools.physical) {
-      lines.push(`Physical: <strong>${pools.physical.toFixed(1)}</strong> raw → effective armor ${effectiveArmor.toFixed(1)} (flat pen ${build.flatArmorPen.toFixed(0)}, % pen ${(build.percentArmorPen * 100).toFixed(1)}%) → <strong>${physicalFinal.toFixed(1)}</strong>`);
+      // Parallel to the magic line: lethality is physical's flat pen, armor pen its % pen.
+      lines.push(`Physical: <strong>${pools.physical.toFixed(0)}</strong> raw → effective armor ${effectiveArmor.toFixed(1)} (lethality ${build.flatArmorPen.toFixed(0)}, % armor pen ${(build.percentArmorPen * 100).toFixed(1)}%) → <strong>${physicalFinal.toFixed(0)}</strong>`);
     }
     if (pools.true) lines.push(`True: <strong>${pools.true.toFixed(1)}</strong> (ignores armor and MR)`);
     if (build.dmgMult !== 1) lines.push(`Damage multiplier: <strong>${build.dmgMult.toFixed(2)}</strong>`);
@@ -1955,17 +1957,24 @@
   function renderBreakdown(setup, baselineLabel, baselineBuild, builds) {
     const resist = calcState.breakdownResist;
     const columns = [[`Baseline (${baselineLabel})`, baselineBuild, null], ...builds.map(([label, build], index) => [label, build, SERIES_COLORS[index]])];
-    document.getElementById("calc-breakdown-body").innerHTML = `
-      <label class="calc-field calc-resist"><span class="eyebrow">Enemy armor/MR: <output>${resist}</output></span>
+    // The slider is built once and kept: rebuilding it on every input event ended the drag after a step or two.
+    const body = document.getElementById("calc-breakdown-body");
+    if (!document.getElementById("calc-breakdown-resist")) {
+      body.innerHTML = `<label class="calc-field calc-resist"><span class="eyebrow">Enemy armor/MR: <output>${resist}</output></span>
         <input type="range" min="0" max="200" value="${resist}" id="calc-breakdown-resist"></label>
-      <div class="calc-breakdown-grid">${columns.map(([label, build, color]) => {
+        <div class="calc-breakdown-grid" id="calc-breakdown-grid"></div>`;
+    }
+    body.querySelector(".calc-resist output").textContent = resist;
+    const resistSlider = document.getElementById("calc-breakdown-resist");
+    if (Number(resistSlider.value) !== resist) resistSlider.value = resist;
+    document.getElementById("calc-breakdown-grid").innerHTML = `${columns.map(([label, build, color]) => {
         const { rows, lines } = breakdown(setup, build, resist);
         return `<div class="calc-breakdown-column"${color ? ` style="--series:${color}"` : ""}>
           <h4>${escapeText(label)}</h4>
           <div class="table-wrap"><table class="small-table calc-table"><thead><tr><th>Source</th><th>Type</th><th class="numeric">Damage</th></tr></thead>
           <tbody>${rows.map(([source, damageType, damage]) => `<tr><td>${escapeText(source)}</td><td>${damageType}</td><td class="numeric">${damage.toFixed(1)}</td></tr>`).join("") || `<tr><td colspan="3" class="low-data">No hits</td></tr>`}</tbody></table></div>
           <ul class="calc-summary">${lines.map((line) => `<li>${line}</li>`).join("")}</ul></div>`;
-      }).join("")}</div>`;
+      }).join("")}`;
   }
 
   function renderCalculator() {
@@ -2204,7 +2213,6 @@
         calcState.breakdownResist = Number(input.value);
         saveCalcState();
         renderBreakdown(currentSetup(), ...breakdownInputs());
-        document.getElementById("calc-breakdown-resist").focus();
       } else if (input.type === "range" && input.closest("#calc-controls")) {
         // Sliders with a readout (Mejai's stacks) show the value while dragging; the change event commits it.
         const readout = input.previousElementSibling.querySelector("output");

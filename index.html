@@ -132,6 +132,8 @@ a { color: inherit; }
 #calc-controls .calc-field > .segmented { align-self: flex-start; }.calc-main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 .calc-topbar { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
 .calc-topbar .toggle { align-self: center; }
+/* The tab's core choice: ~15% larger than other segmented controls. */
+.calc-topbar .segmented label { padding: 7px 14px; font-size: 15px; }
 .calc-builds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
 @media (max-width: 640px) { .calc-builds { grid-template-columns: minmax(0, 1fr); } }
 .calc-build { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -1989,4 +1991,4 @@ async function boot() {
 }
 boot();
 </script>
-<script src="calculator.js?v=2026-12-07r"></script>
+<script src="calculator.js?v=2026-12-07s"></script>
