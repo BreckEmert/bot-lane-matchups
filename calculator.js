@@ -137,7 +137,7 @@
       { kind: "scale", ability: "R", label: "Ult spheres", choices: [3, 4, 5, 6, 7], default: 5, display: "buttons" },
       // Transcendent: "At 120 Splinters of Wrath, Syndra achieves Transcendence, increasing her ability power by 15%."
       // Shown as an on/off switch: "Off" is off, the other choice is on.
-      { kind: "ap_amp", label: "Transcendent: +15% AP (120 Splinters)", choices: { "Off": 1, "On": 1.15 }, default: "Off" },
+      { kind: "ap_amp", label: "120 Splinters: +15% AP", choices: { "Off": 1, "On": 1.15 }, default: "Off" },
     ],
     "Karthus": [{ kind: "scale", ability: "E", label: "Seconds in E (Defile)", choices: [1, 2, 3, 4, 5], default: 3 }],
     "Amumu": [{ kind: "scale", ability: "W", label: "Seconds in W (Despair)", choices: [1, 2, 3, 4, 5], default: 3 }],
@@ -232,6 +232,10 @@
       kind: "item_stacks", label: "Enemy bonus health", damageAmpPerStack: 0.0001, maxDamageAmp: 0.15,
       min: 0, max: 2000, tickStep: 500, default: 0,
     }],
+    // Manaflow Band: +250 bonus mana once stacked. Awe turns bonus mana into AP: 1% on Archangel's, 2% on
+    // Seraph's (the sheet's 85 and 108 AP fit those rates). One switch, shared by both items and builds.
+    "Archangel's Staff": [{ kind: "item_stacks", toggle: true, stateKey: "Manaflow Band", label: "Manaflow Band (+250 mana)", apPerStack: 2.5, default: 0 }],
+    "Seraph's Embrace": [{ kind: "item_stacks", toggle: true, stateKey: "Manaflow Band", label: "Manaflow Band (+250 mana)", apPerStack: 5, default: 0 }],
   };
   // Hexoptics' Magnification: +1% basic damage per 50 units to the target, up to 10% at 500. An ADC
   // attacking from max range (500+) always gets the full 10%, so it is applied flat to basic attacks.
@@ -1578,12 +1582,17 @@
     });
     const itemControls = [];
     const selected = new Set(selectedItemNames());
+    const renderedStateKeys = new Set();   // a switch shared by two items (Manaflow Band) shows once
     for (const [itemName, options] of Object.entries(ITEM_SPECIAL_OPTIONS)) {
       if (!selected.has(itemName)) continue;
       for (const option of options) {
         const value = itemOptionValue(itemName, option);
+        if (renderedStateKeys.has(option.stateKey ?? itemName)) continue;
+        renderedStateKeys.add(option.stateKey ?? itemName);
         const stateKey = escapeText(option.stateKey ?? itemName);
-        if (option.display === "buttons" || option.choices?.length >= SLIDER_MIN_CHOICES) {
+        if (option.toggle) {
+          itemControls.push(toggleSwitch(option.label, value === 1, `data-item-special="${stateKey}"`));
+        } else if (option.display === "buttons" || option.choices?.length >= SLIDER_MIN_CHOICES) {
           itemControls.push(choiceControl(option.label, option.choices, value, `data-item-special="${stateKey}"`));
         } else if (option.kind === "item_stacks" && option.tickStep) {
           // Smooth, with a label every tickStep (Yun Tal: 0, 25, ... 125).
@@ -2092,7 +2101,9 @@
         } else {
           savedOptions[input.dataset.champSpecial] = value;
         }
-      } else if (input.dataset.itemSpecial) calcState.itemSpecial[input.dataset.itemSpecial] = Number(chosenValue);
+      } else if (input.dataset.itemSpecial) {
+        calcState.itemSpecial[input.dataset.itemSpecial] = input.type === "checkbox" ? Number(input.checked) : Number(chosenValue);
+      }
       else if (input.dataset.rune) calcState.runes[input.dataset.rune] = Number(chosenValue);
       else if (input.dataset.keystone !== undefined) {
         calcState.keystone = KEYSTONE_CHOICES.includes(input.value) ? input.value : NO_KEYSTONE;
@@ -2298,7 +2309,7 @@
     root().hidden = false;
     calculatorButton.setAttribute("aria-pressed", "true");
     sheetSwitch.classList.add("is-inactive");
-    document.getElementById("sheet-dek").textContent = "How much more damage one build does than another, across every enemy resist. Pick a champion, type a combo, fill the builds.";
+    document.getElementById("sheet-dek").hidden = true;
     document.title = "Build Calculator";
     if (location.hash !== "#calculator") history.replaceState(null, "", "#calculator");
     try {
@@ -2325,6 +2336,7 @@
     root().hidden = true;
     calculatorButton.setAttribute("aria-pressed", "false");
     sheetSwitch.classList.remove("is-inactive");
+    document.getElementById("sheet-dek").hidden = false;
     if (location.hash === "#calculator") history.replaceState(null, "", location.pathname + location.search);
     // The counter sheet's own render restores its title, dek and pressed tab.
     if (typeof syncFilterInputs === "function") syncFilterInputs();
