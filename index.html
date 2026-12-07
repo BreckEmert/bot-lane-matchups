@@ -166,7 +166,8 @@ a { color: inherit; }
 /* Stat box under each build: AP/AD + pen and move speed on line 1, price and the typical-gold comparison on line 2. */
 .calc-stat-box { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px; border: 1px solid #c8aa6e; border-radius: 4px; color: var(--ink); font-size: 14px; }
 .calc-stat-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-.calc-stat { white-space: nowrap; }
+.calc-stat { white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
+.calc-stat-icon { width: 18px; height: 18px; flex: none; }
 .calc-stat-box .calc-gold-warning { font-size: 14px; }
 .calc-text-button { padding: 0; border: 0; background: none; color: var(--muted); font-family: var(--font-body); font-size: 12px; font-weight: 400; letter-spacing: 0; cursor: pointer; }
 .calc-text-button:hover { color: var(--ink); text-decoration: underline; }
@@ -1958,4 +1959,4 @@ async function boot() {
 }
 boot();
 </script>
-<script src="calculator.js?v=2026-12-07a"></script>
+<script src="calculator.js?v=2026-12-07b"></script>

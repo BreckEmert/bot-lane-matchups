@@ -1344,15 +1344,17 @@
       ${runeControls}`;
   }
 
+  // A rune-shard stat icon from stat-icons/ (adaptive_force, ability_haste, movement_speed), sized to the text.
+  const statIcon = (iconName) => `<img class="calc-stat-icon" src="stat-icons/${iconName}.webp" alt="" aria-hidden="true">`;
   const penetrationText = (percentPen, flatPen, word) => `${(percentPen * 100).toFixed(0)}% + ${flatPen.toFixed(0)} ${word}`;
   // The stat box under a build. Line 1: the damage stat (AP and magic pen, AD and lethality when the build
   // has bonus AD) and move speed. Line 2: the build's price and how it compares with a typical player's gold.
   function buildStatBox(build, names, championLevel) {
     const damageStats = [];
     const apTotal = build.ap * build.apMult;
-    if (apTotal || !build.bonusAd) damageStats.push(`🔮 ${apTotal.toFixed(0)} AP · ${penetrationText(build.percentPen, build.flatPen, "pen")}`);
+    if (apTotal || !build.bonusAd) damageStats.push(`${statIcon("adaptive_force")}${apTotal.toFixed(0)} AP · ${penetrationText(build.percentPen, build.flatPen, "pen")}`);
     if (build.bonusAd) {
-      let adText = `⚔️ ${build.bonusAd.toFixed(0)} bonus AD`;
+      let adText = `${statIcon("adaptive_force")}${build.bonusAd.toFixed(0)} bonus AD`;
       if (build.percentArmorPen || build.flatArmorPen) adText += ` · ${penetrationText(build.percentArmorPen, build.flatArmorPen, "lethality")}`;
       damageStats.push(adText);
     }
@@ -1362,12 +1364,12 @@
       const speedBefore = build.moveSpeedBeforeFirstAbility.toFixed(0);
       const speedAfter = build.moveSpeed.toFixed(0);
       speedText = speedBefore === speedAfter
-        ? `<span class="calc-stat" title="Move speed">👟 ${speedAfter} MS</span>`
-        : `<span class="calc-stat" title="Move speed, then after hitting an ability">👟 ${speedBefore} → ${speedAfter} MS</span>`;
+        ? `<span class="calc-stat" title="Move speed">${statIcon("movement_speed")}${speedAfter} MS</span>`
+        : `<span class="calc-stat" title="Move speed, then after hitting an ability">${statIcon("movement_speed")}${speedBefore} → ${speedAfter} MS</span>`;
     }
     // Ability haste and the cooldown reduction it works out to: haste / (100 + haste).
     const hasteText = build.abilityHaste
-      ? `<span class="calc-stat" title="Ability haste (cooldown reduction)">⏳ ${build.abilityHaste} AH (${(build.abilityHaste / (100 + build.abilityHaste) * 100).toFixed(0)}% CDR)</span>` : "";
+      ? `<span class="calc-stat" title="Ability haste (cooldown reduction)">${statIcon("ability_haste")}${build.abilityHaste} AH (${(build.abilityHaste / (100 + build.abilityHaste) * 100).toFixed(0)}% CDR)</span>` : "";
     const statLine = damageStats.map((text) => `<span class="calc-stat">${text}</span>`).join("") + speedText + hasteText;
     return `<div class="calc-stat-box tabular"><div class="calc-stat-line">${statLine}</div>` +
       `<div class="calc-stat-line"><span class="calc-stat" title="Build price">💰 ${Math.round(build.cost).toLocaleString("en-US")}</span>${goldWarning(names, championLevel, true)}</div></div>`;
