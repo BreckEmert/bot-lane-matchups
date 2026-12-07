@@ -142,6 +142,7 @@ a { color: inherit; }
 .calc-slots { display: flex; flex-direction: column; gap: 5px; }
 /* Item dropdown: looks like the other selects; its list is AD | AP with a line down the middle. */
 .item-picker { position: relative; display: flex; gap: 4px; }
+.item-picker > .toggle { flex: none; align-self: center; margin-left: 4px; white-space: nowrap; }
 .item-clear-button { flex: none; align-self: stretch; aspect-ratio: 1; display: grid; place-items: center; padding: 0; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); cursor: pointer; }
 .item-clear-button svg { width: 10px; height: 10px; stroke: #9b1c1c; stroke-width: 1.3; stroke-linecap: round; fill: none; }
 .item-clear-button:hover:not(:disabled) { background: var(--chip); }
@@ -197,7 +198,7 @@ a { color: inherit; }
 .calc-bar-health-label { fill: #000; font-size: 9px; font-family: var(--font-body); font-weight: 700; pointer-events: none; }
 .calc-bar-segment-label { fill: #000; font-size: 9px; font-family: var(--font-body); font-weight: 600; pointer-events: none; }
 .calc-bar-percent { fill: var(--ink); font-size: 10px; font-family: var(--font-body); font-weight: 600; }
-.calc-bar-title { fill: var(--ink-2); font-size: 12px; font-family: var(--font-body); font-weight: 700; letter-spacing: 0.04em; }
+.calc-bar-title { fill: var(--ink-2); font-size: 12px; font-family: var(--font-body); font-weight: 700; letter-spacing: 0.01em; }
 .calc-bar-note { display: flex; flex-direction: column; align-items: flex-end; color: var(--muted); font-size: 13px; line-height: 1.3; margin-left: auto; }
 /* Saved comparisons: a menu right of the gold toggle; Save first, then each saved setup with its two icons. */
 .calc-saved { position: relative; }
@@ -1991,4 +1992,4 @@ async function boot() {
 }
 boot();
 </script>
-<script src="calculator.js?v=2026-12-07u"></script>
+<script src="calculator.js?v=2026-12-07v"></script>

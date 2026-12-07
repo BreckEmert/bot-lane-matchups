@@ -233,9 +233,12 @@
       min: 0, max: 2000, tickStep: 500, default: 0,
     }],
     // Manaflow Band: +250 bonus mana once stacked. Awe turns bonus mana into AP: 1% on Archangel's, 2% on
-    // Seraph's (the sheet's 85 and 108 AP fit those rates). One switch, shared by both items and builds.
-    "Archangel's Staff": [{ kind: "item_stacks", toggle: true, stateKey: "Manaflow Band", label: "Manaflow Band (+250 mana)", apPerStack: 2.5, default: 0 }],
-    "Seraph's Embrace": [{ kind: "item_stacks", toggle: true, stateKey: "Manaflow Band", label: "Manaflow Band (+250 mana)", apPerStack: 5, default: 0 }],
+    // Seraph's (the sheet's 85 and 108 AP fit those rates). The switch sits in the item's build slot; one
+    // setting, shared by both items and builds.
+    "Archangel's Staff": [{ kind: "item_stacks", toggle: true, inSlot: true, stateKey: "Manaflow Band", slotLabel: "Manaflow",
+      label: "Manaflow Band (+250 mana)", apPerStack: 2.5, default: 0 }],
+    "Seraph's Embrace": [{ kind: "item_stacks", toggle: true, inSlot: true, stateKey: "Manaflow Band", slotLabel: "Manaflow",
+      label: "Manaflow Band (+250 mana)", apPerStack: 5, default: 0 }],
   };
   // Hexoptics' Magnification: +1% basic damage per 50 units to the target, up to 10% at 500. An ADC
   // attacking from max range (500+) always gets the full 10%, so it is applied flat to basic attacks.
@@ -1440,7 +1443,14 @@
       aria-label="Clear ${listName} item ${slot + 1}" title="Clear slot"${current ? "" : " disabled"}><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2L8 8M8 2L2 8"/></svg></button>
     <button type="button" class="item-picker-button" data-picker-list="${listName}" data-picker-slot="${slot}"
       aria-haspopup="listbox" aria-expanded="false" aria-label="${listName} item ${slot + 1}">${itemIcon(current)}${
-        escapeText(current || (isBootsSlot(listName, slot) ? "(boots slot)" : "—"))}</button></div>`;
+        escapeText(current || (isBootsSlot(listName, slot) ? "(boots slot)" : "—"))}</button>${itemSlotSwitches(current)}</div>`;
+
+  // Switches that belong beside the item itself in its build slot (Manaflow Band on Archangel's/Seraph's).
+  function itemSlotSwitches(itemName) {
+    return (ITEM_SPECIAL_OPTIONS[itemName] || []).filter((option) => option.inSlot)
+      .map((option) => toggleSwitch(option.slotLabel, itemOptionValue(itemName, option) === 1,
+        `data-item-special="${escapeText(option.stateKey ?? itemName)}" title="${escapeText(option.label)}"`, true)).join("");
+  }
 
   // "component", "final", or "other" for pseudo-items, from expected-gold.json.
   function itemTier(name) { return expectedGold?.item_tiers?.[name] || "other"; }
@@ -1586,6 +1596,7 @@
     for (const [itemName, options] of Object.entries(ITEM_SPECIAL_OPTIONS)) {
       if (!selected.has(itemName)) continue;
       for (const option of options) {
+        if (option.inSlot) continue;   // shown in the item's build slot instead
         const value = itemOptionValue(itemName, option);
         if (renderedStateKeys.has(option.stateKey ?? itemName)) continue;
         renderedStateKeys.add(option.stateKey ?? itemName);
@@ -1814,8 +1825,9 @@
     const BARS_LEFT_PADDING = 8;
     const BARS_RIGHT_EDGE = width;
     const BAR_GROUP_GAP = 8;
-    // The title sits in the top margin; the bars may reach just under it.
-    const BARS_TITLE_BASELINE = margin.top - 4;
+    // The two-line title starts in the top margin; the bars may reach just under its second line.
+    const BARS_TITLE_LINE_HEIGHT = 13;
+    const BARS_TITLE_BASELINE = margin.top - 4 + BARS_TITLE_LINE_HEIGHT;
     const BARS_TITLE_GAP = 2;
     const PERCENT_LABEL_HEIGHT = 14;
     const barsPerGroup = hasBars ? 1 + hpBarGroups[0].bars.length : 0;
@@ -1830,10 +1842,13 @@
     let hpBars = "";
     if (hasBars) {
       const barsCenter = (barsLeft + BARS_LEFT_PADDING + BARS_RIGHT_EDGE) / 2;
+      const supportTitleName = hpBarGroups.find((group) => group.target.isSupport)?.target.name ?? "Leona";
       hpBars += `<defs><linearGradient id="calc-health-gradient" x1="0" y1="0" x2="0" y2="1">`
         + `<stop offset="0" stop-color="#7cc497"/><stop offset="1" stop-color="#3e8a5c"/></linearGradient></defs>`
         + `<line x1="${barsLeft}" x2="${barsLeft}" y1="${margin.top}" y2="${barsBottom}" class="calc-bars-divider"/>`
-        + `<text x="${barsCenter.toFixed(1)}" y="${BARS_TITLE_BASELINE}" text-anchor="middle" class="calc-bar-title">Lethality</text>`;
+        + `<text x="${barsCenter.toFixed(1)}" y="${BARS_TITLE_BASELINE - BARS_TITLE_LINE_HEIGHT}" text-anchor="middle" class="calc-bar-title">`
+        + `<tspan x="${barsCenter.toFixed(1)}">Dmg compared to your own HP</tspan>`
+        + `<tspan x="${barsCenter.toFixed(1)}" dy="${BARS_TITLE_LINE_HEIGHT}">and vs a ${escapeText(supportTitleName)} support</tspan></text>`;
       const fullHealthTop = barsBottom - 100 * heightPerPercent;
       hpBarGroups.forEach((group, groupIndex) => {
         const groupLeft = barsLeft + BARS_LEFT_PADDING + groupIndex * (barsPerGroup * barWidth + BAR_GROUP_GAP);
