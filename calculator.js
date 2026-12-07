@@ -207,9 +207,14 @@
   };
 
   const ITEM_SPECIAL_OPTIONS = {
-    // Echo on one isolated target: 75 (+5% AP), plus 15 (+1% AP) for each of the 5 leftover stacks with no
-    // secondary target = 150 (+10% AP) per proc, the sheet's per-proc value. 12 s cooldown, so 0-2 per fight.
-    "Luden's Echo": [{ kind: "item_scale", label: "Luden's Echo procs", choices: [0, 1, 2], default: 1, display: "buttons" }],
+    // Echo: 75 (+5% AP) to the target, then 5 more stacks. Each stack with no other enemy nearby to bolt hits
+    // the target again for 15 (+1% AP): all 5 = 150 (+10% AP) on an isolated target. 12 s cooldown, so 0-2 per
+    // fight. The stacks slider is saved under its own stateKey, apart from the procs count.
+    "Luden's Echo": [
+      { kind: "item_scale", label: "Luden's Echo procs", choices: [0, 1, 2], default: 1, display: "buttons" },
+      { kind: "item_stacks", stateKey: "Luden's Echo stacks", label: "Luden's extra stacks on target", choices: [0, 1, 2, 3, 4, 5], default: 2,
+        extraBaseFlat: 75, extraBaseApPercent: 5, extraFlatPerStack: 15, extraApPercentPerStack: 1 },
+    ],
     // Baleful Blaze: 10 (+1% AP) every 0.5 s for 3 s; the sheet stores one second, 20 (+2% AP). Any combo lands
     // at least one full burn, so the choices start at 3; more ability hits refresh it.
     "Blackfire Torch": [{ kind: "item_scale", label: "Blackfire burn (seconds)", choices: [3, 4, 5, 6, 7, 8, 9], default: 3, display: "buttons" }],
@@ -236,9 +241,11 @@
   const ITEM_AP_PER_STACK = {};
   const ITEM_CRIT_PER_STACK = {};
   const ITEM_DAMAGE_AMP_PER_STACK = {};   // item -> [amp per stack, max amp]
+  const ITEM_EXTRA_DAMAGE_BY_STACKS = {};   // item -> option whose stacks set its proc's flat and AP ratio (Luden's)
   for (const [itemName, options] of Object.entries(ITEM_SPECIAL_OPTIONS)) {
     for (const option of options) {
       if (option.kind !== "item_stacks") continue;
+      if (option.extraFlatPerStack) ITEM_EXTRA_DAMAGE_BY_STACKS[itemName] = option;
       if (option.apPerStack) ITEM_AP_PER_STACK[itemName] = option.apPerStack;
       if (option.critPerStack) ITEM_CRIT_PER_STACK[itemName] = option.critPerStack;
       if (option.damageAmpPerStack) ITEM_DAMAGE_AMP_PER_STACK[itemName] = [option.damageAmpPerStack, option.maxDamageAmp];
@@ -506,8 +513,15 @@
       let flat = Number(item.ExtraDamage) || 0;
       const levelRange = ITEM_LEVEL_SCALED_EXTRA[item.Item];
       if (levelRange) flat = interpolateByLevel(levelRange[0], levelRange[1], championLevel);
+      let apPercent = Number(item.ExtraAPScaling) || 0;
+      const stackDamage = ITEM_EXTRA_DAMAGE_BY_STACKS[item.Item];
+      if (stackDamage) {
+        const stacks = itemStackCounts[item.Item] ?? stackDamage.default;
+        flat = stackDamage.extraBaseFlat + stackDamage.extraFlatPerStack * stacks;
+        apPercent = stackDamage.extraBaseApPercent + stackDamage.extraApPercentPerStack * stacks;
+      }
       pool.flat += flat * count;
-      pool.apRatio += (Number(item.ExtraAPScaling) || 0) / 100 * count;
+      pool.apRatio += apPercent / 100 * count;
       pool.baseAdRatio += (ITEM_BASE_AD_SCALING[item.Item] || 0) * count;
       pool.critFlat += (ITEM_CRIT_SCALED_FLAT[item.Item] || 0) * count;
     }
@@ -994,7 +1008,7 @@
     combo: "QEWAR",
     ranks: { Q: 5, W: 3, E: 1, R: 2 },
     specialByChampion: {},   // champ -> {optionIndex: value}
-    itemSpecial: {},         // item name -> value
+    itemSpecial: {},         // item name (or the option's stateKey) -> value
     runes: {},               // rune name -> activations (Comet) or seconds (Deathfire)
     keystone: null,          // one of KEYSTONE_CHOICES; null until the champion's most common one is filled in
     mode: MODE_BUILDS,
@@ -1238,7 +1252,7 @@
 
   // A saved item option outside today's choices (Blackfire seconds below 3) falls back to the default.
   function itemOptionValue(itemName, option) {
-    const value = calcState.itemSpecial[itemName] ?? option.default;
+    const value = calcState.itemSpecial[option.stateKey ?? itemName] ?? option.default;
     return option.choices && !option.choices.includes(value) ? option.default : value;
   }
 
@@ -1417,19 +1431,20 @@
       if (!selected.has(itemName)) continue;
       for (const option of options) {
         const value = itemOptionValue(itemName, option);
+        const stateKey = escapeText(option.stateKey ?? itemName);
         if (option.display === "buttons" || option.choices?.length >= SLIDER_MIN_CHOICES) {
-          itemControls.push(choiceControl(option.label, option.choices, value, `data-item-special="${escapeText(itemName)}"`));
+          itemControls.push(choiceControl(option.label, option.choices, value, `data-item-special="${stateKey}"`));
         } else if (option.kind === "item_stacks" && option.tickStep) {
           // Smooth, with a label every tickStep (Yun Tal: 0, 25, ... 125).
           const tickValues = [];
           for (let tickValue = option.min; tickValue <= option.max; tickValue += option.tickStep) tickValues.push(tickValue);
           itemControls.push(`<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}</span>` +
-            `<input type="range" min="${option.min}" max="${option.max}" step="1" value="${value}" data-item-special="${escapeText(itemName)}">` +
+            `<input type="range" min="${option.min}" max="${option.max}" step="1" value="${value}" data-item-special="${stateKey}">` +
             `${sliderTickLabels(tickValues.map((tickValue) => [tickValue, (tickValue - option.min) / (option.max - option.min)]))}</label>`);
         } else if (option.kind === "item_stacks") {
-          itemControls.push(`<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}: <output>${value}</output></span><input type="range" min="${option.min}" max="${option.max}" value="${value}" data-item-special="${escapeText(itemName)}"></label>`);
+          itemControls.push(`<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}: <output>${value}</output></span><input type="range" min="${option.min}" max="${option.max}" value="${value}" data-item-special="${stateKey}"></label>`);
         } else {
-          itemControls.push(`<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}</span><select data-item-special="${escapeText(itemName)}">${optionTags(option.choices, value)}</select></label>`);
+          itemControls.push(`<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}</span><select data-item-special="${stateKey}">${optionTags(option.choices, value)}</select></label>`);
         }
       }
     }
