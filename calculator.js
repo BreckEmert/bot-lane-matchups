@@ -1024,7 +1024,7 @@
     const apChanges = firstAbilityAp.toFixed(0) !== apTotal.toFixed(0);
     const ampNote = build.apMult !== 1 ? `${build.ap.toFixed(0)} AP × ${build.apMult.toFixed(2)} amps` : "";
     if (apChanges) {
-      lines.push(`AP: <strong>${firstAbilityAp.toFixed(0)} → ${apTotal.toFixed(0)}</strong> (after the first ability: ${firstAbilityReasons.join(" and ")}`
+      lines.push(`AP: <strong>${firstAbilityAp.toFixed(0)} → ${apTotal.toFixed(0)}</strong> after first ability (${firstAbilityReasons.join(" and ")}`
         + `${ampNote ? `; ${ampNote}` : ""})`);
     } else if (apTotal && ampNote) {
       lines.push(`AP: <strong>${apTotal.toFixed(0)}</strong> (${ampNote})`);
@@ -1035,7 +1035,7 @@
     if (build.moveSpeedBeforeFirstAbility !== build.moveSpeed || build.swiftmarchForce) {
       // Before → after the first ability, like the AP line; one number when they match.
       let speedLine = build.moveSpeedBeforeFirstAbility !== build.moveSpeed
-        ? `Move speed: <strong>${build.moveSpeedBeforeFirstAbility.toFixed(0)} → ${build.moveSpeed.toFixed(0)}</strong> (after the first ability)`
+        ? `Move speed: <strong>${build.moveSpeedBeforeFirstAbility.toFixed(0)} → ${build.moveSpeed.toFixed(0)}</strong> after first ability`
         : `Move speed: <strong>${build.moveSpeed.toFixed(0)}</strong>`;
       if (build.swiftmarchForce) {
         const statGain = build.swiftmarchAdaptive === "AD"
