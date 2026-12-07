@@ -332,6 +332,7 @@
   let itemByName = {};              // item name -> item row
   let itemNamesByKind = { ad: [], ap: [], boots: [] };   // A-Z. Build slot 1 lists boots; the rest list AD | AP.
   const FALLBACK_BOOTS = ["Sorcerer's Shoes", "Spellslinger's Shoes"];
+  const PLAIN_BOOTS = "Boots";
   const BUILD_LISTS = new Set(["buildA", "buildB", "core"]);
   const isBootsSlot = (listName, slot) => BUILD_LISTS.has(listName) && slot === 0;
   // The mid lane quest is per build, read from its boots slot: upgraded boots (Spellslinger's, Swiftmarch,
@@ -1763,8 +1764,14 @@
       Item: QUEST_WITHOUT_BOOTS, Cost: 0, Price: 0, AP: 0, FlatPen: 0, PercentPen: 0, APMult: 1, DamageMult: 1,
       ExtraDamage: 0, ExtraAPScaling: 0, AD: 0, CritChance: 0, CritDamage: 0, FlatArmorPen: 0, PercentArmorPen: 0,
     };
+    // Boots: plain Boots, then the regular boots, then the mid lane quest upgrades (with "Quest complete but
+    // no boots" last), each group A to Z.
+    const questBootsNames = new Set(expectedGold?.quest_boots || FALLBACK_QUEST_BOOTS);
+    const bootsGroup = (name) => (name === PLAIN_BOOTS ? 0 : questBootsNames.has(name) ? 2 : 1);
+    const bootsInOrder = payload.items.filter(isBoots).map((item) => item.Item)
+      .sort((first, second) => (bootsGroup(first) - bootsGroup(second)) || first.localeCompare(second));
     itemNamesByKind = {
-      boots: [...namesAtoZ(payload.items.filter(isBoots)), QUEST_WITHOUT_BOOTS],
+      boots: [...bootsInOrder, QUEST_WITHOUT_BOOTS],
       ad: namesAtoZ(payload.items.filter((item) => !isBoots(item) && isAdItem(item))),
       ap: namesAtoZ(payload.items.filter((item) => !isBoots(item) && !isAdItem(item))),
     };
