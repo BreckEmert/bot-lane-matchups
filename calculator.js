@@ -1510,12 +1510,11 @@
       if (build.percentArmorPen || build.flatArmorPen) adText += ` · ${penetrationText(build.percentArmorPen, build.flatArmorPen, "lethality")}`;
       damageStats.push(adText);
     }
-    // Line 1: damage stat(s), then ability haste. The cooldown reduction it works out to, haste / (100 + haste),
-    // is in the tooltip: AP, pen and the CDR text together are wider than the stat box.
+    // Line 1: damage stat(s), then ability haste and the cooldown reduction it works out to: haste / (100 + haste).
     const cooldownReductionPercent = (build.abilityHaste / (100 + build.abilityHaste) * 100).toFixed(0);
     const damageAndHasteLine = damageStats.map((text) => `<span class="calc-stat">${text}</span>`).join("")
-      + `<span class="calc-stat" title="${build.abilityHaste} ability haste = ${cooldownReductionPercent}% cooldown reduction">`
-      + `${statIcon("ability_haste")}${build.abilityHaste} AH</span>`;
+      + `<span class="calc-stat" title="Ability haste (cooldown reduction)">`
+      + `${statIcon("ability_haste")}${build.abilityHaste} AH (${cooldownReductionPercent}% CDR)</span>`;
     // Line 2: total health at this level (base + items), then move speed before → once the combo connects
     // (Cosmic Drive, Crimson Lucidity, speed keystones); one number when equal.
     const totalHealth = baseHealthAtLevel(expectedGold?.champion_stats?.[calcState.champ], championLevel) + build.bonusHealth;
