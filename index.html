@@ -189,6 +189,27 @@ a { color: inherit; }
 .calc-tooltip { position: absolute; min-width: 180px; }
 .calc-tooltip p { margin: 0; }
 .calc-breakeven-dot { fill: var(--ink); stroke: var(--panel); stroke-width: 2; }
+/* HP bars in the chart's right end: combo damage (Base / AP / Pen shades of the build colour) against the target's remaining HP. */
+.calc-bars-divider { stroke: var(--rule); stroke-width: 1; }
+.calc-bar-health { fill: #3fae5a; }
+.calc-bar-segment-label { fill: #000; font-size: 9px; font-family: var(--font-body); font-weight: 600; pointer-events: none; }
+.calc-bar-percent { fill: var(--ink); font-size: 10px; font-family: var(--font-body); font-weight: 600; }
+.calc-bar-note { color: var(--muted); font-size: 13px; margin-left: auto; }
+/* Saved comparisons: a menu right of the gold toggle; Save first, then each saved setup with its two icons. */
+.calc-saved { position: relative; }
+.calc-saved-toggle { padding: 6px 12px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
+.calc-saved-toggle:hover { border-color: var(--ink-2); }
+.calc-saved-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 280px; max-height: 360px; overflow-y: auto; padding: 4px; background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: 0 6px 18px rgb(0 0 0 / 0.18); }
+.calc-saved-row { display: flex; align-items: center; }
+.calc-saved-menu button { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 4px; }
+.calc-saved-menu [data-save-comparison], .calc-saved-menu [data-load-comparison] { flex: 1; display: flex; align-items: center; gap: 6px; padding: 6px 8px; white-space: nowrap; }
+.calc-saved-menu [data-save-comparison] { width: 100%; font-weight: 600; border-bottom: 1px solid var(--rule); border-radius: 4px 4px 0 0; }
+.calc-saved-menu [data-save-comparison]:hover, .calc-saved-menu [data-load-comparison]:hover { background: var(--chip); }
+.calc-saved-menu .item-icon { margin-right: 0; }
+.calc-saved-versus { color: var(--muted); font-size: 12px; }
+.calc-saved-delete { padding: 4px 8px; color: var(--muted); font-size: 16px; line-height: 1; }
+.calc-saved-delete:hover { color: var(--bad); }
+.calc-saved-empty { padding: 6px 8px; color: var(--muted); font-size: 13px; }
 .calc-breakdown summary { cursor: pointer; font-family: var(--font-display); font-weight: 700; font-size: 20px; }
 .calc-resist { max-width: 360px; margin-block: 10px; }
 .calc-breakdown-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
@@ -456,7 +477,9 @@ footer p { max-width: 95ch; }
         <input type="radio" name="calc-mode" id="calc-mode-builds" value="builds" checked><label for="calc-mode-builds">Compare two builds</label>
         <input type="radio" name="calc-mode" id="calc-mode-next" value="next"><label for="calc-mode-next">Compare what item to buy next</label>
       </div>
-      <label class="toggle" title="Scale the pricier option down in proportion to how much more it costs, so the cheaper line is untouched and both are judged at the same gold."><input type="checkbox" id="calc-gold" role="switch"><span class="toggle-track" aria-hidden="true"></span><span>Control for gold cost</span></label>    </div>
+      <label class="toggle" title="Scale the pricier option down in proportion to how much more it costs, so the cheaper line is untouched and both are judged at the same gold."><input type="checkbox" id="calc-gold" role="switch"><span class="toggle-track" aria-hidden="true"></span><span>Control for gold cost</span></label>
+      <div class="calc-saved" id="calc-saved"></div>
+    </div>
     <div class="calc-builds" id="calc-builds"></div>
     <div id="calc-chart"><p class="loading">Loading calculator…</p></div>
     <details class="calc-breakdown" id="calc-breakdown">
@@ -1964,4 +1987,4 @@ async function boot() {
 }
 boot();
 </script>
-<script src="calculator.js?v=2026-12-07m"></script>
+<script src="calculator.js?v=2026-12-07o"></script>

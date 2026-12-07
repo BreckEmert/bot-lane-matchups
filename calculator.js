@@ -6,6 +6,8 @@
 (() => {
   // ---------------------------------------------------------------- config
   const RESIST_VALUES = Array.from({ length: 126 }, (_, index) => 25 + index);
+  // The chart's lines stop here when the HP bars are drawn; the bars fill the rest of the width.
+  const HP_BAR_START_RESIST = 125;
   const BREAKDOWN_DEFAULT_RESIST = 30;
   const ABILITY_MAX_RANKS = { Q: 5, W: 5, E: 5, R: 3 };
   const MAX_CHAMPION_LEVEL = 18;
@@ -796,10 +798,50 @@
   }
 
   function comboDamageVsResist(setup, build, resist) {
+    return comboDamageVsDefenses(setup, build, resist, resist);
+  }
+
+  // Combo damage against separate armor and MR. withMagicShred false: every magic hit meets the MR as if
+  // Vile Decay had no stacks (the HP bars count that shred as pen).
+  function comboDamageVsDefenses(setup, build, armor, magicResist, withMagicShred = true) {
     const pools = comboDamageByType(setup, build);
-    const magic = magicAfterResist(pools, resist, build, setup);
-    const physical = applyResist(pools.physical, resist, build.flatArmorPen, build.percentArmorPen);
+    const magic = withMagicShred
+      ? magicAfterResist(pools, magicResist, build, setup)
+      : applyResist(pools.magic, magicResist, build.flatPen, combinePercent(build.percentPen, setup.bonusPercentPen));
+    const physical = applyResist(pools.physical, armor, build.flatArmorPen, build.percentArmorPen);
     return (magic + physical + pools.true) * build.dmgMult * setup.firstStrikeMult;
+  }
+
+  // The combo against one target, split into what each part adds: base damage (no AP or bonus AD, no pen),
+  // then the build's scaling stat (AP, or bonus AD when that is the larger), then pen and MR shred.
+  function comboDamageSplit(setup, build, armor, magicResist) {
+    const scalesWithAd = build.bonusAd > build.ap * build.apMult;
+    const buildWithoutPen = { ...build, flatPen: 0, percentPen: 0, flatArmorPen: 0, percentArmorPen: 0 };
+    const setupWithoutPen = { ...setup, bonusPercentPen: 0 };
+    const buildWithoutScaling = scalesWithAd
+      ? { ...buildWithoutPen, bonusAd: 0 }
+      : { ...buildWithoutPen, ap: 0, apBeforeFirstAbility: 0 };
+    const total = comboDamageVsDefenses(setup, build, armor, magicResist);
+    const withoutPen = comboDamageVsDefenses(setupWithoutPen, buildWithoutPen, armor, magicResist, false);
+    const base = comboDamageVsDefenses(setupWithoutPen, buildWithoutScaling, armor, magicResist, false);
+    return { total, base, scaling: withoutPen - base, pen: total - withoutPen, scalingLabel: scalesWithAd ? "AD" : "AP" };
+  }
+
+  // A target's health, armor and MR at a level: base stats on Riot's growth curve, plus the median bonus from
+  // the items (and health shards) players of it hold on reaching that level. Null without data for the level.
+  function targetAtLevel(targetName, championLevel) {
+    const target = expectedGold?.defense_targets?.[targetName];
+    const levelBonus = target?.by_level?.[championLevel - 1];
+    if (!levelBonus) return null;
+    return {
+      name: targetName,
+      icon: target.icon,
+      isSupport: targetName === expectedGold.support_target,
+      health: statAtLevel(target.hp, target.hp_per_level, championLevel) + levelBonus.bonus_hp,
+      armor: statAtLevel(target.armor, target.armor_per_level, championLevel) + levelBonus.bonus_armor,
+      magicResist: statAtLevel(target.mr, target.mr_per_level, championLevel) + levelBonus.bonus_mr,
+      items: levelBonus.items,
+    };
   }
 
   // Headline numbers for the chart title: flat damage plus the AP and AD ratios behind it.
@@ -1023,6 +1065,96 @@
   function saveCalcState() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(calcState)); } catch { /* storage off: settings just don't persist */ }
   }
+  // ---------------------------------------------------------------- saved comparisons
+  // Whole setups (champion, combo, ranks, keystone, item options and both builds), newest first.
+  const SAVED_COMPARISONS_KEY = "buildCalculator.savedComparisons";
+  const VOID_STAFF = "Void Staff";
+  const RABADONS = "Rabadon's";
+  let savedMenuOpen = false;
+  function loadSavedComparisons() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SAVED_COMPARISONS_KEY) || "[]");
+      return Array.isArray(saved) ? saved : [];
+    } catch { return []; }
+  }
+  function storeSavedComparisons(savedComparisons) {
+    try { localStorage.setItem(SAVED_COMPARISONS_KEY, JSON.stringify(savedComparisons)); } catch { /* storage off */ }
+  }
+
+  // The two item lists a saved setup compares: Build A and B, or the core plus each of the first two options.
+  function comparedBuildNames(state) {
+    if (state.mode === MODE_BUILDS) return [state.buildA, state.buildB];
+    return state.options.filter(Boolean).slice(0, 2).map((optionName) => [...state.core, optionName]);
+  }
+  const itemPrice = (name) => Number(itemByName[name]?.Price) || 0;
+  // A build's stand-in icon: its priciest legendary mana item when it is an AP build, else its priciest item.
+  function signatureItem(names) {
+    const heldNames = names.filter((name) => itemByName[name]);
+    const apTotal = heldNames.reduce((total, name) => total + (Number(itemByName[name].AP) || 0), 0);
+    const adTotal = heldNames.reduce((total, name) => total + (Number(itemByName[name].AD) || 0), 0);
+    const manaItems = apTotal >= adTotal
+      ? heldNames.filter((name) => expectedGold?.item_mana?.[name] && itemTier(name) === "final") : [];
+    const candidates = manaItems.length ? manaItems : heldNames;
+    return [...candidates].sort((first, second) => itemPrice(second) - itemPrice(first))[0] || "";
+  }
+  // The two icons for a saved setup: the one legendary each build has that the other lacks, when that is the
+  // only difference; Void Staff against Rabadon's when that is among the differences; otherwise each build's
+  // signature item.
+  function comparisonIconItems(state) {
+    const [firstNames = [], secondNames = []] = comparedBuildNames(state);
+    const legendaries = (names) => names.filter((name) => name && itemTier(name) === "final");
+    const onlyIn = (names, otherNames) => {
+      const unmatched = [...otherNames];
+      return names.filter((name) => {
+        const matchIndex = unmatched.indexOf(name);
+        if (matchIndex < 0) return true;
+        unmatched.splice(matchIndex, 1);
+        return false;
+      });
+    };
+    const firstOnly = onlyIn(legendaries(firstNames), legendaries(secondNames));
+    const secondOnly = onlyIn(legendaries(secondNames), legendaries(firstNames));
+    if (firstOnly.length === 1 && secondOnly.length === 1) return [firstOnly[0], secondOnly[0]];
+    for (const [firstItem, secondItem] of [[VOID_STAFF, RABADONS], [RABADONS, VOID_STAFF]]) {
+      if (firstOnly.includes(firstItem) && secondOnly.includes(secondItem)) return [firstItem, secondItem];
+    }
+    return [signatureItem(firstNames), signatureItem(secondNames)];
+  }
+
+  function renderSavedComparisons() {
+    const container = document.getElementById("calc-saved");
+    if (!container) return;
+    const savedComparisons = loadSavedComparisons();
+    const savedRows = savedComparisons.map((entry, index) => {
+      const [firstIcon, secondIcon] = comparisonIconItems(entry.state);
+      const championLevel = Object.values(entry.state.ranks || {}).reduce((total, rank) => total + Number(rank || 0), 0);
+      return `<div class="calc-saved-row"><button type="button" role="menuitem" data-load-comparison="${index}" title="${escapeText(firstIcon)} vs ${escapeText(secondIcon)}">`
+        + `${itemIcon(firstIcon)}<span class="calc-saved-versus">vs</span>${itemIcon(secondIcon)}`
+        + `<span>${escapeText(entry.state.champ)} · ${escapeText(entry.state.combo)} · lvl ${championLevel}</span></button>`
+        + `<button type="button" class="calc-saved-delete" data-delete-comparison="${index}" aria-label="Delete this saved comparison" title="Delete">×</button></div>`;
+    }).join("");
+    container.innerHTML = `<button type="button" class="calc-saved-toggle" id="calc-saved-toggle" aria-haspopup="menu" aria-expanded="${savedMenuOpen}">Saved comparisons ▾</button>`
+      + (savedMenuOpen ? `<div class="calc-saved-menu" role="menu"><button type="button" role="menuitem" data-save-comparison>+ Save this comparison</button>`
+        + (savedRows || `<p class="calc-saved-empty">Nothing saved yet.</p>`) + `</div>` : "");
+  }
+
+  // Saving the same setup twice moves it to the top instead of adding a copy.
+  function saveCurrentComparison() {
+    const snapshot = JSON.parse(JSON.stringify(calcState));
+    const snapshotText = JSON.stringify(snapshot);
+    const savedComparisons = loadSavedComparisons().filter((entry) => JSON.stringify(entry.state) !== snapshotText);
+    savedComparisons.unshift({ savedAt: new Date().toISOString(), state: snapshot });
+    storeSavedComparisons(savedComparisons);
+  }
+
+  function loadComparison(index) {
+    const entry = loadSavedComparisons()[index];
+    if (!entry) return;
+    for (const key of Object.keys(calcState)) {
+      if (key in entry.state) calcState[key] = JSON.parse(JSON.stringify(entry.state[key]));
+    }
+  }
+
   // Returns whether there were saved settings to restore.
   function restoreCalcState() {
     let saved = null;
@@ -1506,11 +1638,14 @@
   // A stat icon from stat-icons/ (rune shards adaptive_force, ability_haste, movement_speed; gold.svg), sized to the text.
   const statIcon = (iconName, extension = "webp") => `<img class="calc-stat-icon" src="stat-icons/${iconName}.${extension}" alt="" aria-hidden="true">`;
   const penetrationText = (percentPen, flatPen, word) => `${(percentPen * 100).toFixed(0)}% + ${flatPen.toFixed(0)} ${word}`;
-  // Champion base health at a level, on Riot's stat growth curve (0 when the champion has no stats).
-  function baseHealthAtLevel(championStats, championLevel) {
-    if (!championStats) return 0;
+  // A champion stat at a level, on Riot's stat growth curve.
+  function statAtLevel(baseValue, growthPerLevel, championLevel) {
     const levelsGained = championLevel - 1;
-    return championStats.hp + championStats.hp_per_level * levelsGained * (0.7025 + 0.0175 * levelsGained);
+    return baseValue + growthPerLevel * levelsGained * (0.7025 + 0.0175 * levelsGained);
+  }
+  // Champion base health at a level (0 when the champion has no stats).
+  function baseHealthAtLevel(championStats, championLevel) {
+    return championStats ? statAtLevel(championStats.hp, championStats.hp_per_level, championLevel) : 0;
   }
 
   // The stat box under a build. Line 1: the damage stat (AP and magic pen, AD and lethality when the build
@@ -1606,35 +1741,87 @@
     return (scaled <= 1 ? 1 : scaled <= 2 ? 2 : scaled <= 2.5 ? 2.5 : scaled <= 5 ? 5 : 10) * magnitude;
   }
 
-  function renderChart(title, yLabel, series, goldNote) {
+  // hpBarSets: one set per build ({label, color, bars: [{target, split}]}), drawn where the lines' 125-150
+  // armor/MR would be. Each bar is the combo against one target as a share of its HP, stacked Base, AP, Pen.
+  function renderChart(title, yLabel, series, goldNote, hpBarSets = []) {
     const width = 820;
     const height = 420;
     const margin = { top: 16, right: 22, bottom: 52, left: 84 };
     const plotWidth = width - margin.left - margin.right;
     const plotHeight = height - margin.top - margin.bottom;
-    const allValues = series.flatMap((line) => line.values);
+    const hasBars = hpBarSets.length > 0;
+    // With bars, the lines stop at HP_BAR_START_RESIST and the bars take the rest of the width.
+    const lineResistCount = hasBars ? RESIST_VALUES.indexOf(HP_BAR_START_RESIST) + 1 : RESIST_VALUES.length;
+    const lineResists = RESIST_VALUES.slice(0, lineResistCount);
+    const lineMaxResist = lineResists.at(-1);
+    const linePlotWidth = plotWidth * (lineMaxResist - RESIST_VALUES[0]) / (RESIST_VALUES.at(-1) - RESIST_VALUES[0]);
+    const lineValues = (line) => line.values.slice(0, lineResistCount);
+    const allValues = series.flatMap(lineValues);
     const yMin = Math.min(0, ...allValues);
     const step = niceStep(Math.max(...allValues, 1) - yMin);
     const yMax = Math.ceil(Math.max(...allValues, step) / step) * step;
     const yBottom = Math.floor(yMin / step) * step;
-    const xScale = (resist) => margin.left + (resist - RESIST_VALUES[0]) / (RESIST_VALUES.at(-1) - RESIST_VALUES[0]) * plotWidth;
+    const xScale = (resist) => margin.left + (resist - RESIST_VALUES[0]) / (lineMaxResist - RESIST_VALUES[0]) * linePlotWidth;
     const yScale = (value) => margin.top + (1 - (value - yBottom) / (yMax - yBottom)) * plotHeight;
 
     let grid = "";
     for (let value = yBottom; value <= yMax + step / 2; value += step) {
-      grid += `<line x1="${margin.left}" x2="${width - margin.right}" y1="${yScale(value)}" y2="${yScale(value)}" class="calc-grid"/>
+      grid += `<line x1="${margin.left}" x2="${margin.left + linePlotWidth}" y1="${yScale(value)}" y2="${yScale(value)}" class="calc-grid"/>
         <text x="${margin.left - 8}" y="${yScale(value) + 4}" text-anchor="end" class="calc-tick">${Number(value.toFixed(2))}%</text>`;
     }
-    for (let resist = 25; resist <= 150; resist += 25) {
+    for (let resist = 25; resist <= lineMaxResist; resist += 25) {
       grid += `<text x="${xScale(resist)}" y="${height - margin.bottom + 20}" text-anchor="middle" class="calc-tick">${resist}</text>`;
     }
     const lines = series.map((line) => `<polyline fill="none" stroke="${line.color}" stroke-width="3" stroke-linejoin="round" points="${
-      line.values.map((value, index) => `${xScale(RESIST_VALUES[index]).toFixed(1)},${yScale(value).toFixed(1)}`).join(" ")}"/>`).join("");
+      lineValues(line).map((value, index) => `${xScale(RESIST_VALUES[index]).toFixed(1)},${yScale(value).toFixed(1)}`).join(" ")}"/>`).join("");
+
+    // HP bars: two touching bars per build (the champion's mirror, then the support), a gap between builds.
+    const barsLeft = margin.left + linePlotWidth;
+    const barsBottom = margin.top + plotHeight;
+    const BARS_SIDE_PADDING = 10;
+    const BAR_SET_GAP = 10;
+    const barCount = hpBarSets.length * 2;
+    const barWidth = hasBars
+      ? (plotWidth - linePlotWidth - 2 * BARS_SIDE_PADDING - BAR_SET_GAP * (hpBarSets.length - 1)) / barCount : 0;
+    const PERCENT_LABEL_HEIGHT = 16;
+    const highestPercent = Math.max(100, ...hpBarSets.flatMap((set) => set.bars.map((bar) => bar.split.total / bar.target.health * 100)));
+    const heightPerPercent = (plotHeight - barWidth - PERCENT_LABEL_HEIGHT) / highestPercent;
+    const barHoverZones = [];
+    let hpBars = "";
+    if (hasBars) {
+      hpBars += `<line x1="${barsLeft}" x2="${barsLeft}" y1="${margin.top}" y2="${barsBottom}" class="calc-bars-divider"/>`;
+      hpBarSets.forEach((set, setIndex) => set.bars.forEach((bar, barIndex) => {
+        const barLeft = barsLeft + BARS_SIDE_PADDING + setIndex * (2 * barWidth + BAR_SET_GAP) + barIndex * barWidth;
+        const segments = [
+          ["Base", bar.split.base, `color-mix(in srgb, ${set.color} 72%, black)`],
+          [bar.split.scalingLabel, bar.split.scaling, set.color],
+          ["Pen", bar.split.pen, `color-mix(in srgb, ${set.color} 62%, white)`],
+        ];
+        let segmentBottom = barsBottom;
+        for (const [segmentLabel, damage, fill] of segments) {
+          const segmentHeight = Math.max(0, damage / bar.target.health * 100 * heightPerPercent);
+          if (!segmentHeight) continue;
+          segmentBottom -= segmentHeight;
+          hpBars += `<rect x="${barLeft.toFixed(1)}" y="${segmentBottom.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${segmentHeight.toFixed(1)}" style="fill:${fill}"/>`;
+          if (segmentHeight >= 11) {
+            hpBars += `<text x="${(barLeft + barWidth / 2).toFixed(1)}" y="${(segmentBottom + segmentHeight / 2 + 3).toFixed(1)}" text-anchor="middle" class="calc-bar-segment-label">${segmentLabel}</text>`;
+          }
+        }
+        const fullHealthTop = barsBottom - 100 * heightPerPercent;
+        if (segmentBottom > fullHealthTop) {
+          hpBars += `<rect x="${barLeft.toFixed(1)}" y="${fullHealthTop.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${(segmentBottom - fullHealthTop).toFixed(1)}" class="calc-bar-health"/>`;
+        }
+        const barTop = Math.min(segmentBottom, fullHealthTop);
+        hpBars += `<image href="${escapeText(bar.target.icon)}" x="${barLeft.toFixed(1)}" y="${(barTop - barWidth).toFixed(1)}" width="${barWidth.toFixed(1)}" height="${barWidth.toFixed(1)}"/>`
+          + `<text x="${(barLeft + barWidth / 2).toFixed(1)}" y="${(barTop - barWidth - 4).toFixed(1)}" text-anchor="middle" class="calc-bar-percent">${(bar.split.total / bar.target.health * 100).toFixed(0)}%</text>`;
+        barHoverZones.push({ left: barLeft, right: barLeft + barWidth, set, bar });
+      }));
+    }
 
     // Break-even points: wherever two lines cross, interpolated between the two neighbouring resist samples.
     const breakevenPoints = [];
     series.forEach((firstLine, firstIndex) => series.slice(firstIndex + 1).forEach((secondLine) => {
-      for (let index = 0; index < RESIST_VALUES.length - 1; index++) {
+      for (let index = 0; index < lineResistCount - 1; index++) {
         const gapHere = firstLine.values[index] - secondLine.values[index];
         const gapNext = firstLine.values[index + 1] - secondLine.values[index + 1];
         if (gapHere * gapNext >= 0) continue;
@@ -1651,13 +1838,16 @@
     document.getElementById("calc-chart").innerHTML = `
       <h3 class="calc-chart-title">${escapeText(title)}</h3>
       ${goldNote ? `<p class="calc-hint">${escapeText(goldNote)}</p>` : ""}
-      <div class="legend">${series.map((line) => `<span class="legend-item"><svg width="18" height="4"><rect width="18" height="4" rx="2" fill="${line.color}"/></svg>${escapeText(line.label)}</span>`).join("")}</div>
+      <div class="legend">${series.map((line) => `<span class="legend-item"><svg width="18" height="4"><rect width="18" height="4" rx="2" fill="${line.color}"/></svg>${escapeText(line.label)}</span>`).join("")}${
+        hasBars ? `<span class="calc-bar-note">${hpBarSets[0].bars.map((bar, barIndex) =>
+          `${barIndex ? "Right" : "Left"} bar: lvl ${hpBarSets[0].level} ${escapeText(bar.target.name)}${bar.target.isSupport ? " support" : ""}`).join(" · ")}</span>` : ""}</div>
       <div class="calc-chart-frame">
         <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeText(title)}">
           ${grid}
-          <text x="${margin.left + plotWidth / 2}" y="${height - 10}" text-anchor="middle" class="calc-axis-label">Enemy armor/MR</text>
+          <text x="${margin.left + linePlotWidth / 2}" y="${height - 10}" text-anchor="middle" class="calc-axis-label">Enemy armor/MR</text>
           <text transform="translate(14, ${margin.top + plotHeight / 2}) rotate(-90)" text-anchor="middle" class="calc-axis-label">${escapeText(yLabel)}</text>
           ${lines}
+          ${hpBars}
           ${breakevenDots}
           <line id="calc-hover-line" y1="${margin.top}" y2="${margin.top + plotHeight}" class="calc-hover-line" visibility="hidden"/>
           <rect x="${margin.left}" y="${margin.top}" width="${plotWidth}" height="${plotHeight}" fill="transparent" id="calc-hover-target"/>
@@ -1673,6 +1863,28 @@
       const box = svg.getBoundingClientRect();
       const svgX = (event.clientX - box.left) / box.width * width;
       const svgY = (event.clientY - box.top) / box.height * height;
+      const placeTooltip = () => {
+        tooltip.hidden = false;
+        const frame = tooltip.parentElement.getBoundingClientRect();
+        const left = event.clientX - frame.left + 14;
+        tooltip.style.left = `${Math.max(4, Math.min(left, frame.width - tooltip.offsetWidth - 4))}px`;
+        tooltip.style.top = `${event.clientY - frame.top + 14}px`;
+      };
+      // Over the HP bars: the bar under the pointer, its target and the Base / AP / Pen damage.
+      if (hasBars && svgX > barsLeft) {
+        hoverLine.setAttribute("visibility", "hidden");
+        const zone = barHoverZones.find((candidate) => svgX >= candidate.left && svgX <= candidate.right);
+        if (!zone) { tooltip.hidden = true; return; }
+        const { target: barTarget, split } = zone.bar;
+        const damageLine = (label, damage) =>
+          `<dt>${label}</dt><dd>${damage.toFixed(0)} (${(damage / barTarget.health * 100).toFixed(0)}% HP)</dd>`;
+        tooltip.innerHTML = `<h4><span style="color:${zone.set.color}">●</span> ${escapeText(zone.set.label)} vs lvl ${zone.set.level} ${escapeText(barTarget.name)}${barTarget.isSupport ? " support" : ""}</h4>`
+          + `<p>${barTarget.health.toFixed(0)} HP · ${barTarget.armor.toFixed(0)} armor · ${barTarget.magicResist.toFixed(0)} MR</p>`
+          + `<p class="calc-hint">Typical items: ${barTarget.items.length ? barTarget.items.map(escapeText).join(", ") : "none with defensive stats"}</p>`
+          + `<dl>${damageLine("Base", split.base)}${damageLine(split.scalingLabel, split.scaling)}${damageLine("Pen", split.pen)}${damageLine("Total", split.total)}</dl>`;
+        placeTooltip();
+        return;
+      }
       // Near a break-even dot: name the armor/MR where the two builds are equal. Otherwise: every line at this resist.
       const nearestBreakeven = breakevenPoints
         .map((point) => ({ point, distance: Math.hypot(point.x - svgX, point.y - svgY) }))
@@ -1685,7 +1897,7 @@
         tooltip.innerHTML = `<h4>Break-even at ${nearestBreakeven.resist.toFixed(1)} armor/MR</h4>`
           + `<p>${lineName(nearestBreakeven.firstLine)} = ${lineName(nearestBreakeven.secondLine)} at ${nearestBreakeven.value.toFixed(1)}%</p>`;
       } else {
-        const index = clamp(Math.round((svgX - margin.left) / plotWidth * (RESIST_VALUES.length - 1)), 0, RESIST_VALUES.length - 1);
+        const index = clamp(Math.round((svgX - margin.left) / linePlotWidth * (lineResistCount - 1)), 0, lineResistCount - 1);
         x = xScale(RESIST_VALUES[index]);
         tooltip.innerHTML = `<h4>Resist ${RESIST_VALUES[index]}</h4><dl>${series.map((line) =>
           `<dt><span style="color:${line.color}">●</span> ${escapeText(line.label)}</dt><dd>${line.values[index].toFixed(1)}%</dd>`).join("")}</dl>`;
@@ -1693,11 +1905,7 @@
       hoverLine.setAttribute("x1", x);
       hoverLine.setAttribute("x2", x);
       hoverLine.setAttribute("visibility", "visible");
-      tooltip.hidden = false;
-      const frame = tooltip.parentElement.getBoundingClientRect();
-      const left = event.clientX - frame.left + 14;
-      tooltip.style.left = `${Math.min(left, frame.width - tooltip.offsetWidth - 4)}px`;
-      tooltip.style.top = `${event.clientY - frame.top + 14}px`;
+      placeTooltip();
     });
     target.addEventListener("mouseleave", () => { hoverLine.setAttribute("visibility", "hidden"); tooltip.hidden = true; });
   }
@@ -1742,6 +1950,7 @@
     }
 
     renderControls();
+    renderSavedComparisons();
     renderBuilds(builds, baselineBuild, setup.championLevel);
     document.querySelectorAll('#calculator input[name="calc-mode"]').forEach((input) => { input.checked = input.value === calcState.mode; });
     document.getElementById("calc-gold").checked = calcState.controlForGold;
@@ -1774,7 +1983,16 @@
     const title = `${setup.champ} ${setup.typedCombo.join("")} (${comboBase.toFixed(0)} base dmg + ${scalingParts.join(" + ") || "no scaling"})`;
     const yLabel = `% damage increase vs ${baselineLabel}`;
     const goldNote = calcState.controlForGold && cheapestGold > 0 ? `Normalised to ${cheapestGold.toFixed(0)} gold: the pricier option is scaled down by how much more it costs.` : "";
-    renderChart(title, yLabel, series, goldNote);
+    // HP bars: each build's combo against this champion (the mirror) and the support target, both at this
+    // level with their typical items. Left out when either target lacks data for the level.
+    const barTargets = [setup.champ, expectedGold?.support_target].map((targetName) => targetName && targetAtLevel(targetName, setup.championLevel));
+    const hpBarSets = barTargets.every(Boolean)
+      ? builds.map(([label, build], index) => ({
+        label, color: SERIES_COLORS[index], level: setup.championLevel,
+        bars: barTargets.map((barTarget) => ({ target: barTarget, split: comboDamageSplit(setup, build, barTarget.armor, barTarget.magicResist) })),
+      }))
+      : [];
+    renderChart(title, yLabel, series, goldNote, hpBarSets);
     breakdownSection.open = calcState.breakdownOpen;
     renderBreakdown(setup, baselineLabel, baselineBuild, builds);
   }
@@ -1831,6 +2049,34 @@
 
     // Item dropdowns: the button opens the two-column list; a cell picks that item for the slot.
     section.addEventListener("click", (event) => {
+      // Saved comparisons menu: open/close, save the current setup, load one, delete one.
+      if (event.target.closest("#calc-saved-toggle")) {
+        savedMenuOpen = !savedMenuOpen;
+        renderSavedComparisons();
+        return;
+      }
+      if (event.target.closest("[data-save-comparison]")) {
+        saveCurrentComparison();
+        savedMenuOpen = false;
+        renderSavedComparisons();
+        return;
+      }
+      const loadButton = event.target.closest("[data-load-comparison]");
+      if (loadButton) {
+        loadComparison(Number(loadButton.dataset.loadComparison));
+        savedMenuOpen = false;
+        saveCalcState();
+        renderCalculator();
+        return;
+      }
+      const deleteButton = event.target.closest("[data-delete-comparison]");
+      if (deleteButton) {
+        const savedComparisons = loadSavedComparisons();
+        savedComparisons.splice(Number(deleteButton.dataset.deleteComparison), 1);
+        storeSavedComparisons(savedComparisons);
+        renderSavedComparisons();
+        return;
+      }
       if (event.target.closest("#calc-copy-build-a")) {
         calcState.buildB = [...calcState.buildA];
         saveCalcState();
@@ -1862,7 +2108,14 @@
       if (button.getAttribute("aria-expanded") === "true") closeItemPicker();
       else openItemPicker(button);
     });
-    document.addEventListener("click", (event) => { if (!event.target.closest(".item-picker")) closeItemPicker(); });
+    document.addEventListener("click", (event) => {
+      if (!event.target.closest(".item-picker")) closeItemPicker();
+      // isConnected: a click that re-rendered the menu has a detached target, which is not "outside".
+      if (savedMenuOpen && event.target.isConnected && !event.target.closest(".calc-saved")) {
+        savedMenuOpen = false;
+        renderSavedComparisons();
+      }
+    });
     section.addEventListener("keydown", (event) => {
       const list = event.target.closest(".item-picker-list");
       if (!list) return;
