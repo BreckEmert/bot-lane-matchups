@@ -357,6 +357,8 @@
   const MOVE_SPEED_SECOND_CAP_RATIO = 0.5;
   // Speed that starts once the first ability has hit (Cosmic Drive's Spelldance).
   const ITEM_MOVE_SPEED_AFTER_FIRST_ABILITY = { "Cosmic Drive": 20 };
+  // Percent speed for 4 s after a damaging ability (Crimson Lucidity's Noxian Haste: 10% melee, 8% ranged).
+  const ITEM_PERCENT_MOVE_SPEED_AFTER_FIRST_ABILITY = { "Crimson Lucidity": { melee: 0.10, ranged: 0.08 } };
   // Swiftmarch's Noxian Fervor: "Gain 5% of your Move Speed as Adaptive Force". 1 adaptive force = 1 AP or 0.6 AD.
   const SWIFTMARCH = "Swiftmarch";
   const SWIFTMARCH_FORCE_PER_MOVE_SPEED = 0.05;
@@ -387,19 +389,22 @@
     row.base + row.apRatio * apTotal + row.adRatio * totalAd + row.bonusAdRatio * bonusAd;
 
   // Move speed before and after the first ability lands: (base + flat) × (1 + %), soft-capped.
-  function buildMoveSpeed(items, baseMoveSpeed) {
+  function buildMoveSpeed(items, baseMoveSpeed, isRanged = false) {
     let flatSpeed = 0;
     let percentSpeed = 0;
     let speedAfterFirstAbility = 0;
+    let percentSpeedAfterFirstAbility = 0;
     for (const item of items) {
       const [itemFlatSpeed, itemPercentSpeed] = expectedGold?.item_move_speed?.[item.Item] || [0, 0];
       flatSpeed += itemFlatSpeed;
       percentSpeed += itemPercentSpeed;
       speedAfterFirstAbility += ITEM_MOVE_SPEED_AFTER_FIRST_ABILITY[item.Item] || 0;
+      const percentAfterAbility = ITEM_PERCENT_MOVE_SPEED_AFTER_FIRST_ABILITY[item.Item];
+      if (percentAfterAbility) percentSpeedAfterFirstAbility += isRanged ? percentAfterAbility.ranged : percentAfterAbility.melee;
     }
     return {
       before: softCappedMoveSpeed((baseMoveSpeed + flatSpeed) * (1 + percentSpeed)),
-      after: softCappedMoveSpeed((baseMoveSpeed + flatSpeed + speedAfterFirstAbility) * (1 + percentSpeed)),
+      after: softCappedMoveSpeed((baseMoveSpeed + flatSpeed + speedAfterFirstAbility) * (1 + percentSpeed + percentSpeedAfterFirstAbility)),
     };
   }
 
@@ -407,12 +412,12 @@
   // ap is the AP once the first ability has landed; apBeforeFirstAbility differs only by Swiftmarch's force
   // from the speed Cosmic Drive adds then.
   function summarizeBuild(items, itemMultipliers = {}, itemStackCounts = {}, championLevel = MAX_CHAMPION_LEVEL, bonusApAmp = 0,
-    baseMoveSpeed = 0) {
+    baseMoveSpeed = 0, isRanged = false) {
     if (!items.length) {
       return { ap: 0, apBeforeFirstAbility: 0, flatPen: 0, percentPen: 0, apMult: 1, apMultBeforeBurn: 1, dmgMult: 1, basicDamageMult: 1, bonusAd: 0,
         critChance: 0, critDamage: 0, hasInfinityEdge: false, hasBloodletter: false, flatArmorPen: 0, percentArmorPen: 0, extras: emptyExtras(), cost: 0,
         moveSpeed: baseMoveSpeed, moveSpeedBeforeFirstAbility: baseMoveSpeed, swiftmarchForce: 0, swiftmarchAdaptive: "",
-        bonusHealth: 0, bonusAttackSpeed: 0 };
+        bonusHealth: 0, bonusAttackSpeed: 0, abilityHaste: 0 };
     }
     const sum = (field) => items.reduce((total, item) => total + (Number(item[field]) || 0), 0);
     let ap = sum("AP");
@@ -456,7 +461,7 @@
       pool.baseAdRatio += (ITEM_BASE_AD_SCALING[item.Item] || 0) * count;
       pool.critFlat += (ITEM_CRIT_SCALED_FLAT[item.Item] || 0) * count;
     }
-    const moveSpeed = buildMoveSpeed(items, baseMoveSpeed);
+    const moveSpeed = buildMoveSpeed(items, baseMoveSpeed, isRanged);
     // Swiftmarch's adaptive force is bonus AP (so AP amps multiply it), or bonus AD when that is the larger stat.
     let bonusAd = sum("AD");
     let apBeforeFirstAbility = ap;
@@ -483,6 +488,7 @@
       // From Data Dragon (the sheet has neither): Grasp and Aftershock scale with health, Lethal Tempo with attack speed.
       bonusHealth: items.reduce((total, item) => total + (expectedGold?.item_health?.[item.Item] || 0), 0),
       bonusAttackSpeed: items.reduce((total, item) => total + (expectedGold?.item_attack_speed?.[item.Item] || 0), 0),
+      abilityHaste: items.reduce((total, item) => total + (expectedGold?.item_ability_haste?.[item.Item] || 0), 0),
     };
   }
 
@@ -1115,7 +1121,8 @@
     const pressTheAttack = calcState.keystone === PRESS_THE_ATTACK;
     const procAmp = pressTheAttack && attacksInCombo >= PTA_ATTACKS_REQUIRED ? 1 + PTA_DAMAGE_AMP : 1;
     return { champ, combo, typedCombo, ranks, championLevel, abilityMultipliers, abilityAmps, extraHitSpecs, bonusPercentPen, championApBonus, baseMoveSpeed,
-      procAmp, pressTheAttack, firstStrikeMult };
+      procAmp, pressTheAttack, firstStrikeMult,
+      isRanged: (expectedGold?.champion_stats?.[champ]?.attack_range || 0) > MELEE_MAX_ATTACK_RANGE };
   }
 
   const selectedItemNames = () => (calcState.mode === MODE_BUILDS
@@ -1349,8 +1356,19 @@
       if (build.percentArmorPen || build.flatArmorPen) adText += ` · ${penetrationText(build.percentArmorPen, build.flatArmorPen, "lethality")}`;
       damageStats.push(adText);
     }
-    const statLine = damageStats.map((text) => `<span class="calc-stat">${text}</span>`).join("")
-      + (build.moveSpeed ? `<span class="calc-stat" title="Move speed">👟 ${build.moveSpeed.toFixed(0)} MS</span>` : "");
+    // Move speed before → after the first damaging ability (Cosmic Drive, Crimson Lucidity); one number when equal.
+    let speedText = "";
+    if (build.moveSpeed) {
+      const speedBefore = build.moveSpeedBeforeFirstAbility.toFixed(0);
+      const speedAfter = build.moveSpeed.toFixed(0);
+      speedText = speedBefore === speedAfter
+        ? `<span class="calc-stat" title="Move speed">👟 ${speedAfter} MS</span>`
+        : `<span class="calc-stat" title="Move speed, then after hitting an ability">👟 ${speedBefore} → ${speedAfter} MS</span>`;
+    }
+    // Ability haste and the cooldown reduction it works out to: haste / (100 + haste).
+    const hasteText = build.abilityHaste
+      ? `<span class="calc-stat" title="Ability haste (cooldown reduction)">⏳ ${build.abilityHaste} AH (${(build.abilityHaste / (100 + build.abilityHaste) * 100).toFixed(0)}% CDR)</span>` : "";
+    const statLine = damageStats.map((text) => `<span class="calc-stat">${text}</span>`).join("") + speedText + hasteText;
     return `<div class="calc-stat-box tabular"><div class="calc-stat-line">${statLine}</div>` +
       `<div class="calc-stat-line"><span class="calc-stat" title="Build price">💰 ${Math.round(build.cost).toLocaleString("en-US")}</span>${goldWarning(names, championLevel, true)}</div></div>`;
   }
@@ -1500,7 +1518,7 @@
     const { itemMultipliers, itemStackCounts } = itemOptionValues();
     // Each build gets the quest's +8% AP from its own boots slot (a next-item build from the core's).
     const summarize = (names) => summarizeBuild(itemsFromNames(names), itemMultipliers, itemStackCounts, setup.championLevel,
-      questApBonusFor(names) + setup.championApBonus, setup.baseMoveSpeed);
+      questApBonusFor(names) + setup.championApBonus, setup.baseMoveSpeed, setup.isRanged);
 
     let builds;
     let baselineBuild;
@@ -1695,7 +1713,7 @@
     const setup = currentSetup();
     const { itemMultipliers, itemStackCounts } = itemOptionValues();
     const summarize = (names) => summarizeBuild(itemsFromNames(names), itemMultipliers, itemStackCounts, setup.championLevel,
-      questApBonusFor(names) + setup.championApBonus, setup.baseMoveSpeed);
+      questApBonusFor(names) + setup.championApBonus, setup.baseMoveSpeed, setup.isRanged);
     if (calcState.mode === MODE_BUILDS) {
       return ["no items", summarizeBuild([]), [["Build A", summarize(calcState.buildA)], ["Build B", summarize(calcState.buildB)]]];
     }
