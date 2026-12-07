@@ -1504,21 +1504,24 @@
       if (build.percentArmorPen || build.flatArmorPen) adText += ` · ${penetrationText(build.percentArmorPen, build.flatArmorPen, "lethality")}`;
       damageStats.push(adText);
     }
-    // Move speed before → after the first damaging ability (Cosmic Drive, Crimson Lucidity); one number when equal.
-    let speedText = "";
+    // One line per stat, always in this order: AP (and AD), ability haste, move speed, gold.
+    const statLines = damageStats.map((text) => `<span class="calc-stat">${text}</span>`);
+    // Ability haste and the cooldown reduction it works out to: haste / (100 + haste).
+    statLines.push(`<span class="calc-stat" title="Ability haste (cooldown reduction)">${statIcon("ability_haste")}${build.abilityHaste} AH`
+      + ` (${(build.abilityHaste / (100 + build.abilityHaste) * 100).toFixed(0)}% CDR)</span>`);
+    // Move speed before → once the combo connects (Cosmic Drive, Crimson Lucidity, speed keystones); one number when equal.
     if (build.moveSpeed) {
       const speedBefore = build.moveSpeedBeforeFirstAbility.toFixed(0);
       const speedAfter = build.moveSpeed.toFixed(0);
-      speedText = speedBefore === speedAfter
+      statLines.push(speedBefore === speedAfter
         ? `<span class="calc-stat" title="Move speed">${statIcon("movement_speed")}${speedAfter} MS</span>`
-        : `<span class="calc-stat" title="Move speed, then once the combo connects (Cosmic Drive, Crimson Lucidity, Fleet Footwork, Stormraider's Surge)">${statIcon("movement_speed")}${speedBefore} → ${speedAfter} MS</span>`;
+        : `<span class="calc-stat" title="Move speed, then once the combo connects (Cosmic Drive, Crimson Lucidity, Fleet Footwork, Stormraider's Surge)">${statIcon("movement_speed")}${speedBefore} → ${speedAfter} MS</span>`);
     }
-    // Ability haste and the cooldown reduction it works out to: haste / (100 + haste).
-    const hasteText = build.abilityHaste
-      ? `<span class="calc-stat" title="Ability haste (cooldown reduction)">${statIcon("ability_haste")}${build.abilityHaste} AH (${(build.abilityHaste / (100 + build.abilityHaste) * 100).toFixed(0)}% CDR)</span>` : "";
-    const statLine = damageStats.map((text) => `<span class="calc-stat">${text}</span>`).join("") + speedText + hasteText;
-    return `<div class="calc-stat-box tabular"><div class="calc-stat-line">${statLine}</div>` +
-      `<div class="calc-stat-line"><span class="calc-stat" title="Build price">${statIcon("gold", "svg")}${Math.round(build.cost).toLocaleString("en-US")}</span>${goldWarning(names, championLevel, true)}</div></div>`;
+    statLines.push(`<span class="calc-stat" title="Build price">${statIcon("gold", "svg")}${Math.round(build.cost).toLocaleString("en-US")}</span>`
+      + goldWarning(names, championLevel, true));
+    const goldLine = statLines.pop();
+    return `<div class="calc-stat-box tabular">${statLines.map((line) => `<div class="calc-stat-line">${line}</div>`).join("")}`
+      + `<div class="calc-stat-line calc-gold-line">${goldLine}</div></div>`;
   }
 
   // Shop price of the build against the gold a typical player of this champion has earned on reaching
