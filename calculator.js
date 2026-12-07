@@ -1211,9 +1211,7 @@
         spec.label = `${runeName} bolt (${isRanged ? "ranged" : "melee"}, full stacks)`;
       } else if (keystoneRune.maxHealthPercent) {
         // Own max health = base health at this level (Riot's growth curve) + item health in extraHits.
-        const levelsGained = championLevel - 1;
-        const baseHealth = championStats
-          ? championStats.hp + championStats.hp_per_level * levelsGained * (0.7025 + 0.0175 * levelsGained) : 0;
+        const baseHealth = baseHealthAtLevel(championStats, championLevel);
         const healthPercent = isRanged ? keystoneRune.rangedMaxHealthPercent : keystoneRune.maxHealthPercent;
         spec.flat = baseHealth * healthPercent / 100;
         spec.bonusHealthRatio = healthPercent / 100;
@@ -1493,8 +1491,16 @@
   // A stat icon from stat-icons/ (rune shards adaptive_force, ability_haste, movement_speed; gold.svg), sized to the text.
   const statIcon = (iconName, extension = "webp") => `<img class="calc-stat-icon" src="stat-icons/${iconName}.${extension}" alt="" aria-hidden="true">`;
   const penetrationText = (percentPen, flatPen, word) => `${(percentPen * 100).toFixed(0)}% + ${flatPen.toFixed(0)} ${word}`;
+  // Champion base health at a level, on Riot's stat growth curve (0 when the champion has no stats).
+  function baseHealthAtLevel(championStats, championLevel) {
+    if (!championStats) return 0;
+    const levelsGained = championLevel - 1;
+    return championStats.hp + championStats.hp_per_level * levelsGained * (0.7025 + 0.0175 * levelsGained);
+  }
+
   // The stat box under a build. Line 1: the damage stat (AP and magic pen, AD and lethality when the build
-  // has bonus AD) and move speed. Line 2: the build's price and how it compares with a typical player's gold.
+  // has bonus AD) and ability haste. Line 2: health and move speed. Line 3: the build's price and how it
+  // compares with a typical player's gold.
   function buildStatBox(build, names, championLevel) {
     const damageStats = [];
     const apTotal = build.ap * build.apMult;
@@ -1504,23 +1510,28 @@
       if (build.percentArmorPen || build.flatArmorPen) adText += ` · ${penetrationText(build.percentArmorPen, build.flatArmorPen, "lethality")}`;
       damageStats.push(adText);
     }
-    // One line per stat, always in this order: AP (and AD), ability haste, move speed, gold.
-    const statLines = damageStats.map((text) => `<span class="calc-stat">${text}</span>`);
-    // Ability haste and the cooldown reduction it works out to: haste / (100 + haste).
-    statLines.push(`<span class="calc-stat" title="Ability haste (cooldown reduction)">${statIcon("ability_haste")}${build.abilityHaste} AH`
-      + ` (${(build.abilityHaste / (100 + build.abilityHaste) * 100).toFixed(0)}% CDR)</span>`);
-    // Move speed before → once the combo connects (Cosmic Drive, Crimson Lucidity, speed keystones); one number when equal.
+    // Line 1: damage stat(s), then ability haste. The cooldown reduction it works out to, haste / (100 + haste),
+    // is in the tooltip: AP, pen and the CDR text together are wider than the stat box.
+    const cooldownReductionPercent = (build.abilityHaste / (100 + build.abilityHaste) * 100).toFixed(0);
+    const damageAndHasteLine = damageStats.map((text) => `<span class="calc-stat">${text}</span>`).join("")
+      + `<span class="calc-stat" title="${build.abilityHaste} ability haste = ${cooldownReductionPercent}% cooldown reduction">`
+      + `${statIcon("ability_haste")}${build.abilityHaste} AH</span>`;
+    // Line 2: total health at this level (base + items), then move speed before → once the combo connects
+    // (Cosmic Drive, Crimson Lucidity, speed keystones); one number when equal.
+    const totalHealth = baseHealthAtLevel(expectedGold?.champion_stats?.[calcState.champ], championLevel) + build.bonusHealth;
+    let healthAndSpeedLine = `<span class="calc-stat" title="Health at level ${championLevel} (base + items)">${statIcon("health")}${totalHealth.toFixed(0)} HP</span>`;
     if (build.moveSpeed) {
       const speedBefore = build.moveSpeedBeforeFirstAbility.toFixed(0);
       const speedAfter = build.moveSpeed.toFixed(0);
-      statLines.push(speedBefore === speedAfter
+      healthAndSpeedLine += speedBefore === speedAfter
         ? `<span class="calc-stat" title="Move speed">${statIcon("movement_speed")}${speedAfter} MS</span>`
-        : `<span class="calc-stat" title="Move speed, then once the combo connects (Cosmic Drive, Crimson Lucidity, Fleet Footwork, Stormraider's Surge)">${statIcon("movement_speed")}${speedBefore} → ${speedAfter} MS</span>`);
+        : `<span class="calc-stat" title="Move speed, then once the combo connects (Cosmic Drive, Crimson Lucidity, Fleet Footwork, Stormraider's Surge)">${statIcon("movement_speed")}${speedBefore} → ${speedAfter} MS</span>`;
     }
-    statLines.push(`<span class="calc-stat" title="Build price">${statIcon("gold", "svg")}${Math.round(build.cost).toLocaleString("en-US")}</span>`
-      + goldWarning(names, championLevel, true));
-    const goldLine = statLines.pop();
-    return `<div class="calc-stat-box tabular">${statLines.map((line) => `<div class="calc-stat-line">${line}</div>`).join("")}`
+    // Line 3: build price and how it compares with a typical player's gold.
+    const goldLine = `<span class="calc-stat" title="Build price">${statIcon("gold", "svg")}${Math.round(build.cost).toLocaleString("en-US")}</span>`
+      + goldWarning(names, championLevel, true);
+    return `<div class="calc-stat-box tabular"><div class="calc-stat-line">${damageAndHasteLine}</div>`
+      + `<div class="calc-stat-line">${healthAndSpeedLine}</div>`
       + `<div class="calc-stat-line calc-gold-line">${goldLine}</div></div>`;
   }
 
