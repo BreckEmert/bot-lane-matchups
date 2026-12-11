@@ -40,12 +40,19 @@
   const PASSIVE_SHOTS_COUNT_AS_ATTACKS = new Set(["Lucian"]);
   // Abilities with no damage row that still trigger the on-hit passive, so they stay in the combo (Lucian's E dash).
   const DAMAGELESS_PASSIVE_TRIGGERS = { "Lucian": ["E"] };
-  // Attack hits in the combo for Press the Attack: typed attacks plus any passive second shots.
+  // Attack hits in the combo for Press the Attack: typed attacks plus any passive second shots and abilities
+  // that are attacks (ATTACK_HITS_BY_ABILITY, defined below).
   function attackHitCount(champ, combo) {
     const onHit = ON_HIT_PASSIVES[champ];
     let hitCount = 0;
+    const castCountByAbility = {};
     combo.forEach((token, position) => {
-      if (token !== ATTACK_TOKEN) return;
+      if (token !== ATTACK_TOKEN) {
+        const cast = castCountByAbility[token] || 0;
+        castCountByAbility[token] = cast + 1;
+        hitCount += ATTACK_HITS_BY_ABILITY[`${champ}|${castRowAbility(champ, token, cast)}`] || 0;
+        return;
+      }
       hitCount += 1;
       if (PASSIVE_SHOTS_COUNT_AS_ATTACKS.has(champ) && onHitApplies(onHit, combo, position)) hitCount += 1;
     });
@@ -67,6 +74,7 @@
     "Zaahen": { K: "Q", N: "E" },
   };
   // Abilities whose every second cast in a combo is a recast with its own row (Zaahen's Q: the knock-up attack).
+  // castRowAbility (below) picks the row for a cast.
   const RECAST_ROWS = { "Zaahen|Q": "K" };
   // A second row that lands with every cast, for an ability that deals two damage types (Fizz's Q:
   // magic plus 100% AD physical).
@@ -87,7 +95,22 @@
   // (+ 0% − 24% with Infinity Edge) based on critical strike chance", read here as linear in crit chance.
   const INFINITY_EDGE = "Infinity Edge";
   // Added to the hit's AD ratio (Headshot: 60-80% AD, plus up to 80% (104% with IE) more).
-  const CRIT_CHANCE_AD_RATIO = { "Caitlyn|P": { perCritChance: 0.80, withInfinityEdge: 0.24 } };
+  // Zaahen's Q: each of its two strikes "can critically strike for (50% + 15%) AD bonus physical damage",
+  // so the expected extra is crit chance × 2 × 50% (+ 2 × 15% with IE) of AD.
+  const CRIT_CHANCE_AD_RATIO = {
+    "Caitlyn|P": { perCritChance: 0.80, withInfinityEdge: 0.24 },
+    "Zaahen|Q": { perCritChance: 1.00, withInfinityEdge: 0.30 },
+  };
+  // Abilities that are basic attacks: how many attack hits they land (Zaahen's Q strikes twice, its recast
+  // once). They count toward Press the Attack and Hail of Blades, stack Conqueror like attacks, and a plain
+  // attack part (ATTACK_PART_CRITS: the recast's 100% AD) crits like any attack.
+  const ATTACK_HITS_BY_ABILITY = { "Zaahen|Q": 2, "Zaahen|K": 1 };
+  const ATTACK_PART_CRITS = new Set(["Zaahen|K"]);
+  // The row a cast plays: every second cast of a recast ability uses the recast's row.
+  const castRowAbility = (champ, token, cast) => {
+    const recastAbility = RECAST_ROWS[`${champ}|${token}`];
+    return recastAbility && cast % 2 === 1 ? recastAbility : token;
+  };
   // Multiplies the whole hit.
   const CRIT_CHANCE_DAMAGE_INCREASE = {
     "Caitlyn|R": { perCritChance: 0.30, withInfinityEdge: 0.09 },
@@ -312,6 +335,7 @@
   const GRASP_OF_THE_UNDYING = "Grasp of the Undying";
   const AFTERSHOCK = "Aftershock";
   const FIRST_STRIKE = "First Strike";
+  const CONQUEROR = "Conqueror";
   // Keystone damage from the League wiki (2026-12, endpoints by level, interpolated linearly like PTA).
   // Each counts procs from its control unless noted; ratios are percents; "adaptive" follows the build's
   // larger stat (AP on a tie). Comet is priced at max travel distance (30-220 + 20% bonus AD + 10% AP).
@@ -351,6 +375,14 @@
     // 3.5% (melee) or 1.4% (ranged) of own max health, magic.
     [GRASP_OF_THE_UNDYING]: { label: "Grasp procs", maxHealthPercent: 3.5, rangedMaxHealthPercent: 1.4, damageType: "magic", choices: [0, 1], default: 1, display: "buttons" },
     [AFTERSHOCK]: { label: "Aftershock procs", damageAtLevel1: 25, damageAtLevel18: 120, bonusHealthPercent: 8, damageType: "magic", choices: [0, 1], default: 1, display: "buttons" },
+    // No damage of its own: each stack gives 1.08-2.56 bonus AD or 1.8-4.26 AP (adaptive), up to 12. An attack
+    // adds 2 stacks (1 ranged), an ability 2. The control sets the stacks held when the combo starts; the
+    // combo then builds them hit by hit, each hit landing with the stacks before it.
+    [CONQUEROR]: {
+      label: "Conqueror stacks at combo start", choices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], default: 0,
+      stackingAdaptive: { adAtLevel1: 1.08, adAtLevel18: 2.56, apAtLevel1: 1.8, apAtLevel18: 4.26, maxStacks: 12,
+        stacksPerAttack: 2, rangedStacksPerAttack: 1, stacksPerAbility: 2 },
+    },
   };
   // Timing the combo "as fast as possible" for the Comet / Aery proc estimate. Each typed action takes
   // COMBO_SECONDS_PER_ACTION; channels and long casts take longer and land their damage partway (wiki cast
@@ -370,10 +402,10 @@
   // Attack range above this is ranged (Grasp and Lethal Tempo use their ranged values).
   const MELEE_MAX_ATTACK_RANGE = 300;
   // Only one keystone can be taken. "None" stands for keystones that neither deal damage nor speed you up
-  // (Conqueror, Glacial Augment, Guardian...).
+  // (Glacial Augment, Guardian...).
   const NO_KEYSTONE = "None";
   const DAMAGING_KEYSTONES = [ARCANE_COMET, DEATHFIRE_TOUCH, PRESS_THE_ATTACK, ELECTROCUTE, SUMMON_AERY, DARK_HARVEST,
-    HAIL_OF_BLADES, LETHAL_TEMPO, FIRST_STRIKE, GRASP_OF_THE_UNDYING, AFTERSHOCK];
+    HAIL_OF_BLADES, LETHAL_TEMPO, CONQUEROR, FIRST_STRIKE, GRASP_OF_THE_UNDYING, AFTERSHOCK];
   // Keystones that deal no damage but speed you up during the combo (wiki, 2026-12): Fleet Footwork's
   // energized attack +20% melee / 15% ranged for 1 s (needs an attack in the combo); Stormraider's Surge
   // (Phase Rush's replacement) +48% melee / 36% ranged for 4 s once you deal 25% of the target's max health
@@ -431,6 +463,9 @@
   const MOVE_SPEED_SECOND_CAP_RATIO = 0.5;
   // Speed that starts once the first ability has hit (Cosmic Drive's Spelldance).
   const ITEM_MOVE_SPEED_AFTER_FIRST_ABILITY = { "Cosmic Drive": 20 };
+  // Black Cleaver's Fervor: dealing physical damage gives 20 (melee) / 10 (ranged) move speed for 2 s. Counted
+  // with the speed after the first ability, as the combo's first hit sets it off.
+  const ITEM_FLAT_MOVE_SPEED_AFTER_PHYSICAL_HIT = { "Black Cleaver": { melee: 20, ranged: 10 } };
   const MEJAIS = "Mejai's Soulstealer";
   const MEJAIS_SPEED_STACKS = 10;
   const MEJAIS_SPEED_PERCENT = 0.10;
@@ -493,6 +528,8 @@
       speedAfterFirstAbility += ITEM_MOVE_SPEED_AFTER_FIRST_ABILITY[item.Item] || 0;
       const percentAfterAbility = ITEM_PERCENT_MOVE_SPEED_AFTER_FIRST_ABILITY[item.Item];
       if (percentAfterAbility) percentSpeedAfterFirstAbility += isRanged ? percentAfterAbility.ranged : percentAfterAbility.melee;
+      const flatAfterPhysicalHit = ITEM_FLAT_MOVE_SPEED_AFTER_PHYSICAL_HIT[item.Item];
+      if (flatAfterPhysicalHit) speedAfterFirstAbility += isRanged ? flatAfterPhysicalHit.ranged : flatAfterPhysicalHit.melee;
     }
     return {
       before: softCappedMoveSpeed((baseMoveSpeed + flatSpeed) * (1 + percentSpeed)),
@@ -608,8 +645,15 @@
     if (Array.isArray(multiplier)) return multiplier[cast] ?? 1;
     return multiplier ?? 1;
   }
-  // Physical when bonus AD is the larger stat, magic otherwise (magic on a tie, as runes resolve it).
-  const adaptiveDamageType = (build) => (build.bonusAd > build.ap * build.apMult ? "physical" : "magic");
+  // Physical when bonus AD is the larger stat, magic when AP is. On a tie (no items) the champion's own
+  // adaptive type decides, read here as physical when most of its ability rows deal physical damage.
+  function adaptiveDamageType(build, champ) {
+    const apTotal = build.ap * build.apMult;
+    if (build.bonusAd !== apTotal) return build.bonusAd > apTotal ? "physical" : "magic";
+    const rows = abilityRowsByChampion[champ] || [];
+    const physicalRows = rows.filter((row) => row.damageType === "physical").length;
+    return physicalRows * 2 > rows.length ? "physical" : "magic";
+  }
   const formatCount = (count) => String(Number(count.toPrecision(6)));
 
   // Each hit of the combo in order: [label, damageType, damage, shredParts].
@@ -617,22 +661,42 @@
   // shredParts: [[damage, shred stacks on the target when it lands], ...] — Vile Decay stacks on magic rows,
   // Carve stacks on physical rows.
   // comboState receives vileDecayStacks and carveStacks, the stacks left once the combo ends.
-  // passiveStacksAtStart: stacks of a STACKING_AD_PASSIVES passive held when the combo begins.
+  // stackingStarts: { passiveStacksAtStart, stackingKeystone } — stacks of a STACKING_AD_PASSIVES passive held
+  // when the combo begins, and Conqueror ({ ...stackingAdaptive, stacksAtStart, isRanged }) when taken.
   function* walkCombo(champ, combo, ranks, championLevel, build, abilityMultipliers, pressTheAttack, abilityAmps = {}, comboState = {},
-    passiveStacksAtStart = 0) {
+    stackingStarts = {}) {
     let bonusAd = build.bonusAd;
     let totalAd = estimateBaseAd(build.cost) + bonusAd;
+    // Conqueror: adaptive AD or AP per stack; attacks and abilities add stacks as they land.
+    const conqueror = stackingStarts.stackingKeystone;
+    let conquerorStacks = conqueror ? Math.min(conqueror.stacksAtStart, conqueror.maxStacks) : 0;
+    const conquerorGivesAd = conqueror && adaptiveDamageType(build, champ) === "physical";
+    const conquerorStat = () => (conqueror && conquerorStacks ? conquerorStacks * (conquerorGivesAd
+      ? interpolateByLevel(conqueror.adAtLevel1, conqueror.adAtLevel18, championLevel)
+      : interpolateByLevel(conqueror.apAtLevel1, conqueror.apAtLevel18, championLevel)) : 0);
+    const addConquerorStacks = (attackHits) => {
+      if (!conqueror) return;
+      const gained = attackHits
+        ? attackHits * (conqueror.isRanged ? conqueror.rangedStacksPerAttack : conqueror.stacksPerAttack) : conqueror.stacksPerAbility;
+      conquerorStacks = Math.min(conquerorStacks + gained, conqueror.maxStacks);
+    };
     // Determination-style passives: bonus AD from the stacks held, a stack added after each attack or ability.
     const stackingAd = STACKING_AD_PASSIVES[champ];
-    let passiveStacks = stackingAd ? Math.min(passiveStacksAtStart, stackingAd.maxStacks) : 0;
-    const passiveBonusAd = () => {
+    let passiveStacks = stackingAd ? Math.min(stackingStarts.passiveStacksAtStart || 0, stackingAd.maxStacks) : 0;
+    // adBeforePassive: the hit's AD with Conqueror's, which the % AD passive scales from.
+    const passiveBonusAd = (adBeforePassive) => {
       if (!stackingAd || !passiveStacks) return 0;
       const perStack = interpolateByLevel(stackingAd.perStackAtLevel1, stackingAd.perStackAtLevel18, championLevel);
       const multiplier = passiveStacks >= stackingAd.maxStacks ? stackingAd.fullStacksMultiplier : 1;
-      return totalAd * perStack * passiveStacks * multiplier;
+      return adBeforePassive * perStack * passiveStacks * multiplier;
     };
-    const passiveNote = () => (stackingAd ? ` (${stackingAd.name} ${passiveStacks})` : "");
-    const addPassiveStack = () => { if (stackingAd) passiveStacks = Math.min(passiveStacks + 1, stackingAd.maxStacks); };
+    const passiveNote = () => (stackingAd ? ` (${stackingAd.name} ${passiveStacks})` : "")
+      + (conqueror ? ` (Conqueror ${conquerorStacks})` : "");
+    // After each attack or ability: the passive's stack, and Conqueror's (attackHits 0 for a plain ability).
+    const addPassiveStack = (attackHits = 0) => {
+      if (stackingAd) passiveStacks = Math.min(passiveStacks + 1, stackingAd.maxStacks);
+      addConquerorStacks(attackHits);
+    };
     const onHit = ON_HIT_PASSIVES[champ];
     let attacksSoFar = 0;
     let pressTheAttackProcced = false;
@@ -641,7 +705,7 @@
     function* pressTheAttackProc() {
       if (!pressTheAttack || pressTheAttackProcced || attacksSoFar < PTA_ATTACKS_REQUIRED) return;
       pressTheAttackProcced = true;
-      yield hitRow("Press the Attack", adaptiveDamageType(build),
+      yield hitRow("Press the Attack", adaptiveDamageType(build, champ),
         interpolateByLevel(PTA_DAMAGE_AT_LEVEL_1, PTA_DAMAGE_AT_LEVEL_18, championLevel), 1, false);
       amp = 1 + PTA_DAMAGE_AMP;
     }
@@ -699,11 +763,14 @@
     };
     for (let position = 0; position < combo.length; position++) {
       const token = combo[position];
-      const apTotal = abilityHasHit ? build.ap * build.apMult : build.apBeforeFirstAbility * build.apMultBeforeBurn;
-      // This hit's AD, with the stacking passive's bonus AD at the stacks held as it lands.
-      const passiveAd = passiveBonusAd();
-      const hitTotalAd = totalAd + passiveAd;
-      const hitBonusAd = bonusAd + passiveAd;
+      // This hit's AP and AD, with Conqueror and the stacking passive at the stacks held as it lands.
+      const conquerorAp = conquerorGivesAd ? 0 : conquerorStat();
+      const conquerorAd = conquerorGivesAd ? conquerorStat() : 0;
+      const apTotal = (abilityHasHit ? build.ap * build.apMult : build.apBeforeFirstAbility * build.apMultBeforeBurn)
+        + conquerorAp * (abilityHasHit ? build.apMult : build.apMultBeforeBurn);
+      const passiveAd = passiveBonusAd(totalAd + conquerorAd);
+      const hitTotalAd = totalAd + conquerorAd + passiveAd;
+      const hitBonusAd = bonusAd + conquerorAd + passiveAd;
       if (token === ATTACK_TOKEN) {
         attacksSoFar += 1;
         yield hitRow((build.basicDamageMult !== 1 ? `Basic attack (Hexoptics ×${formatCount(build.basicDamageMult)})` : "Basic attack") + passiveNote(),
@@ -738,7 +805,7 @@
         yield* pressTheAttackProc();
         const detonation = stackCharge();
         if (detonation) yield detonation;
-        addPassiveStack();
+        addPassiveStack(1);
         continue;
       }
       const rank = rankFor(token, ranks, championLevel);
@@ -752,8 +819,7 @@
       }
       const cast = castCountByAbility[token] || 0;
       // Every second cast of a recast ability uses the recast's row (Zaahen's Q: the knock-up attack).
-      const recastAbility = RECAST_ROWS[`${champ}|${token}`];
-      const rowAbility = recastAbility && cast % 2 === 1 ? recastAbility : token;
+      const rowAbility = castRowAbility(champ, token, cast);
       const row = getAbilityRow(champ, rowAbility, rank);
       if (!row) continue;
       castCountByAbility[token] = cast + 1;
@@ -761,6 +827,20 @@
       let label = `${ABILITY_DISPLAY_NAMES[`${champ}|${rowAbility}`] || rowAbility} (rank ${rank})${passiveNote()}`;
       if (count !== 1) label += ` ×${formatCount(count)}`;
       let hit = abilityDamage(row, apTotal, hitTotalAd, hitBonusAd) * count;
+      // Abilities that are attacks: their strikes crit (Zaahen's Q for 50% AD each, its recast's attack as usual).
+      const rowKey = `${champ}|${rowAbility}`;
+      const abilityCritAdRatio = CRIT_CHANCE_AD_RATIO[rowKey];
+      if (abilityCritAdRatio && build.critChance) {
+        const critBonus = critChanceScaling(abilityCritAdRatio, build) * hitTotalAd * count;
+        hit += critBonus;
+        label += ` (+${critBonus.toFixed(1)} from crit chance)`;
+      }
+      if (ATTACK_PART_CRITS.has(rowKey) && build.critChance) {
+        const critBonus = (critExpectation(build) - 1) * hitTotalAd * count;
+        hit += critBonus;
+        label += ` (+${critBonus.toFixed(1)} from crit chance)`;
+      }
+      const attackHits = ATTACK_HITS_BY_ABILITY[rowKey] || 0;
       const critIncrease = CRIT_CHANCE_DAMAGE_INCREASE[`${champ}|${token}`];
       if (critIncrease && build.critChance) {
         const increase = critChanceScaling(critIncrease, build);
@@ -773,13 +853,18 @@
         label += ` (${ampNote} ×${formatCount(abilityAmp)})`;
       }
       abilityHasHit = true;
-      addPassiveStack();
+      addPassiveStack(attackHits);
       if (charge && token === charge.ability) {
         if (pendingCharge) yield detonateCharge();   // a recast sets off the old charge first
         pendingCharge = { label, damageType: row.damageType, hit, stacks: 0 };
         continue;
       }
       yield hitRow(label, row.damageType, hit * amp, count, true);
+      if (attackHits) {
+        // An ability that is an attack counts its strikes toward Press the Attack's three.
+        attacksSoFar += attackHits;
+        yield* pressTheAttackProc();
+      }
       const companionAbility = COMPANION_HITS[`${champ}|${token}`];
       const companionRow = companionAbility ? getAbilityRow(champ, companionAbility, rank) : null;
       if (companionRow) {
@@ -807,7 +892,7 @@
         let perUnit = spec.flat + spec.ratio * apTotal + (spec.bonusAdRatio || 0) * bonusAd
           + (spec.bonusHealthRatio || 0) * build.bonusHealth + (spec.bonusAttackSpeedRatio || 0) * build.bonusAttackSpeed;
         if (spec.critScaledFlat) perUnit += spec.critScaledFlat * critChanceScaling(spec.critScaling, build);
-        const damageType = spec.damageType === "adaptive" ? adaptiveDamageType(build) : spec.damageType || "magic";
+        const damageType = spec.damageType === "adaptive" ? adaptiveDamageType(build, champ) : spec.damageType || "magic";
         yield [`${spec.label} ×${formatCount(spec.count)}`, damageType, perUnit * spec.count, null, spec.count, spec];
         continue;
       }
@@ -836,7 +921,7 @@
     const damageByShredStacks = { magic: magicByVileDecayStacks, physical: physicalByCarveStacks };
     const comboState = {};
     for (const [, damageType, damage, shredParts] of walkCombo(setup.champ, setup.combo, setup.ranks, setup.championLevel, build,
-      setup.abilityMultipliers, setup.pressTheAttack, setup.abilityAmps, comboState, setup.passiveStacksAtStart)) {
+      setup.abilityMultipliers, setup.pressTheAttack, setup.abilityAmps, comboState, setup)) {
       pools[damageType] += damage;
       for (const [partDamage, stacks] of shredParts || []) damageByShredStacks[damageType][stacks] += partDamage;
     }
@@ -1063,7 +1148,7 @@
   function breakdown(setup, build, resist) {
     const rows = [];
     for (const [label, damageType, damage] of walkCombo(setup.champ, setup.combo, setup.ranks, setup.championLevel, build,
-      setup.abilityMultipliers, setup.pressTheAttack, setup.abilityAmps, {}, setup.passiveStacksAtStart)) {
+      setup.abilityMultipliers, setup.pressTheAttack, setup.abilityAmps, {}, setup)) {
       rows.push([label, damageType, damage]);
     }
     const procAmpNote = setup.procAmp !== 1 ? " (Press the Attack)" : "";
@@ -1446,7 +1531,11 @@
     const championStats = expectedGold?.champion_stats?.[champ];
     const isRanged = (championStats?.attack_range || 0) > MELEE_MAX_ATTACK_RANGE;
     const keystoneRune = RUNE_OPTIONS[calcState.keystone];
-    if (keystoneRune) {
+    let stackingKeystone = null;   // Conqueror: no damage row, it raises AD/AP inside the combo
+    if (keystoneRune?.stackingAdaptive) {
+      const stacksAtStart = Math.min(calcState.runes[calcState.keystone] ?? keystoneRune.default, Math.max(...keystoneRune.choices));
+      stackingKeystone = { ...keystoneRune.stackingAdaptive, stacksAtStart, isRanged };
+    } else if (keystoneRune) {
       const runeName = calcState.keystone;
       const chosenCount = keystoneRune.choices
         ? Math.min(calcState.runes[runeName] ?? keystoneRune.default, Math.max(...keystoneRune.choices)) : 0;
@@ -1467,7 +1556,7 @@
         spec.flat = keystoneRune.flatDamage + keystoneRune.damagePerSoul * chosenCount;
         spec.label = `${runeName} (${chosenCount} souls)`;
       } else if (keystoneRune.empoweredAttacks) {
-        spec.count = Math.min(keystoneRune.empoweredAttacks, combo.filter((token) => token === ATTACK_TOKEN).length);
+        spec.count = Math.min(keystoneRune.empoweredAttacks, attackHitCount(champ, combo));
         spec.label = `${runeName} (first ${keystoneRune.empoweredAttacks} attacks)`;
       } else if (keystoneRune.fullStackAttackSpeed) {
         // The bolt grows 1% per 1% bonus attack speed: the rune's own stacks here, the items' in extraHits.
@@ -1490,7 +1579,7 @@
     }
     const firstStrikeMult = calcState.keystone === FIRST_STRIKE ? 1 + FIRST_STRIKE_DAMAGE_AMP : 1;
     const keystoneSpeed = KEYSTONE_MOVE_SPEED[calcState.keystone];
-    const keystoneSpeedPercent = keystoneSpeed && (!keystoneSpeed.needsAttack || combo.includes(ATTACK_TOKEN))
+    const keystoneSpeedPercent = keystoneSpeed && (!keystoneSpeed.needsAttack || attackHitCount(champ, combo) > 0)
       ? (isRanged ? keystoneSpeed.ranged : keystoneSpeed.melee) : 0;
     const baseMoveSpeed = expectedGold?.champion_move_speed?.[champ] || 0;
     // Press the Attack's +8% also covers item and rune procs, which are counted outside the combo order:
@@ -1499,7 +1588,8 @@
     const pressTheAttack = calcState.keystone === PRESS_THE_ATTACK;
     const procAmp = pressTheAttack && attacksInCombo >= PTA_ATTACKS_REQUIRED ? 1 + PTA_DAMAGE_AMP : 1;
     return { champ, combo, typedCombo, ranks, championLevel, abilityMultipliers, abilityAmps, extraHitSpecs, bonusPercentPen, bonusPercentArmorPen,
-      championApBonus, baseMoveSpeed, procAmp, pressTheAttack, firstStrikeMult, isRanged, keystoneSpeedPercent, passiveStacksAtStart };
+      championApBonus, baseMoveSpeed, procAmp, pressTheAttack, firstStrikeMult, isRanged, keystoneSpeedPercent, passiveStacksAtStart,
+      stackingKeystone };
   }
 
   const selectedItemNames = () => (calcState.mode === MODE_BUILDS
@@ -1608,7 +1698,7 @@
   }
   // A keystone's rune icon from keystone-icons/ ("Press the Attack" -> press_the_attack.webp); None has none.
   const keystoneIcon = (keystone) => (PICKABLE_KEYSTONES.includes(keystone)
-    ? `<img class="calc-keystone-icon" src="keystone-icons/${keystone.toLowerCase().replace(/'/g, "").replace(/ /g, "_")}.webp" alt="" aria-hidden="true">` : "");
+    ? `<img class="calc-keystone-icon" src="keystone-icons/${keystone.toLowerCase().replace(/'/g, "").replace(/ /g, "_")}.webp" alt="" aria-hidden="true" onerror="this.remove()">` : "");
 
   // Five or more choices: a slider across the column that steps from one choice to the next, with a tick
   // per choice. It moves by index; data-choices maps the index back to the choice.
