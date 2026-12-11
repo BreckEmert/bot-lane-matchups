@@ -1,0 +1,268 @@
+"use strict";
+// Runes + Starting Items page. Reads loadouts.json (pipeline/export_loadouts.py) and shows, for one
+// champion in one role, how each keystone, minor rune, stat shard and starting-item set moves the
+// result against the average choice, with the pipeline's controls held fixed.
+// Shares the counter sheet's helpers (plotSvg, axisSvg, formatSigned, ...) from index.html.
+(() => {
+  const ROLE_LABELS = { TOP: "Top", JUNGLE: "Jungle", MIDDLE: "Mid", BOTTOM: "ADC", UTILITY: "Support" };
+  const SHARD_SLOT_LABELS = { shard_offense: "Offense row", shard_flex: "Flex row", shard_defense: "Defense row" };
+  const STORAGE_KEY = "loadouts-state-v1";
+  const MIN_SHOWN_PICK_SHARE = 0.01;
+  const PAGE_TITLE ="Runes + Starting Items";
+  const PAGE_DEK = "Which runes and starting items win, champion by champion. Each choice is compared with the average choice, holding the lane opponent, the rest of the rune page, patch, region, role assignment and champion experience fixed.";
+  // Columns of an option row in loadouts.json.
+  const COLUMN = { id: 0, games: 1, winRate: 2, winEdge: 3, winLow: 4, winHigh: 5, goldGames: 6, meanGold: 7, goldEdge: 8, goldLow: 9, goldHigh: 10 };
+
+  const loadoutState = { role: "TOP", championByRole: {}, metric: "win", versus: "any", search: "" };
+  let loadoutData = null;
+  let loadPromise = null;
+
+  const pageRoot = () => document.getElementById("loadouts");
+  const pageButton = document.getElementById("loadouts-switch");
+  const sheetSwitchElement = document.getElementById("sheet-switch");
+  const counterSections = () => ["filters", "app", "method", "status-line"].map((id) => document.getElementById(id));
+
+  function restoreState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (saved) Object.assign(loadoutState, saved, { search: "" });
+    } catch (error) { /* unreadable saved state: start from the defaults */ }
+  }
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(loadoutState)); } catch (error) { /* storage unavailable */ }
+  }
+
+  function loadData() {
+    if (!loadPromise) {
+      loadPromise = fetch("loadouts.json?v=2026-12-11a").then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      }).then((json) => { loadoutData = json; });
+    }
+    return loadPromise;
+  }
+
+  // ---------------------------------------------------------------- lookups
+  const rolePages = () => loadoutData.positions[loadoutState.role] || [];
+  function currentPage() {
+    const pages = rolePages();
+    return pages.find((page) => page.id === loadoutState.championByRole[loadoutState.role]) || pages[0];
+  }
+  const championNameOf = (championId) => (loadoutData.champions[championId] || { name: `Champion ${championId}` }).name;
+  const runeNameOf = (runeId) => (loadoutData.runes[runeId] || { name: `Rune ${runeId}` }).name;
+  const runeIcon = (runeId) => `<img src="rune-icons/${runeId}.png" alt="" width="26" height="26" loading="lazy">`;
+
+  function startSetLabel(startSet) {
+    if (!startSet) return { icons: "", text: "Nothing bought" };
+    const countByItem = new Map();
+    for (const itemId of startSet.split(",")) countByItem.set(itemId, (countByItem.get(itemId) || 0) + 1);
+    const icons = [...countByItem.keys()].map((itemId) => `<img src="item-icons/${itemId}.png" alt="" width="26" height="26" loading="lazy">`).join("");
+    const text = [...countByItem.entries()].map(([itemId, count]) => {
+      const itemName = (loadoutData.items[itemId] || { name: `Item ${itemId}` }).name;
+      return count > 1 ? `${count}× ${itemName}` : itemName;
+    }).join(" + ");
+    return { icons: `<span class="loadout-item-set">${icons}</span>`, text };
+  }
+
+  // ---------------------------------------------------------------- tables
+  const isGold = () => loadoutState.metric === "gold";
+  const edgeOf = (row) => (isGold()
+    ? { edge: row[COLUMN.goldEdge], edgeLow: row[COLUMN.goldLow], edgeHigh: row[COLUMN.goldHigh] }
+    : { edge: row[COLUMN.winEdge], edgeLow: row[COLUMN.winLow], edgeHigh: row[COLUMN.winHigh] });
+  const gamesOf = (row) => (isGold() ? row[COLUMN.goldGames] : row[COLUMN.games]);
+
+  // One table of options. `groups` is [{ title, rows }]; each group is its own comparison set, so
+  // pick share is within the group. `optionCell(row)` returns the icon + name cell's inner HTML.
+  function optionTable(groups, optionCell, optionHeader) {
+    const decimals = isGold() ? 0 : 1;
+    const shownGroups = groups.map((group) => {
+      const fittedRows = group.rows.filter((row) => edgeOf(row).edge !== null);
+      const groupGames = fittedRows.reduce((total, row) => total + gamesOf(row), 0);
+      // Fringe options (under 1% of the group's picks) are left out: their rows are all interval.
+      const rows = fittedRows.filter((row) => gamesOf(row) / groupGames >= MIN_SHOWN_PICK_SHARE)
+        .sort((first, second) => edgeOf(second).edge - edgeOf(first).edge);
+      return { title: group.title, rows, groupGames };
+    }).filter((group) => group.rows.length >= 2);
+    const shownRows = shownGroups.flatMap((group) => group.rows);
+    if (!shownRows.length) return `<p class="loadout-section-note">Only one choice has enough games to compare.</p>`;
+    const largest = Math.max(...shownRows.map((row) => Math.max(Math.abs(edgeOf(row).edgeLow), Math.abs(edgeOf(row).edgeHigh))));
+    const limit = niceLimit(largest);
+    const bodyHtml = shownGroups.map((group) => {
+      const { rows, groupGames } = group;
+      const groupRow = group.title ? `<tr class="loadout-group-row"><td colspan="6">${escapeHtml(group.title)}</td></tr>` : "";
+      return groupRow + rows.map((row) => {
+        const edge = edgeOf(row);
+        const rawText = isGold() ? formatSigned(row[COLUMN.meanGold], 0) : formatPercent(row[COLUMN.winRate]);
+        return `<tr>
+          <td><span class="loadout-option">${optionCell(row)}</span></td>
+          <td class="plot-cell">${plotSvg(edge, limit, "edge")}</td>
+          <td class="numeric"><span class="edge-value">${formatSigned(edge.edge, decimals)}</span><span class="interval-text">${formatSigned(edge.edgeLow, decimals)} to ${formatSigned(edge.edgeHigh, decimals)}</span></td>
+          <td class="numeric optional">${rawText}</td>
+          <td class="numeric optional">${formatPercent(gamesOf(row) / groupGames, 0)}</td>
+          <td class="numeric">${formatInteger(gamesOf(row))}</td>
+        </tr>`;
+      }).join("");
+    }).join("");
+    return `<div class="table-wrap"><table>
+      <thead><tr>
+        <th>${optionHeader}</th>
+        <th class="axis-head" aria-label="Adjusted effect chart">${axisSvg(limit, isGold() ? 0 : 1)}</th>
+        <th class="numeric">Adjusted<br>(${isGold() ? "gold" : "pp"})</th>
+        <th class="numeric optional">${isGold() ? "Raw gold<br>diff @14" : "Raw<br>WR"}</th>
+        <th class="numeric optional">Pick<br>share</th>
+        <th class="numeric">Games</th>
+      </tr></thead>
+      <tbody>${bodyHtml}</tbody>
+    </table></div>`;
+  }
+
+  const runeCell = (row) => `${runeIcon(row[COLUMN.id])}${escapeHtml(runeNameOf(row[COLUMN.id]))}`;
+  const startCell = (row) => { const label = startSetLabel(row[COLUMN.id]); return `${label.icons}${escapeHtml(label.text)}`; };
+  const shardCell = (row) => escapeHtml(loadoutData.shards[row[COLUMN.id]] || `Shard ${row[COLUMN.id]}`);
+  const treeNameOf = (treeId) => (loadoutData.trees[treeId] || { name: `Tree ${treeId}` }).name;
+  const groupGamesOf = (group) => group.rows.reduce((total, row) => total + row[COLUMN.games], 0);
+
+  function section(title, note, tableHtml) {
+    return `<div><h3 class="loadout-section-title">${title}</h3><p class="loadout-section-note">${note}</p></div>${tableHtml}`;
+  }
+
+  function renderSheet() {
+    const sheet = document.getElementById("loadout-sheet");
+    const page = currentPage();
+    if (!page) { sheet.innerHTML = `<p class="loading">No champions with enough games in this role yet.</p>`; return; }
+    const versusEntry = loadoutState.versus === "any" ? null : page.versus[loadoutState.versus];
+    const roleLabel = ROLE_LABELS[loadoutState.role];
+    const versusText = versusEntry ? ` vs ${escapeHtml(championNameOf(loadoutState.versus))}` : "";
+    const headGames = versusEntry ? versusEntry.games : page.games;
+    const headWinRate = versusEntry ? versusEntry.win_rate : page.win_rate;
+    const versusIcon = versusEntry ? `<img src="${iconPath(loadoutState.versus)}" alt="" width="60" height="60">` : "";
+    const timelineNote = `Starting items and lane gold come from the ${formatInteger(page.timeline_games)} of this champion's games with a timeline.`;
+    const measureNote = isGold()
+      ? "Gold lead over the lane opponent at 14 minutes, against the average choice."
+      : "Win-rate points against the average choice.";
+
+    const keystoneRows = versusEntry ? versusEntry.keystone : page.keystone;
+    const startRows = versusEntry ? versusEntry.start : page.start;
+    const parts = [`<div class="sheet-head"><span class="duo-icons"><img src="${iconPath(page.id)}" alt="" width="60" height="60">${versusIcon}</span><div>
+        <h2>${escapeHtml(championNameOf(page.id))} ${roleLabel}${versusText}</h2>
+        <p class="sheet-meta">${formatInteger(headGames)} Diamond+ games · ${formatPercent(headWinRate)} win rate</p>
+      </div></div>
+      <div class="legend" aria-label="Legend">
+        <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--good)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--good)"/></svg>Better, 90% interval above zero</span>
+        <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--bad)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--bad)"/></svg>Worse, interval below zero</span>
+        <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--unclear)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--panel)" stroke="var(--unclear)" stroke-width="2"/></svg>Can't tell yet</span>
+        <span class="legend-item">${measureNote}</span>
+      </div>
+      <details class="loadout-controls"><summary>What these numbers are controlled for (${loadoutData.controls.length})</summary>
+        <ul>${loadoutData.controls.map((control) => `<li>${escapeHtml(control)}</li>`).join("")}</ul>
+      </details>`];
+
+    parts.push(section("Keystone", versusEntry
+      ? "Keystones with enough games in this matchup. Each carries its tree's usual minor runes."
+      : "Each keystone carries its tree's usual minor runes, so keystones from different trees compare fairly.",
+    keystoneRows ? optionTable([{ title: "", rows: keystoneRows }], runeCell, "Keystone") : `<p class="loadout-section-note">Not enough games in this matchup to compare keystones.</p>`));
+    parts.push(section("Starting items", timelineNote,
+      startRows ? optionTable([{ title: "", rows: startRows }], startCell, "Starting items") : `<p class="loadout-section-note">Not enough timeline games ${versusEntry ? "in this matchup " : ""}to compare starting items.</p>`));
+
+    if (!versusEntry) {
+      // Trees in order of how often the champion takes them as primary, rows in tree order.
+      const gamesByTree = {};
+      for (const group of page.primary) gamesByTree[group.tree] = Math.max(gamesByTree[group.tree] || 0, groupGamesOf({ rows: group.options }));
+      const primaryGroups = [...page.primary]
+        .sort((first, second) => gamesByTree[second.tree] - gamesByTree[first.tree] || first.row - second.row)
+        .map((group) => ({ title: `${treeNameOf(group.tree)} · row ${group.row}`, rows: group.options }));
+      parts.push(section("Primary tree runes", "Each row of a tree is its own choice: a rune is compared with the others in its row.",
+        optionTable(primaryGroups, runeCell, "Rune")));
+      const secondaryGroups = [...page.secondary].sort((first, second) => groupGamesOf({ rows: second.options }) - groupGamesOf({ rows: first.options }))
+        .map((group) => ({ title: `${treeNameOf(group.tree)} as secondary`, rows: group.options }));
+      parts.push(section("Secondary tree runes", "The runes taken from one secondary tree, compared with each other.",
+        optionTable(secondaryGroups, runeCell, "Rune")));
+      const shardGroups = page.shards.map((group) => ({ title: SHARD_SLOT_LABELS[group.slot] || group.slot, rows: group.options }));
+      parts.push(section("Stat shards", "Each shard row is its own choice.", optionTable(shardGroups, shardCell, "Shard")));
+    }
+    parts.push(`<p class="sheet-foot">${formatInteger(loadoutData.game_count)} Diamond+ games on patches ${escapeHtml(loadoutData.patches.join(", "))}; ${formatInteger(loadoutData.timeline_game_count)} with timelines. Champions need ${formatInteger(loadoutData.thresholds.champion_games)} games in a role, options ${loadoutData.thresholds.option_games}, and a Versus opponent ${loadoutData.thresholds.versus_games}. Every number is shrunk toward zero when games are few. Updated ${escapeHtml(loadoutData.generated_at)} UTC.</p>`);
+    sheet.innerHTML = parts.join("");
+  }
+
+  // ---------------------------------------------------------------- rail
+  function renderRail() {
+    const page = currentPage();
+    document.getElementById("loadout-roles").innerHTML = Object.keys(ROLE_LABELS).map((role) =>
+      `<input type="radio" name="loadout-role" id="loadout-role-${role}" value="${role}"${role === loadoutState.role ? " checked" : ""}><label for="loadout-role-${role}">${ROLE_LABELS[role]}</label>`).join("");
+    document.querySelectorAll('input[name="loadout-metric"]').forEach((input) => { input.checked = input.value === loadoutState.metric; });
+    const opponents = page ? Object.entries(page.versus).sort((first, second) => second[1].games - first[1].games) : [];
+    if (!opponents.some(([championId]) => championId === String(loadoutState.versus))) loadoutState.versus = "any";
+    document.getElementById("loadout-versus").innerHTML = `<option value="any">Any lane opponent</option>` + opponents.map(([championId, entry]) =>
+      `<option value="${championId}"${championId === String(loadoutState.versus) ? " selected" : ""}>${escapeHtml(championNameOf(championId))} (${formatInteger(entry.games)} games)</option>`).join("");
+    const searchText = loadoutState.search.trim().toLowerCase();
+    const shownPages = rolePages().filter((rolePage) => championNameOf(rolePage.id).toLowerCase().includes(searchText));
+    document.getElementById("loadout-count").textContent = `${rolePages().length} champions`;
+    document.getElementById("loadout-grid").innerHTML = shownPages.map((rolePage) =>
+      `<button type="button" class="champion-button" data-champion="${rolePage.id}" aria-pressed="${page && rolePage.id === page.id}" title="${formatInteger(rolePage.games)} games">
+        <img src="${iconPath(rolePage.id)}" alt="" width="44" height="44" loading="lazy"><span>${escapeHtml(championNameOf(rolePage.id))}</span></button>`).join("");
+  }
+
+  function renderPage() {
+    renderRail();
+    renderSheet();
+    saveState();
+  }
+
+  function wireEvents() {
+    const root = pageRoot();
+    root.addEventListener("change", (event) => {
+      if (event.target.name === "loadout-role") { loadoutState.role = event.target.value; loadoutState.versus = "any"; }
+      else if (event.target.name === "loadout-metric") loadoutState.metric = event.target.value;
+      else if (event.target.id === "loadout-versus") loadoutState.versus = event.target.value;
+      else return;
+      renderPage();
+    });
+    root.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-champion]");
+      if (!button) return;
+      loadoutState.championByRole[loadoutState.role] = Number(button.dataset.champion);
+      loadoutState.versus = "any";
+      renderPage();
+    });
+    document.getElementById("loadout-search").addEventListener("input", (event) => {
+      loadoutState.search = event.target.value;
+      renderRail();
+    });
+  }
+
+  // ---------------------------------------------------------------- page switching
+  async function openLoadouts() {
+    document.dispatchEvent(new CustomEvent("page-open", { detail: "loadouts" }));
+    counterSections().forEach((element) => { if (element) element.hidden = true; });
+    pageRoot().hidden = false;
+    pageButton.setAttribute("aria-pressed", "true");
+    sheetSwitchElement.classList.add("is-inactive");
+    document.getElementById("sheet-dek").textContent = PAGE_DEK;
+    document.title = PAGE_TITLE;
+    if (location.hash !== "#runes") history.replaceState(null, "", "#runes");
+    try {
+      await loadData();
+    } catch (error) {
+      document.getElementById("loadout-sheet").innerHTML = `<p class="loading">Couldn't load the rune data (${escapeHtml(error.message)}). Reload the page to try again.</p>`;
+      return;
+    }
+    renderPage();
+  }
+
+  function closeLoadouts() {
+    counterSections().forEach((element) => { if (element) element.hidden = false; });
+    pageRoot().hidden = true;
+    pageButton.setAttribute("aria-pressed", "false");
+    sheetSwitchElement.classList.remove("is-inactive");
+    if (location.hash === "#runes") history.replaceState(null, "", location.pathname + location.search);
+    // The counter sheet's own sync restores its title, dek and pressed tab.
+    if (typeof syncFilterInputs === "function") syncFilterInputs();
+  }
+
+  restoreState();
+  wireEvents();
+  pageButton.addEventListener("click", () => { if (pageRoot().hidden) openLoadouts(); });
+  sheetSwitchElement.addEventListener("click", (event) => { if (event.target.closest("button[data-sheet]") && !pageRoot().hidden) closeLoadouts(); });
+  document.addEventListener("page-open", (event) => { if (event.detail !== "loadouts" && !pageRoot().hidden) closeLoadouts(); });
+  if (location.hash === "#runes") openLoadouts();
+})();

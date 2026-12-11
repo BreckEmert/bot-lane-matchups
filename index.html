@@ -73,27 +73,28 @@ a { color: inherit; }
 .masthead { padding-block: 28px 18px; }
 .masthead-row { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: flex-end; justify-content: space-between; }
 .masthead h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1; }
-/* The two sheet titles are the switch: the current sheet reads as the title, the other as a quieter link. */
-.sheet-switch { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; }
-.sheet-switch button { font: inherit; letter-spacing: inherit; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; font-size: 0.55em; border-bottom: 2px solid transparent; }
-.sheet-switch button:hover { color: var(--ink); border-bottom-color: var(--accent); }
-.sheet-switch button[aria-pressed="true"] { color: var(--ink); font-size: 1em; cursor: default; border-bottom-color: transparent; order: -1; }
-/* While the calculator is open neither sheet title is current, so both read as links. */
-.sheet-switch.is-inactive button[aria-pressed="true"] { color: var(--muted); font-size: 0.55em; cursor: pointer; order: 0; }
+/* The pages are a vertical column of tabs. Similar pages share a row (the counter sheets); the
+   current page reads in full ink with an accent underline, the others as quieter links. */
+.tab-column { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.masthead h1.sheet-switch { font-size: clamp(22px, 3vw, 30px); }
+.sheet-switch { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 22px; }
+.sheet-switch button, .tab-link { font: inherit; letter-spacing: inherit; line-height: 1; color: var(--muted); background: none; border: 0; padding: 2px 0 4px; cursor: pointer; border-bottom: 2px solid transparent; }
+.tab-link { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.01em; font-size: clamp(22px, 3vw, 30px); }
+.sheet-switch button:hover, .tab-link:hover { color: var(--ink); border-bottom-color: var(--accent); }
+.sheet-switch button[aria-pressed="true"], .tab-link[aria-pressed="true"] { color: var(--ink); cursor: default; border-bottom-color: var(--accent); }
+/* While another page is open neither sheet title is current, so both read as links. */
+.sheet-switch.is-inactive button[aria-pressed="true"] { color: var(--muted); cursor: pointer; border-bottom-color: transparent; }
 .sheet-switch.is-inactive button[aria-pressed="true"]:hover { color: var(--ink); border-bottom-color: var(--accent); }
-.dek { color: var(--ink-2); max-width: 62ch; margin-top: 8px; font-size: 15px; }
+.dek { color: var(--ink-2); max-width: 62ch; margin-top: 10px; font-size: 15px; }
 
-/* ---------- build calculator switch: frosted, right-aligned ---------- */
-/* The calculator switch shares the sheet titles' row and baseline, pushed to the right edge. */
+/* ---------- build calculator tab: frosted ---------- */
 .masthead-main { flex: 1 1 100%; min-width: 0; }
-.title-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; }
-.title-row .calc-switch { margin-left: auto; }
 .masthead-row > .status-line { margin-left: auto; justify-content: flex-end; }
 .calc-switch {
   --frost: linear-gradient(100deg, #1d7fd1 0%, #3fb6d9 28%, #7a6cf0 55%, #2bb3a6 78%, #1d7fd1 100%);
   font-family: var(--font-display); font-weight: 700; letter-spacing: 0.02em; line-height: 1;
-  font-size: clamp(24px, 3.2vw, 32px); background: none; border: 0; padding: 2px 0 4px; cursor: pointer;
-  border-bottom: 2px solid transparent; transition: font-size 160ms ease;
+  font-size: clamp(22px, 3vw, 30px); background: none; border: 0; padding: 2px 0 4px; cursor: pointer;
+  border-bottom: 2px solid transparent;
 }
 .calc-switch span {
   background: var(--frost); background-size: 220% 100%;
@@ -101,7 +102,7 @@ a { color: inherit; }
   filter: drop-shadow(0 0 6px rgb(120 190 255 / 0.35));
 }
 .calc-switch:hover { border-bottom-color: #7fc8f0; }
-.calc-switch[aria-pressed="true"] { font-size: clamp(32px, 5vw, 46px); cursor: default; border-bottom-color: transparent; }
+.calc-switch[aria-pressed="true"] { cursor: default; border-bottom-color: #7fc8f0; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .calc-switch { --frost: linear-gradient(100deg, #bfe9ff 0%, #7fd6ff 25%, #c4b5ff 50%, #8ff0e2 75%, #bfe9ff 100%); }
 }
@@ -110,7 +111,20 @@ a { color: inherit; }
   .calc-switch span { animation: frost-shimmer 7s ease-in-out infinite; }
   @keyframes frost-shimmer { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
 }
-@media (max-width: 560px) { .title-row .calc-switch { margin-left: 0; } }
+
+/* ---------- runes + starting items page ---------- */
+.loadout-rail-controls { display: flex; flex-direction: column; gap: 12px; }
+.loadout-rail-controls .segmented { align-self: flex-start; }
+.loadout-rail-controls select { padding: 8px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; width: 100%; }
+.loadout-section-title { font-size: 22px; margin-top: 8px; }
+.loadout-section-note { color: var(--muted); font-size: 12px; margin-top: 2px; max-width: 90ch; }
+.loadout-group-row td { background: var(--grid); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding-block: 4px; }
+.loadout-option { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.loadout-option img { width: 26px; height: 26px; border-radius: 4px; flex: none; }
+.loadout-option .loadout-item-set { display: inline-flex; gap: 3px; }
+.loadout-controls { background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius); padding: 8px 12px; }
+.loadout-controls summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.loadout-controls ul { margin: 8px 0 2px; padding-left: 18px; color: var(--ink-2); font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
 
 /* ---------- build calculator page ---------- */
 .calc-field { display: flex; flex-direction: column; gap: 4px; }
@@ -387,14 +401,15 @@ footer p { max-width: 95ch; }
   <div class="wrap">
     <div class="masthead-row">
       <div class="masthead-main">
-        <p class="eyebrow">Ranked Solo/Duo · bot lane</p>
-        <div class="title-row">
+        <p class="eyebrow">Ranked Solo/Duo · Diamond+</p>
+        <nav class="tab-column" aria-label="Pages">
           <h1 class="sheet-switch" id="sheet-switch">
             <button type="button" data-sheet="support" aria-pressed="true">Support Counter Sheet</button>
             <button type="button" data-sheet="adc" aria-pressed="false">ADC Counter Sheet</button>
           </h1>
           <button type="button" class="calc-switch" id="calc-switch" aria-pressed="false"><span>Build Calculator</span></button>
-        </div>
+          <button type="button" class="tab-link" id="loadouts-switch" aria-pressed="false">Runes + Starting Items</button>
+        </nav>
         <p class="dek" id="sheet-dek">Which support to pick into an enemy ADC. Every number is adjusted for the rest of the draft, the enemy support, autofill, champion experience and elo, and comes with an honest interval.</p>
       </div>
       <div class="status-line" id="status-line"></div>
@@ -492,6 +507,36 @@ footer p { max-width: 95ch; }
       <div id="calc-breakdown-body"></div>
     </details>
     <p class="sheet-foot" id="calc-data-note"></p>
+  </section>
+</main>
+
+<main class="wrap layout" id="loadouts" hidden aria-label="Runes and starting items">
+  <aside class="rail" aria-label="Role and champion">
+    <div class="loadout-rail-controls">
+      <fieldset class="filter-group">
+        <legend class="eyebrow">Role</legend>
+        <div class="segmented" id="loadout-roles"></div>
+      </fieldset>
+      <fieldset class="filter-group">
+        <legend class="eyebrow">Measure</legend>
+        <div class="segmented">
+          <input type="radio" name="loadout-metric" id="loadout-metric-win" value="win" checked><label for="loadout-metric-win">Win rate</label>
+          <input type="radio" name="loadout-metric" id="loadout-metric-gold" value="gold"><label for="loadout-metric-gold">Lane gold@14</label>
+        </div>
+      </fieldset>
+      <label class="calc-field"><span class="eyebrow">Versus</span><select id="loadout-versus"></select></label>
+    </div>
+    <div>
+      <div class="rail-head">
+        <label class="eyebrow" for="loadout-search">Champion</label>
+        <span class="eyebrow" id="loadout-count"></span>
+      </div>
+      <input class="search" id="loadout-search" type="search" placeholder="Search champions" autocomplete="off">
+      <div class="champion-grid" id="loadout-grid" role="group" aria-label="Champion" style="margin-top: 10px;"></div>
+    </div>
+  </aside>
+  <section class="sheet" id="loadout-sheet" aria-live="polite">
+    <p class="loading">Loading rune data…</p>
   </section>
 </main>
 
@@ -1759,7 +1804,7 @@ function syncFilterInputs() {
   document.getElementById("detail-groups").checked = state.detail === "groups";
   elements.sheetSwitch.querySelectorAll("button[data-sheet]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.sheet === state.sheet)));
   // While the Build Calculator is open it owns the description and the tab title.
-  if (!document.getElementById("calculator").hidden) return;
+  if (!document.getElementById("calculator").hidden || !document.getElementById("loadouts").hidden) return;
   elements.sheetDek.textContent = SHEET_DEKS[state.sheet];
   document.title = isAdcSheet() ? "ADC Counter Sheet" : "Support Counter Sheet";
 }
@@ -1992,4 +2037,5 @@ async function boot() {
 }
 boot();
 </script>
-<script src="calculator.js?v=2026-12-10c"></script>
+<script src="calculator.js?v=2026-12-11a"></script>
+<script src="loadouts.js?v=2026-12-11a"></script>

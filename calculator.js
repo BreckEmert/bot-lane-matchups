@@ -2516,6 +2516,8 @@
   const sheetSwitch = document.getElementById("sheet-switch");
 
   async function openCalculator() {
+    // Tells the other pages (Runes + Starting Items) to close before this one takes over.
+    document.dispatchEvent(new CustomEvent("page-open", { detail: "calculator" }));
     counterSheetSections().forEach((element) => { if (element) element.hidden = true; });
     root().hidden = false;
     calculatorButton.setAttribute("aria-pressed", "true");
@@ -2559,5 +2561,6 @@
   calculatorButton.addEventListener("click", () => { if (root().hidden) openCalculator(); });
   // Choosing either counter sheet leaves the calculator (the sheet's own handler switches sheets).
   sheetSwitch.addEventListener("click", (event) => { if (event.target.closest("button[data-sheet]") && !root().hidden) closeCalculator(); });
+  document.addEventListener("page-open", (event) => { if (event.detail !== "calculator" && !root().hidden) closeCalculator(); });
   if (location.hash === "#calculator") openCalculator();
 })();
