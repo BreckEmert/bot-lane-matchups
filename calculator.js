@@ -2524,6 +2524,7 @@
     sheetSwitch.classList.add("is-inactive");
     document.getElementById("sheet-dek").hidden = true;
     document.title = "Build Calculator";
+    document.dispatchEvent(new Event("page-changed"));
     if (location.hash !== "#calculator") history.replaceState(null, "", "#calculator");
     try {
       await loadData();
@@ -2553,6 +2554,7 @@
     if (location.hash === "#calculator") history.replaceState(null, "", location.pathname + location.search);
     // The counter sheet's own render restores its title, dek and pressed tab.
     if (typeof syncFilterInputs === "function") syncFilterInputs();
+    document.dispatchEvent(new Event("page-changed"));
   }
 
   const hadSavedSettings = restoreCalcState();

@@ -75,40 +75,34 @@ a { color: inherit; }
 .masthead h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1; }
 /* The pages are a vertical column of tabs. Similar pages share a row (the counter sheets); the
    current page reads in full ink with an accent underline, the others as quieter links. */
-.tab-column { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.masthead h1.sheet-switch { font-size: clamp(22px, 3vw, 30px); }
-.sheet-switch { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 22px; }
-.sheet-switch button, .tab-link { font: inherit; letter-spacing: inherit; line-height: 1; color: var(--muted); background: none; border: 0; padding: 2px 0 4px; cursor: pointer; border-bottom: 2px solid transparent; }
-.tab-link { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.01em; font-size: clamp(22px, 3vw, 30px); }
-.sheet-switch button:hover, .tab-link:hover { color: var(--ink); border-bottom-color: var(--accent); }
-.sheet-switch button[aria-pressed="true"], .tab-link[aria-pressed="true"] { color: var(--ink); cursor: default; border-bottom-color: var(--accent); }
-/* While another page is open neither sheet title is current, so both read as links. */
-.sheet-switch.is-inactive button[aria-pressed="true"] { color: var(--muted); cursor: pointer; border-bottom-color: transparent; }
-.sheet-switch.is-inactive button[aria-pressed="true"]:hover { color: var(--ink); border-bottom-color: var(--accent); }
-.dek { color: var(--ink-2); max-width: 62ch; margin-top: 10px; font-size: 15px; }
-
-/* ---------- build calculator tab: frosted ---------- */
-.masthead-main { flex: 1 1 100%; min-width: 0; }
-.masthead-row > .status-line { margin-left: auto; justify-content: flex-end; }
-.calc-switch {
-  --frost: linear-gradient(100deg, #1d7fd1 0%, #3fb6d9 28%, #7a6cf0 55%, #2bb3a6 78%, #1d7fd1 100%);
-  font-family: var(--font-display); font-weight: 700; letter-spacing: 0.02em; line-height: 1;
-  font-size: clamp(22px, 3vw, 30px); background: none; border: 0; padding: 2px 0 4px; cursor: pointer;
-  border-bottom: 2px solid transparent;
-}
-.calc-switch span {
+.tab-column { --frost: linear-gradient(100deg, #1d7fd1 0%, #3fb6d9 28%, #7a6cf0 55%, #2bb3a6 78%, #1d7fd1 100%); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.tab-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.tab-link { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.02em; line-height: 1; font-size: clamp(22px, 3vw, 30px); color: var(--muted); background: none; border: 0; padding: 2px 0 4px; cursor: pointer; border-bottom: 2px solid transparent; }
+.tab-link:hover { color: var(--ink); border-bottom-color: var(--accent); }
+/* The page that is open is the frosted one. */
+.tab-link[aria-pressed="true"] { cursor: default; border-bottom-color: transparent; }
+.tab-link[aria-pressed="true"] span {
   background: var(--frost); background-size: 220% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 0 6px rgb(120 190 255 / 0.35));
 }
-.calc-switch:hover { border-bottom-color: #7fc8f0; }
-.calc-switch[aria-pressed="true"] { cursor: default; border-bottom-color: #7fc8f0; }
+/* The counter sheets: small buttons right of the Counters title. */
+.sheet-switch { display: flex; flex-wrap: wrap; background: var(--chip); border-radius: var(--radius); padding: 3px; gap: 3px; }
+.sheet-switch button { font: inherit; font-weight: 500; font-size: 13px; color: var(--ink-2); background: none; border: 0; border-radius: 4px; padding: 5px 12px; cursor: pointer; }
+.sheet-switch button:hover { color: var(--ink); }
+.sheet-switch button[aria-pressed="true"] { background: var(--selected-fill); color: var(--selected-text); cursor: default; }
+/* While another page is open no counter sheet is current. */
+.sheet-switch.is-inactive button[data-sheet][aria-pressed="true"] { background: none; color: var(--ink-2); cursor: pointer; }
+.dek { color: var(--ink-2); max-width: 62ch; margin-top: 10px; font-size: 15px; }
+
+.masthead-main { flex: 1 1 100%; min-width: 0; }
+.masthead-row > .status-line { margin-left: auto; justify-content: flex-end; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .calc-switch { --frost: linear-gradient(100deg, #bfe9ff 0%, #7fd6ff 25%, #c4b5ff 50%, #8ff0e2 75%, #bfe9ff 100%); }
+  :root:not([data-theme="light"]) .tab-column { --frost: linear-gradient(100deg, #bfe9ff 0%, #7fd6ff 25%, #c4b5ff 50%, #8ff0e2 75%, #bfe9ff 100%); }
 }
-:root[data-theme="dark"] .calc-switch { --frost: linear-gradient(100deg, #bfe9ff 0%, #7fd6ff 25%, #c4b5ff 50%, #8ff0e2 75%, #bfe9ff 100%); }
+:root[data-theme="dark"] .tab-column { --frost: linear-gradient(100deg, #bfe9ff 0%, #7fd6ff 25%, #c4b5ff 50%, #8ff0e2 75%, #bfe9ff 100%); }
 @media (prefers-reduced-motion: no-preference) {
-  .calc-switch span { animation: frost-shimmer 7s ease-in-out infinite; }
+  .tab-link[aria-pressed="true"] span { animation: frost-shimmer 7s ease-in-out infinite; }
   @keyframes frost-shimmer { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
 }
 
@@ -116,6 +110,10 @@ a { color: inherit; }
 .loadout-rail-controls { display: flex; flex-direction: column; gap: 12px; }
 .loadout-rail-controls .segmented { align-self: flex-start; }
 .loadout-rail-controls select { padding: 8px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; width: 100%; }
+/* Role picker: Top / Jungle / Mid on the first row, ADC / Support on the second. */
+.segmented.loadout-roles { display: grid; grid-template-columns: repeat(6, auto); }
+.loadout-roles label { text-align: center; grid-column: span 2; }
+.loadout-roles label[for="loadout-role-BOTTOM"], .loadout-roles label[for="loadout-role-UTILITY"] { grid-column: span 3; }
 .loadout-section-title { font-size: 22px; margin-top: 8px; }
 .loadout-section-note { color: var(--muted); font-size: 12px; margin-top: 2px; max-width: 90ch; }
 .loadout-group-row td { background: var(--grid); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding-block: 4px; }
@@ -403,12 +401,16 @@ footer p { max-width: 95ch; }
       <div class="masthead-main">
         <p class="eyebrow">Ranked Solo/Duo · Diamond+</p>
         <nav class="tab-column" aria-label="Pages">
-          <h1 class="sheet-switch" id="sheet-switch">
-            <button type="button" data-sheet="support" aria-pressed="true">Support Counter Sheet</button>
-            <button type="button" data-sheet="adc" aria-pressed="false">ADC Counter Sheet</button>
-          </h1>
-          <button type="button" class="calc-switch" id="calc-switch" aria-pressed="false"><span>Build Calculator</span></button>
-          <button type="button" class="tab-link" id="loadouts-switch" aria-pressed="false">Runes + Starting Items</button>
+          <button type="button" class="tab-link" id="calc-switch" aria-pressed="false"><span>Build Calculator</span></button>
+          <button type="button" class="tab-link" id="loadouts-switch" aria-pressed="false"><span>Runes + Starting Items</span></button>
+          <div class="tab-row">
+            <button type="button" class="tab-link" id="counters-switch" aria-pressed="true"><span>Counters</span></button>
+            <div class="sheet-switch" id="sheet-switch" role="group" aria-label="Counter sheet">
+              <button type="button" data-sheet="support" aria-pressed="true">Support</button>
+              <button type="button" data-sheet="adc" aria-pressed="false">ADC</button>
+              <button type="button" id="top-switch" aria-pressed="false">Top</button>
+            </div>
+          </div>
         </nav>
         <p class="dek" id="sheet-dek">Which support to pick into an enemy ADC. Every number is adjusted for the rest of the draft, the enemy support, autofill, champion experience and elo, and comes with an honest interval.</p>
       </div>
@@ -515,7 +517,7 @@ footer p { max-width: 95ch; }
     <div class="loadout-rail-controls">
       <fieldset class="filter-group">
         <legend class="eyebrow">Role</legend>
-        <div class="segmented" id="loadout-roles"></div>
+        <div class="segmented loadout-roles" id="loadout-roles"></div>
       </fieldset>
       <fieldset class="filter-group">
         <legend class="eyebrow">Measure</legend>
@@ -537,6 +539,28 @@ footer p { max-width: 95ch; }
   </aside>
   <section class="sheet" id="loadout-sheet" aria-live="polite">
     <p class="loading">Loading rune data…</p>
+  </section>
+</main>
+
+<main class="wrap layout" id="top-counters" hidden aria-label="Top lane counters">
+  <aside class="rail" aria-label="Enemy top laner">
+    <div class="loadout-rail-controls">
+      <fieldset class="filter-group">
+        <legend class="eyebrow">Measure</legend>
+        <div class="segmented" id="top-metrics"></div>
+      </fieldset>
+    </div>
+    <div>
+      <div class="rail-head">
+        <label class="eyebrow" for="top-search">Enemy top</label>
+        <span class="eyebrow" id="top-count"></span>
+      </div>
+      <input class="search" id="top-search" type="search" placeholder="Search champions" autocomplete="off">
+      <div class="champion-grid" id="top-grid" role="group" aria-label="Enemy top laner" style="margin-top: 10px;"></div>
+    </div>
+  </aside>
+  <section class="sheet" id="top-sheet" aria-live="polite">
+    <p class="loading">Loading top lane data…</p>
   </section>
 </main>
 
@@ -1804,9 +1828,9 @@ function syncFilterInputs() {
   document.getElementById("detail-groups").checked = state.detail === "groups";
   elements.sheetSwitch.querySelectorAll("button[data-sheet]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.sheet === state.sheet)));
   // While the Build Calculator is open it owns the description and the tab title.
-  if (!document.getElementById("calculator").hidden || !document.getElementById("loadouts").hidden) return;
+  if (openPageId() !== "sheet") return;
   elements.sheetDek.textContent = SHEET_DEKS[state.sheet];
-  document.title = isAdcSheet() ? "ADC Counter Sheet" : "Support Counter Sheet";
+  document.title = isAdcSheet() ? "ADC Counters" : "Support Counters";
 }
 
 function render() {
@@ -1886,6 +1910,31 @@ elements.sheetSwitch.addEventListener("click", (event) => {
   elements.search.value = "";
   saveFilters();
   render();
+});
+
+// ---------------------------------------------------------------- page tabs
+// The pages besides the bot-lane counter sheets each live in their own script and section. They
+// announce "page-open" before taking over (so whichever page is open closes) and "page-changed"
+// once the visible page has changed; this keeps the tab column in step.
+function openPageId() {
+  return ["calculator", "loadouts", "top-counters"].find((pageId) => !document.getElementById(pageId).hidden) || "sheet";
+}
+function syncPageTabs() {
+  const pageId = openPageId();
+  const press = (buttonId, pressed) => document.getElementById(buttonId).setAttribute("aria-pressed", String(pressed));
+  press("calc-switch", pageId === "calculator");
+  press("loadouts-switch", pageId === "loadouts");
+  press("counters-switch", pageId === "sheet" || pageId === "top-counters");
+  press("top-switch", pageId === "top-counters");
+  elements.sheetSwitch.classList.toggle("is-inactive", pageId !== "sheet");
+}
+document.addEventListener("page-changed", syncPageTabs);
+// A bot-lane sheet button, or the Counters title from another page, returns to the counter sheets.
+elements.sheetSwitch.addEventListener("click", (event) => {
+  if (event.target.closest("button[data-sheet]")) document.dispatchEvent(new CustomEvent("page-open", { detail: "sheet" }));
+});
+document.getElementById("counters-switch").addEventListener("click", () => {
+  if (openPageId() === "calculator" || openPageId() === "loadouts") document.dispatchEvent(new CustomEvent("page-open", { detail: "sheet" }));
 });
 
 // Type-to-filter dropdowns. The <select> stays hidden underneath and keeps its change listeners above;
@@ -2037,5 +2086,6 @@ async function boot() {
 }
 boot();
 </script>
-<script src="calculator.js?v=2026-12-11a"></script>
-<script src="loadouts.js?v=2026-12-11a"></script>
+<script src="calculator.js?v=2026-12-11b"></script>
+<script src="loadouts.js?v=2026-12-11b"></script>
+<script src="top-counters.js?v=2026-12-11b"></script>

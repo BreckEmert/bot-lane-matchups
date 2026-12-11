@@ -195,7 +195,8 @@
     document.getElementById("loadout-versus").innerHTML = `<option value="any">Any lane opponent</option>` + opponents.map(([championId, entry]) =>
       `<option value="${championId}"${championId === String(loadoutState.versus) ? " selected" : ""}>${escapeHtml(championNameOf(championId))} (${formatInteger(entry.games)} games)</option>`).join("");
     const searchText = loadoutState.search.trim().toLowerCase();
-    const shownPages = rolePages().filter((rolePage) => championNameOf(rolePage.id).toLowerCase().includes(searchText));
+    const shownPages = rolePages().filter((rolePage) => championNameOf(rolePage.id).toLowerCase().includes(searchText))
+      .sort((first, second) => championNameOf(first.id).localeCompare(championNameOf(second.id)));
     document.getElementById("loadout-count").textContent = `${rolePages().length} champions`;
     document.getElementById("loadout-grid").innerHTML = shownPages.map((rolePage) =>
       `<button type="button" class="champion-button" data-champion="${rolePage.id}" aria-pressed="${page && rolePage.id === page.id}" title="${formatInteger(rolePage.games)} games">
@@ -239,6 +240,7 @@
     sheetSwitchElement.classList.add("is-inactive");
     document.getElementById("sheet-dek").textContent = PAGE_DEK;
     document.title = PAGE_TITLE;
+    document.dispatchEvent(new Event("page-changed"));
     if (location.hash !== "#runes") history.replaceState(null, "", "#runes");
     try {
       await loadData();
@@ -257,6 +259,7 @@
     if (location.hash === "#runes") history.replaceState(null, "", location.pathname + location.search);
     // The counter sheet's own sync restores its title, dek and pressed tab.
     if (typeof syncFilterInputs === "function") syncFilterInputs();
+    document.dispatchEvent(new Event("page-changed"));
   }
 
   restoreState();
