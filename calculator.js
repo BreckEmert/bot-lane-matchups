@@ -55,6 +55,8 @@
   const ABILITY_DISPLAY_NAMES = {
     "Aurelion Sol|D": "R: The Skies Descend", "Sivir|B": "W: Ricochet bounce",
     "Fizz|U": "Q physical (100% AD)", "Fizz|V": "W empowered attack", "Fizz|O": "W on-hit",
+    "Zaahen|Q": "Q: Darkin Glaive attack (2 strikes)", "Zaahen|K": "Q recast: knock-up attack",
+    "Zaahen|E": "E outer edge", "Zaahen|N": "E inner circle",
   };
   const RANK_ALIASES = {
     "Mel": { S: "R", F: "E" },
@@ -62,7 +64,10 @@
     "Aurelion Sol": { B: "Q", D: "R" },
     "Sivir": { B: "W" },
     "Fizz": { U: "Q", V: "W", O: "W" },
+    "Zaahen": { K: "Q", N: "E" },
   };
+  // Abilities whose every second cast in a combo is a recast with its own row (Zaahen's Q: the knock-up attack).
+  const RECAST_ROWS = { "Zaahen|Q": "K" };
   // A second row that lands with every cast, for an ability that deals two damage types (Fizz's Q:
   // magic plus 100% AD physical).
   const COMPANION_HITS = { "Fizz|Q": "U" };
@@ -113,6 +118,16 @@
   // Stardust: Breath of Light's burst adds "(3.1% Stardust)% of the target's maximum health", i.e. 0.031%
   // of max health per Stardust.
   const STARDUST_MAX_HEALTH_FRACTION = 0.031 / 100;
+  // Passives that give bonus AD per stack, a stack per attack or ability hit (Zaahen's Determination: "1.5% –
+  // 2.95% (based on level) AD" per stack, up to 12, doubled at 12). Each hit lands with the stacks before it.
+  const STACKING_AD_PASSIVES = {
+    "Zaahen": { name: "Determination", perStackAtLevel1: 0.015, perStackAtLevel18: 0.0295, maxStacks: 12, fullStacksMultiplier: 2 },
+  };
+  // Ults whose passive gives % armor pen (Zaahen's Grim Deliverance: 10/20/30%).
+  const ULT_PERCENT_ARMOR_PEN_BY_RANK = { "Zaahen": [0.10, 0.20, 0.30] };
+  // Abilities that also deal a share of the target's max health as magic damage (Zaahen's E outer edge:
+  // 4/4.5/5/5.5/6%). Uses the champion's "Enemy max health" option.
+  const MAX_HEALTH_MAGIC_HITS = { "Zaahen|E": { percentByRank: [4, 4.5, 5, 5.5, 6], label: "E outer edge magic" } };
 
   // A champion option's saved value, or its default; a slider's value is kept within its range.
   function championOptionValue(option, savedValue) {
@@ -131,6 +146,11 @@
   const BLOODLETTERS_CURSE = "Bloodletter's Curse";
   const VILE_DECAY_MR_REDUCTION_PER_STACK = 0.075;
   const VILE_DECAY_MAX_STACKS = 4;
+  // Black Cleaver, Carve: physical damage to a champion adds a stack (6 s) of 6% armor reduction, up to 5 (30%).
+  // Treated like Vile Decay: each hit lands at the stacks from earlier hits.
+  const BLACK_CLEAVER = "Black Cleaver";
+  const CARVE_ARMOR_REDUCTION_PER_STACK = 0.06;
+  const CARVE_MAX_STACKS = 5;
 
   const CHAMPION_SPECIAL_OPTIONS = {
     "Syndra": [
@@ -206,6 +226,12 @@
       choices: { "Off": 0, "On – W1 (−35%)": 0.35, "On – W2 (−37.5%)": 0.375, "On – W3 (−40%)": 0.40, "On – W4 (−42.5%)": 0.425, "On – W5 (−45%)": 0.45 },
       default: "On – W5 (−45%)", tickLabels: ["Off", "W1", "W2", "W3", "W4", "W5"],
     }],
+    // Determination: stacks held when the combo starts; every attack and ability in the combo adds one.
+    "Zaahen": [
+      { kind: "passive_stacks", label: "Determination stacks at combo start", choices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], default: 0 },
+      { kind: "replace_ability", toggle: true, from: "E", to: "N", label: "E inner circle only", choices: { "Off": 0, "On": 1 }, default: "Off" },
+      { kind: "enemy_health", label: "Enemy max health (E outer edge)", choices: [1500, 2000, 2500, 3000, 3500, 4000], default: 2500, display: "buttons" },
+    ],
   };
 
   const ITEM_SPECIAL_OPTIONS = {
@@ -481,7 +507,7 @@
     baseMoveSpeed = 0, isRanged = false, keystoneSpeedPercent = 0) {
     if (!items.length) {
       return { ap: 0, apBeforeFirstAbility: 0, flatPen: 0, percentPen: 0, apMult: 1, apMultBeforeBurn: 1, dmgMult: 1, basicDamageMult: 1, bonusAd: 0,
-        critChance: 0, critDamage: 0, hasInfinityEdge: false, hasBloodletter: false, flatArmorPen: 0, percentArmorPen: 0, extras: emptyExtras(), cost: 0,
+        critChance: 0, critDamage: 0, hasInfinityEdge: false, hasBloodletter: false, hasBlackCleaver: false, flatArmorPen: 0, percentArmorPen: 0, extras: emptyExtras(), cost: 0,
         moveSpeed: baseMoveSpeed, moveSpeedBeforeFirstAbility: baseMoveSpeed, swiftmarchForce: 0, swiftmarchAdaptive: "",
         bonusHealth: 0, bonusAttackSpeed: 0, abilityHaste: 0 };
     }
@@ -554,6 +580,7 @@
     return {
       hasInfinityEdge: items.some((item) => item.Item === INFINITY_EDGE),
       hasBloodletter: items.some((item) => item.Item === BLOODLETTERS_CURSE),
+      hasBlackCleaver: items.some((item) => item.Item === BLACK_CLEAVER),
       ap, apBeforeFirstAbility, flatPen: sum("FlatPen"), percentPen: 1 - percentFactor, apMult, apMultBeforeBurn: apMult - burnApAmp,
       dmgMult, basicDamageMult, bonusAd, critChance: Math.min(sum("CritChance") + stackedCritChance, 100) / 100, critDamage: sum("CritDamage") / 100,
       flatArmorPen: sum("FlatArmorPen"), percentArmorPen: 1 - armorFactor, extras, cost: sum("Cost"),
@@ -585,13 +612,27 @@
   const adaptiveDamageType = (build) => (build.bonusAd > build.ap * build.apMult ? "physical" : "magic");
   const formatCount = (count) => String(Number(count.toPrecision(6)));
 
-  // Each hit of the combo in order: [label, damageType, damage, vileDecayParts].
+  // Each hit of the combo in order: [label, damageType, damage, shredParts].
   // abilityAmps: ability -> [multiplier, note] from champion options (Morgana's missing health, Aurelion Sol's flight).
-  // vileDecayParts (magic rows only): [[damage, Vile Decay stacks on the target when it lands], ...].
-  // comboState receives vileDecayStacks, the stacks left once the combo ends.
-  function* walkCombo(champ, combo, ranks, championLevel, build, abilityMultipliers, pressTheAttack, abilityAmps = {}, comboState = {}) {
+  // shredParts: [[damage, shred stacks on the target when it lands], ...] — Vile Decay stacks on magic rows,
+  // Carve stacks on physical rows.
+  // comboState receives vileDecayStacks and carveStacks, the stacks left once the combo ends.
+  // passiveStacksAtStart: stacks of a STACKING_AD_PASSIVES passive held when the combo begins.
+  function* walkCombo(champ, combo, ranks, championLevel, build, abilityMultipliers, pressTheAttack, abilityAmps = {}, comboState = {},
+    passiveStacksAtStart = 0) {
     let bonusAd = build.bonusAd;
     let totalAd = estimateBaseAd(build.cost) + bonusAd;
+    // Determination-style passives: bonus AD from the stacks held, a stack added after each attack or ability.
+    const stackingAd = STACKING_AD_PASSIVES[champ];
+    let passiveStacks = stackingAd ? Math.min(passiveStacksAtStart, stackingAd.maxStacks) : 0;
+    const passiveBonusAd = () => {
+      if (!stackingAd || !passiveStacks) return 0;
+      const perStack = interpolateByLevel(stackingAd.perStackAtLevel1, stackingAd.perStackAtLevel18, championLevel);
+      const multiplier = passiveStacks >= stackingAd.maxStacks ? stackingAd.fullStacksMultiplier : 1;
+      return totalAd * perStack * passiveStacks * multiplier;
+    };
+    const passiveNote = () => (stackingAd ? ` (${stackingAd.name} ${passiveStacks})` : "");
+    const addPassiveStack = () => { if (stackingAd) passiveStacks = Math.min(passiveStacks + 1, stackingAd.maxStacks); };
     const onHit = ON_HIT_PASSIVES[champ];
     let attacksSoFar = 0;
     let pressTheAttackProcced = false;
@@ -605,32 +646,38 @@
       amp = 1 + PTA_DAMAGE_AMP;
     }
     const castCountByAbility = {};
-    // Bloodletter's Curse: each magic ability hit lands at the stacks from earlier hits, then adds one.
-    // A row with a count (seconds of a channel, ult spheres) counts as that many hits.
-    let vileDecayStacks = 0;
-    const splitByVileDecay = (damage, damageType, hitCount, appliesStacks) => {
-      if (damageType !== "magic") return undefined;
-      if (!build.hasBloodletter || !appliesStacks || damage <= 0) return [[damage, vileDecayStacks]];
+    // Resist shred that builds during the combo: Bloodletter's Vile Decay on magic ability hits, Black Cleaver's
+    // Carve on physical hits. Each hit lands at the stacks from earlier hits, then adds one. A row with a count
+    // (seconds of a channel, ult spheres) counts as that many hits.
+    const shredByDamageType = {
+      magic: { name: "Vile Decay", active: build.hasBloodletter, stacks: 0, maxStacks: VILE_DECAY_MAX_STACKS },
+      physical: { name: "Carve", active: build.hasBlackCleaver, stacks: 0, maxStacks: CARVE_MAX_STACKS },
+    };
+    const splitByShred = (damage, damageType, hitCount, appliesStacks) => {
+      const shred = shredByDamageType[damageType];
+      if (!shred) return undefined;
+      if (!shred.active || !appliesStacks || damage <= 0) return [[damage, shred.stacks]];
       const instanceCount = Math.max(1, Math.ceil(hitCount));
       const parts = [];
       for (let instance = 0; instance < instanceCount; instance++) {
         const share = hitCount > 1 ? Math.min(1, hitCount - instance) / hitCount : 1;
-        parts.push([damage * share, vileDecayStacks]);
-        vileDecayStacks = Math.min(vileDecayStacks + 1, VILE_DECAY_MAX_STACKS);
+        parts.push([damage * share, shred.stacks]);
+        shred.stacks = Math.min(shred.stacks + 1, shred.maxStacks);
       }
       return parts;
     };
-    const vileDecayNote = (parts) => {
-      if (!build.hasBloodletter || !parts) return "";
+    const shredNote = (parts, damageType) => {
+      const shred = shredByDamageType[damageType];
+      if (!shred?.active || !parts) return "";
       const firstStacks = parts[0][1];
       const lastStacks = parts[parts.length - 1][1];
       const stackText = firstStacks === lastStacks ? `${firstStacks}` : `${firstStacks}–${lastStacks}`;
-      return ` (Vile Decay ${stackText} stack${lastStacks === 1 ? "" : "s"})`;
+      return ` (${shred.name} ${stackText} stack${lastStacks === 1 ? "" : "s"})`;
     };
-    // A magic row with its Vile Decay parts and note; other rows as they are.
+    // A magic or physical row with its shred parts and note; true damage as it is.
     const hitRow = (label, damageType, damage, hitCount, appliesStacks) => {
-      const parts = splitByVileDecay(damage, damageType, hitCount, appliesStacks);
-      return [label + vileDecayNote(parts), damageType, damage, parts];
+      const parts = splitByShred(damage, damageType, hitCount, appliesStacks);
+      return [label + shredNote(parts, damageType), damageType, damage, parts];
     };
     // Until an ability has hit: no Blackfire burn (its AP amp) and no Cosmic Drive speed (Swiftmarch's force).
     let abilityHasHit = false;
@@ -653,10 +700,14 @@
     for (let position = 0; position < combo.length; position++) {
       const token = combo[position];
       const apTotal = abilityHasHit ? build.ap * build.apMult : build.apBeforeFirstAbility * build.apMultBeforeBurn;
+      // This hit's AD, with the stacking passive's bonus AD at the stacks held as it lands.
+      const passiveAd = passiveBonusAd();
+      const hitTotalAd = totalAd + passiveAd;
+      const hitBonusAd = bonusAd + passiveAd;
       if (token === ATTACK_TOKEN) {
         attacksSoFar += 1;
-        yield [build.basicDamageMult !== 1 ? `Basic attack (Hexoptics ×${formatCount(build.basicDamageMult)})` : "Basic attack",
-          "physical", totalAd * critExpectation(build) * build.basicDamageMult * amp];
+        yield hitRow((build.basicDamageMult !== 1 ? `Basic attack (Hexoptics ×${formatCount(build.basicDamageMult)})` : "Basic attack") + passiveNote(),
+          "physical", hitTotalAd * critExpectation(build) * build.basicDamageMult * amp, 1, true);
         if (onHitApplies(onHit, combo, position)) {
           if (PASSIVE_SHOTS_COUNT_AS_ATTACKS.has(champ)) {
             // The second shot lands after the first: if the first was the third hit, the shot already gets +8%.
@@ -667,9 +718,9 @@
           // An option can set the hits per attack (Sivir's bounces: 0 with no second enemy nearby).
           const onHitCount = abilityCount(champ, onHit.ability, abilityMultipliers, build);
           if (row && onHitCount > 0) {
-            let hit = abilityDamage(row, apTotal, totalAd, bonusAd) * onHitCount;
+            let hit = abilityDamage(row, apTotal, hitTotalAd, hitBonusAd) * onHitCount;
             const critAdRatio = CRIT_CHANCE_AD_RATIO[`${champ}|${onHit.ability}`];
-            if (critAdRatio) hit += critChanceScaling(critAdRatio, build) * totalAd * onHitCount;
+            if (critAdRatio) hit += critChanceScaling(critAdRatio, build) * hitTotalAd * onHitCount;
             if (ABILITIES_THAT_CRIT.has(`${champ}|${onHit.ability}`)) hit *= critExpectation(build);
             const onHitLabel = ABILITY_DISPLAY_NAMES[`${champ}|${onHit.ability}`] || `Passive (${onHit.ability})`;
             yield hitRow(onHitCount === 1 ? onHitLabel : `${onHitLabel} ×${formatCount(onHitCount)}`, row.damageType, hit * amp, onHitCount, true);
@@ -681,12 +732,13 @@
           const row = rank > 0 ? getAbilityRow(champ, empoweredAbility, rank) : null;
           if (row) {
             yield hitRow(`${ABILITY_DISPLAY_NAMES[`${champ}|${empoweredAbility}`] || empoweredAbility} (rank ${rank})`,
-              row.damageType, abilityDamage(row, apTotal, totalAd, bonusAd) * amp, 1, true);
+              row.damageType, abilityDamage(row, apTotal, hitTotalAd, hitBonusAd) * amp, 1, true);
           }
         }
         yield* pressTheAttackProc();
         const detonation = stackCharge();
         if (detonation) yield detonation;
+        addPassiveStack();
         continue;
       }
       const rank = rankFor(token, ranks, championLevel);
@@ -698,14 +750,17 @@
         yield [`R (rank ${rank}): +${gainedAd} bonus AD from here on`, "physical", 0];
         continue;
       }
-      const row = getAbilityRow(champ, token, rank);
-      if (!row) continue;
       const cast = castCountByAbility[token] || 0;
+      // Every second cast of a recast ability uses the recast's row (Zaahen's Q: the knock-up attack).
+      const recastAbility = RECAST_ROWS[`${champ}|${token}`];
+      const rowAbility = recastAbility && cast % 2 === 1 ? recastAbility : token;
+      const row = getAbilityRow(champ, rowAbility, rank);
+      if (!row) continue;
       castCountByAbility[token] = cast + 1;
       const count = abilityCount(champ, token, abilityMultipliers, build, cast);
-      let label = `${ABILITY_DISPLAY_NAMES[`${champ}|${token}`] || token} (rank ${rank})`;
+      let label = `${ABILITY_DISPLAY_NAMES[`${champ}|${rowAbility}`] || rowAbility} (rank ${rank})${passiveNote()}`;
       if (count !== 1) label += ` ×${formatCount(count)}`;
-      let hit = abilityDamage(row, apTotal, totalAd, bonusAd) * count;
+      let hit = abilityDamage(row, apTotal, hitTotalAd, hitBonusAd) * count;
       const critIncrease = CRIT_CHANCE_DAMAGE_INCREASE[`${champ}|${token}`];
       if (critIncrease && build.critChance) {
         const increase = critChanceScaling(critIncrease, build);
@@ -718,6 +773,7 @@
         label += ` (${ampNote} ×${formatCount(abilityAmp)})`;
       }
       abilityHasHit = true;
+      addPassiveStack();
       if (charge && token === charge.ability) {
         if (pendingCharge) yield detonateCharge();   // a recast sets off the old charge first
         pendingCharge = { label, damageType: row.damageType, hit, stacks: 0 };
@@ -728,7 +784,7 @@
       const companionRow = companionAbility ? getAbilityRow(champ, companionAbility, rank) : null;
       if (companionRow) {
         yield hitRow(`${ABILITY_DISPLAY_NAMES[`${champ}|${companionAbility}`] || companionAbility} (rank ${rank})`,
-          companionRow.damageType, abilityDamage(companionRow, apTotal, totalAd, bonusAd) * amp, 1, true);
+          companionRow.damageType, abilityDamage(companionRow, apTotal, hitTotalAd, hitBonusAd) * amp, 1, true);
       }
       if (charge?.stackingAbilities.includes(token)) {
         const detonation = stackCharge();
@@ -736,7 +792,8 @@
       }
     }
     if (pendingCharge) yield detonateCharge();
-    comboState.vileDecayStacks = vileDecayStacks;
+    comboState.vileDecayStacks = shredByDamageType.magic.stacks;
+    comboState.carveStacks = shredByDamageType.physical.stacks;
   }
 
   // Extra hits outside the combo (rune procs, per-stack rows): [label, damageType, damage, row-or-null, count].
@@ -769,28 +826,43 @@
   const itemProcTotal = (extra, build, baseAd) =>
     extra.flat + extra.apRatio * build.ap * build.apMult + extra.baseAdRatio * baseAd + extra.critFlat * build.critChance;
 
-  // Damage per type, plus magic split by the Vile Decay stacks it lands at (all at 0 without Bloodletter's).
-  // Hits outside the combo order (bursts, per-stack rows, item and rune procs) land at the combo's final stacks.
+  // Damage per type, plus magic split by the Vile Decay stacks it lands at (all at 0 without Bloodletter's) and
+  // physical by the Carve stacks (all at 0 without Black Cleaver). Hits outside the combo order (bursts,
+  // per-stack rows, item and rune procs) land at the combo's final stacks.
   function comboDamageByType(setup, build) {
     const pools = Object.fromEntries(DAMAGE_TYPES.map((damageType) => [damageType, 0]));
     const magicByVileDecayStacks = Array(VILE_DECAY_MAX_STACKS + 1).fill(0);
+    const physicalByCarveStacks = Array(CARVE_MAX_STACKS + 1).fill(0);
+    const damageByShredStacks = { magic: magicByVileDecayStacks, physical: physicalByCarveStacks };
     const comboState = {};
-    for (const [, damageType, damage, vileDecayParts] of walkCombo(setup.champ, setup.combo, setup.ranks, setup.championLevel, build, setup.abilityMultipliers, setup.pressTheAttack, setup.abilityAmps, comboState)) {
+    for (const [, damageType, damage, shredParts] of walkCombo(setup.champ, setup.combo, setup.ranks, setup.championLevel, build,
+      setup.abilityMultipliers, setup.pressTheAttack, setup.abilityAmps, comboState, setup.passiveStacksAtStart)) {
       pools[damageType] += damage;
-      for (const [partDamage, stacks] of vileDecayParts || []) magicByVileDecayStacks[stacks] += partDamage;
+      for (const [partDamage, stacks] of shredParts || []) damageByShredStacks[damageType][stacks] += partDamage;
     }
-    const finalStacks = comboState.vileDecayStacks || 0;
+    const finalStacks = { magic: comboState.vileDecayStacks || 0, physical: comboState.carveStacks || 0 };
     for (const [, damageType, damage] of extraHits(setup.champ, setup.ranks, setup.championLevel, build, setup.extraHitSpecs)) {
       pools[damageType] += damage * setup.procAmp;
-      if (damageType === "magic") magicByVileDecayStacks[finalStacks] += damage * setup.procAmp;
+      if (damageByShredStacks[damageType]) damageByShredStacks[damageType][finalStacks[damageType]] += damage * setup.procAmp;
     }
     const baseAd = estimateBaseAd(build.cost);
     for (const [damageType, extra] of Object.entries(build.extras)) {
       const procDamage = itemProcTotal(extra, build, baseAd) * setup.procAmp;
       pools[damageType] += procDamage;
-      if (damageType === "magic") magicByVileDecayStacks[finalStacks] += procDamage;
+      if (damageByShredStacks[damageType]) damageByShredStacks[damageType][finalStacks[damageType]] += procDamage;
     }
-    return { ...pools, magicByVileDecayStacks };
+    return { ...pools, magicByVileDecayStacks, physicalByCarveStacks };
+  }
+
+  // % armor pen from the build plus the champion's own (Zaahen's R passive).
+  const percentArmorPenFor = (build, setup) => combinePercent(build.percentArmorPen, setup.bonusPercentArmorPen || 0);
+  // The armor left after Carve's reduction, % armor pen, then lethality (reduction comes before pen).
+  function effectiveArmor(armor, build, setup, carveStacks) {
+    return armor * (1 - carveStacks * CARVE_ARMOR_REDUCTION_PER_STACK) * (1 - percentArmorPenFor(build, setup)) - build.flatArmorPen;
+  }
+  function physicalAfterResist(pools, armor, build, setup) {
+    return pools.physicalByCarveStacks.reduce((total, damage, stacks) => total +
+      applyResist(damage, armor * (1 - stacks * CARVE_ARMOR_REDUCTION_PER_STACK), build.flatArmorPen, percentArmorPenFor(build, setup)), 0);
   }
 
   // The MR left after Vile Decay's reduction, % pen and shred, then flat pen (reduction comes before pen).
@@ -808,14 +880,16 @@
     return comboDamageVsDefenses(setup, build, resist, resist);
   }
 
-  // Combo damage against separate armor and MR. withMagicShred false: every magic hit meets the MR as if
-  // Vile Decay had no stacks (the HP bars count that shred as pen).
-  function comboDamageVsDefenses(setup, build, armor, magicResist, withMagicShred = true) {
+  // Combo damage against separate armor and MR. withResistShred false: every hit meets the armor and MR as if
+  // Vile Decay and Carve had no stacks (the HP bars count that shred as pen).
+  function comboDamageVsDefenses(setup, build, armor, magicResist, withResistShred = true) {
     const pools = comboDamageByType(setup, build);
-    const magic = withMagicShred
+    const magic = withResistShred
       ? magicAfterResist(pools, magicResist, build, setup)
       : applyResist(pools.magic, magicResist, build.flatPen, combinePercent(build.percentPen, setup.bonusPercentPen));
-    const physical = applyResist(pools.physical, armor, build.flatArmorPen, build.percentArmorPen);
+    const physical = withResistShred
+      ? physicalAfterResist(pools, armor, build, setup)
+      : applyResist(pools.physical, armor, build.flatArmorPen, percentArmorPenFor(build, setup));
     return (magic + physical + pools.true) * build.dmgMult * setup.firstStrikeMult;
   }
 
@@ -827,7 +901,7 @@
     const hasBonusAd = build.bonusAd > 0;
     const scalingLabel = hasAp && hasBonusAd ? "AP+AD" : hasBonusAd ? "AD" : "AP";
     const buildWithoutPen = { ...build, flatPen: 0, percentPen: 0, flatArmorPen: 0, percentArmorPen: 0 };
-    const setupWithoutPen = { ...setup, bonusPercentPen: 0 };
+    const setupWithoutPen = { ...setup, bonusPercentPen: 0, bonusPercentArmorPen: 0 };
     const buildWithoutScaling = { ...buildWithoutPen, ap: 0, apBeforeFirstAbility: 0, bonusAd: 0 };
     const total = comboDamageVsDefenses(setup, build, armor, magicResist);
     const withoutPen = comboDamageVsDefenses(setupWithoutPen, buildWithoutPen, armor, magicResist, false);
@@ -988,7 +1062,8 @@
 
   function breakdown(setup, build, resist) {
     const rows = [];
-    for (const [label, damageType, damage] of walkCombo(setup.champ, setup.combo, setup.ranks, setup.championLevel, build, setup.abilityMultipliers, setup.pressTheAttack, setup.abilityAmps)) {
+    for (const [label, damageType, damage] of walkCombo(setup.champ, setup.combo, setup.ranks, setup.championLevel, build,
+      setup.abilityMultipliers, setup.pressTheAttack, setup.abilityAmps, {}, setup.passiveStacksAtStart)) {
       rows.push([label, damageType, damage]);
     }
     const procAmpNote = setup.procAmp !== 1 ? " (Press the Attack)" : "";
@@ -1013,9 +1088,19 @@
         (mostStacks !== fewestStacks ? `–${effectiveMagicResist(resist, build, setup, mostStacks).toFixed(1)}` : "") +
         ` (Vile Decay ${fewestStacks}${mostStacks !== fewestStacks ? `–${mostStacks}` : ""} stacks, −7.5% MR each)`;
     }
-    const effectiveArmor = resist * (1 - build.percentArmorPen) - build.flatArmorPen;
+    let effectiveArmorText = `effective armor ${effectiveArmor(resist, build, setup, 0).toFixed(1)}`;
+    if (build.hasBlackCleaver) {
+      const stacksUsed = pools.physicalByCarveStacks.map((damage, stacks) => (damage > 0 ? stacks : -1)).filter((stacks) => stacks >= 0);
+      const fewestStacks = stacksUsed.length ? Math.min(...stacksUsed) : 0;
+      const mostStacks = stacksUsed.length ? Math.max(...stacksUsed) : 0;
+      effectiveArmorText = `effective armor ${effectiveArmor(resist, build, setup, fewestStacks).toFixed(1)}` +
+        (mostStacks !== fewestStacks ? `–${effectiveArmor(resist, build, setup, mostStacks).toFixed(1)}` : "") +
+        ` (Carve ${fewestStacks}${mostStacks !== fewestStacks ? `–${mostStacks}` : ""} stacks, −6% armor each)`;
+    }
+    let percentArmorPenNote = `% armor pen ${(percentArmorPenFor(build, setup) * 100).toFixed(1)}%`;
+    if (setup.bonusPercentArmorPen) percentArmorPenNote += ` (incl. ${(setup.bonusPercentArmorPen * 100).toFixed(0)}% from R)`;
     const magicFinal = magicAfterResist(pools, resist, build, setup);
-    const physicalFinal = applyResist(pools.physical, resist, build.flatArmorPen, build.percentArmorPen);
+    const physicalFinal = physicalAfterResist(pools, resist, build, setup);
     const finalDamage = (magicFinal + physicalFinal + pools.true) * build.dmgMult * setup.firstStrikeMult;
     const firstAbilityAp = build.apBeforeFirstAbility * build.apMultBeforeBurn;
     const firstAbilityReasons = [];
@@ -1059,7 +1144,7 @@
     }
     if (pools.physical) {
       // Parallel to the magic line: lethality is physical's flat pen, armor pen its % pen.
-      lines.push(`Physical: <strong>${pools.physical.toFixed(0)}</strong> raw → effective armor ${effectiveArmor.toFixed(1)} (lethality ${build.flatArmorPen.toFixed(0)}, % armor pen ${(build.percentArmorPen * 100).toFixed(1)}%) → <strong>${physicalFinal.toFixed(0)}</strong>`);
+      lines.push(`Physical: <strong>${pools.physical.toFixed(0)}</strong> raw → ${effectiveArmorText} (lethality ${build.flatArmorPen.toFixed(0)}, ${percentArmorPenNote}) → <strong>${physicalFinal.toFixed(0)}</strong>`);
     }
     if (pools.true) lines.push(`True: <strong>${pools.true.toFixed(1)}</strong> (ignores armor and MR)`);
     if (build.dmgMult !== 1) lines.push(`Damage multiplier: <strong>${build.dmgMult.toFixed(2)}</strong>`);
@@ -1249,6 +1334,7 @@
     let stardust = 0;
     let enemyMaxHealth = 0;
     let dragonPracticeStacks = null;   // Smolder only
+    let passiveStacksAtStart = 0;      // Zaahen's Determination
     const chosen = calcState.specialByChampion[champ] || {};
     const options = CHAMPION_SPECIAL_OPTIONS[champ] || [];
     const optionValue = (option, index) => championOptionValue(option, chosen[index]);
@@ -1318,7 +1404,18 @@
       } else if (option.kind === "dragon_practice") dragonPracticeStacks = value;
       else if (option.kind === "stardust") stardust = value;
       else if (option.kind === "enemy_health") enemyMaxHealth = value;
+      else if (option.kind === "passive_stacks") passiveStacksAtStart = Number(value);
     });
+    for (const [abilityKey, maxHealthHit] of Object.entries(MAX_HEALTH_MAGIC_HITS)) {
+      const [hitChamp, ability] = abilityKey.split("|");
+      if (hitChamp !== champ || !(ranks[ability] > 0)) continue;
+      const percent = maxHealthHit.percentByRank[ranks[ability] - 1];
+      extraHitSpecs.push({
+        count: combo.filter((token) => token === ability).length, ratio: 0, damageType: "magic",
+        label: `${maxHealthHit.label} (${percent}% of ${enemyMaxHealth} health)`, flat: percent / 100 * enemyMaxHealth,
+      });
+    }
+    const bonusPercentArmorPen = ranks.R > 0 ? ULT_PERCENT_ARMOR_PEN_BY_RANK[champ]?.[ranks.R - 1] || 0 : 0;
     if (stardust && burstCount) {
       extraHitSpecs.push({
         count: burstCount, label: `Q burst Stardust (${stardust} × 0.031% of ${enemyMaxHealth} health)`,
@@ -1401,8 +1498,8 @@
     const attacksInCombo = attackHitCount(champ, combo);
     const pressTheAttack = calcState.keystone === PRESS_THE_ATTACK;
     const procAmp = pressTheAttack && attacksInCombo >= PTA_ATTACKS_REQUIRED ? 1 + PTA_DAMAGE_AMP : 1;
-    return { champ, combo, typedCombo, ranks, championLevel, abilityMultipliers, abilityAmps, extraHitSpecs, bonusPercentPen, championApBonus, baseMoveSpeed,
-      procAmp, pressTheAttack, firstStrikeMult, isRanged, keystoneSpeedPercent };
+    return { champ, combo, typedCombo, ranks, championLevel, abilityMultipliers, abilityAmps, extraHitSpecs, bonusPercentPen, bonusPercentArmorPen,
+      championApBonus, baseMoveSpeed, procAmp, pressTheAttack, firstStrikeMult, isRanged, keystoneSpeedPercent, passiveStacksAtStart };
   }
 
   const selectedItemNames = () => (calcState.mode === MODE_BUILDS
