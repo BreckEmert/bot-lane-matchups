@@ -73,6 +73,8 @@
     "Fizz": { U: "Q", V: "W", O: "W" },
     "Zaahen": { K: "Q", N: "E" },
   };
+  // Added to the combo box's hint for champions whose combo typing needs a note.
+  const COMBO_HINTS = { "Zaahen": "(Zaahen Q counts as the auto, A not needed)" };
   // Abilities whose every second cast in a combo is a recast with its own row (Zaahen's Q: the knock-up attack).
   // castRowAbility (below) picks the row for a cast.
   const RECAST_ROWS = { "Zaahen|Q": "K" };
@@ -1831,7 +1833,7 @@
 
     document.getElementById("calc-controls").innerHTML = `
       <label class="calc-field"><span class="eyebrow">Champion</span><select id="calc-champ">${optionTags(champions, champ)}</select></label>
-      <label class="calc-field"><span class="eyebrow">Combo</span><input class="search" id="calc-combo" type="text" value="${escapeText(calcState.combo)}" placeholder="e.g. QAWAR" autocomplete="off" spellcheck="false"><span class="calc-hint">Input "a" for an attack, e.g. QAWAR</span></label>
+      <label class="calc-field"><span class="eyebrow">Combo</span><input class="search" id="calc-combo" type="text" value="${escapeText(calcState.combo)}" placeholder="e.g. QAWAR" autocomplete="off" spellcheck="false"><span class="calc-hint">Input "a" for an attack, e.g. QAWAR${COMBO_HINTS[champ] ? ` ${escapeText(COMBO_HINTS[champ])}` : ""}</span></label>
       <div class="calc-field"><span class="eyebrow">Ability ranks</span><div class="calc-ranks">${Object.entries(ABILITY_MAX_RANKS).map(([ability, maxRank]) =>
         `<label><span>${ability}</span><select data-rank="${ability}">${optionTags(Array.from({ length: maxRank + 1 }, (_, rank) => rank), calcState.ranks[ability] || 0)}</select></label>`).join("")}</div>
         <span class="calc-hint">Champion level ${setup.championLevel}</span></div>
