@@ -477,6 +477,20 @@
   const SWIFTMARCH = "Swiftmarch";
   const SWIFTMARCH_FORCE_PER_MOVE_SPEED = 0.05;
   const BONUS_AD_PER_ADAPTIVE_FORCE = 0.6;
+  // Endless Hunger's Famine: "Gain 5 (+ 13% melee / 10% ranged bonus AD) ability haste" (V26.09), its own 65 AD
+  // included. Data Dragon's text gives no number ("based on your Bonus AD"), so the export finds no haste for it.
+  const ENDLESS_HUNGER = "Endless Hunger";
+  const FAMINE_FLAT_HASTE = 5;
+  const FAMINE_HASTE_PER_BONUS_AD = { melee: 0.13, ranged: 0.10 };
+  function famineAbilityHaste(items, bonusAd, isRanged) {
+    if (!items.some((item) => item.Item === ENDLESS_HUNGER)) return 0;
+    return FAMINE_FLAT_HASTE + (isRanged ? FAMINE_HASTE_PER_BONUS_AD.ranged : FAMINE_HASTE_PER_BONUS_AD.melee) * bonusAd;
+  }
+  // Ability haste from the items' listed stats plus Famine, which scales with the build's bonus AD.
+  function itemsAbilityHaste(items, bonusAd, isRanged) {
+    const listedHaste = items.reduce((total, item) => total + (expectedGold?.item_ability_haste?.[item.Item] || 0), 0);
+    return Math.round(listedHaste + famineAbilityHaste(items, bonusAd, isRanged));
+  }
   function softCappedMoveSpeed(rawSpeed) {
     if (rawSpeed <= MOVE_SPEED_FIRST_CAP) return rawSpeed;
     const firstBand = Math.min(rawSpeed, MOVE_SPEED_SECOND_CAP) - MOVE_SPEED_FIRST_CAP;
@@ -627,7 +641,7 @@
       // From Data Dragon (the sheet has neither): Grasp and Aftershock scale with health, Lethal Tempo with attack speed.
       bonusHealth: items.reduce((total, item) => total + (expectedGold?.item_health?.[item.Item] || 0), 0),
       bonusAttackSpeed: items.reduce((total, item) => total + (expectedGold?.item_attack_speed?.[item.Item] || 0), 0),
-      abilityHaste: items.reduce((total, item) => total + (expectedGold?.item_ability_haste?.[item.Item] || 0), 0),
+      abilityHaste: itemsAbilityHaste(items, bonusAd, isRanged),
     };
   }
 
@@ -1080,7 +1094,11 @@
   const pctIncrease = (buildDamage, baselineDamage) =>
     buildDamage.map((value, index) => (baselineDamage[index] <= 0 ? 0 : (value / baselineDamage[index] - 1) * 100));
   const itemsFromNames = (names) => names.filter(Boolean).map((name) => itemByName[name]).filter(Boolean);
-  const buildAbilityHaste = (names) => itemsFromNames(names).reduce((total, item) => total + (expectedGold?.item_ability_haste?.[item.Item] || 0), 0);
+  const buildAbilityHaste = (names, isRanged) => {
+    const items = itemsFromNames(names);
+    const itemBonusAd = items.reduce((total, item) => total + (Number(item.AD) || 0), 0);
+    return itemsAbilityHaste(items, itemBonusAd, isRanged);
+  };
 
   // Plays the combo as fast as possible and counts how often Comet (ability damage) or Aery (any damage)
   // would fire. Returns { activations, seconds } or null when the keystone isn't one of them.
@@ -1849,7 +1867,7 @@
   function procEstimateHint(setup) {
     if (!setup.combo.length) return "";
     const buildLists = calcState.mode === MODE_BUILDS ? [["Build A", calcState.buildA], ["Build B", calcState.buildB]] : [["Core build", calcState.core]];
-    const estimates = buildLists.map(([label, names]) => [label, comboProcEstimate(setup, buildAbilityHaste(names), calcState.keystone)]);
+    const estimates = buildLists.map(([label, names]) => [label, comboProcEstimate(setup, buildAbilityHaste(names, setup.isRanged), calcState.keystone)]);
     if (!estimates[0][1]) return "";
     const keystoneShortName = calcState.keystone === ARCANE_COMET ? "Comet" : "Aery";
     const timesText = (count) => `${count} time${count === 1 ? "" : "s"}`;
