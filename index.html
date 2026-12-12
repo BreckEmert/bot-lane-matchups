@@ -546,13 +546,20 @@ footer p { max-width: 95ch; }
   <aside class="rail" aria-label="Enemy top laner">
     <div class="loadout-rail-controls">
       <fieldset class="filter-group">
+        <legend class="eyebrow">View</legend>
+        <div class="segmented" id="top-views">
+          <input type="radio" name="top-view" id="top-view-counters" value="counters" checked><label for="top-view-counters">Counters</label>
+          <input type="radio" name="top-view" id="top-view-pool" value="pool"><label for="top-view-pool">Blind &amp; ban</label>
+        </div>
+      </fieldset>
+      <fieldset class="filter-group">
         <legend class="eyebrow">Measure</legend>
         <div class="segmented" id="top-metrics"></div>
       </fieldset>
     </div>
     <div>
       <div class="rail-head">
-        <label class="eyebrow" for="top-search">Enemy top</label>
+        <label class="eyebrow" for="top-search" id="top-grid-label">Enemy top</label>
         <span class="eyebrow" id="top-count"></span>
       </div>
       <input class="search" id="top-search" type="search" placeholder="Search champions" autocomplete="off">
@@ -2088,4 +2095,4 @@ boot();
 </script>
 <script src="calculator.js?v=2026-12-11c"></script>
 <script src="loadouts.js?v=2026-12-12a"></script>
-<script src="top-counters.js?v=2026-12-12a"></script>
+<script src="top-counters.js?v=2026-12-12b"></script>
