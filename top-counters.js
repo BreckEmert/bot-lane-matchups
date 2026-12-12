@@ -217,7 +217,7 @@
     const formatValue = (value) => formatSigned(value, decimals);
     const valueClass = (value) => (value < 0 ? "value-bad" : "value-good");
     const championCell = (championId, size = 28) => `<span class="support-cell"><img src="${iconPath(championId)}" alt="" width="${size}" height="${size}" loading="lazy">${escapeHtml(championNameOf(championId))}</span>`;
-    const beforeAfter = (before, after) => `<span class="${valueClass(before)}">${formatValue(before)}</span> → <span class="${valueClass(after)}">${formatValue(after)}</span>`;
+    const beforeAfter = (before, after) => `<span style="white-space: nowrap"><span class="${valueClass(before)}">${formatValue(before)}</span> → <span class="${valueClass(after)}">${formatValue(after)}</span></span>`;
     const threatList = (threats) => `<span class="threat-list">${threats.map((threat) =>
       `<span class="support-cell"><img src="${iconPath(threat.enemyChampionId)}" alt="" width="22" height="22" loading="lazy">${escapeHtml(championNameOf(threat.enemyChampionId))} <span class="${valueClass(threat.value)}">${formatValue(threat.value)}</span><span class="threat-share">/${(100 * threat.weight).toFixed(1)}%</span></span>`).join("")}</span>`;
     const bestBan = plan.bans[0];
@@ -233,12 +233,13 @@
         <td class="numeric"><span class="${valueClass(row.bestBan.banLane)}">${formatValue(row.bestBan.banLane)}</span></td>
         <td class="numeric">${beforeAfter(row.average, row.bestBan.average)}</td>
         <td class="numeric">${beforeAfter(row.worst, row.bestBan.worst)}</td>
-        <td>${threatList(row.threats)}</td>
+        <td style="padding-left: 24px">${threatList(row.threats)}</td>
       </tr>`).join("");
     const banBody = plan.bans.slice(0, BANS_SHOWN).map((ban, banIndex) => `<tr>
         <td class="rank">${banIndex + 1}</td>
         <td>${championCell(ban.bannedChampionId)}</td>
         <td>${championCell(ban.pickChampionId)}</td>
+        <td class="numeric">${(100 * topData.weights[topData.tops.indexOf(ban.bannedChampionId)]).toFixed(1)}%</td>
         <td class="numeric"><span class="${valueClass(ban.banLane)}">${formatValue(ban.banLane)}</span></td>
         <td class="numeric"><span class="${valueClass(ban.average)}">${formatValue(ban.average)}</span></td>
         <td class="numeric">${formatSigned(ban.average - plan.noBan.average, decimals + 1)}</td>
@@ -253,10 +254,10 @@
       <div class="table-wrap"><table>
         <thead><tr>
           <th>Top</th><th>Best ban</th>
-          <th class="numeric">This lane<br>(top into ban)</th>
+          <th class="numeric">This<br>lane</th>
           <th class="numeric">Average lane<br>before → after</th>
           <th class="numeric">Worst ${worstPercent}%<br>before → after</th>
-          <th>Worst enemy tops<br>(${escapeHtml(model.unit)} / pick rate)</th>
+          <th style="width: 100%; padding-left: 24px">Worst enemy tops<br>(${escapeHtml(model.unit)} / pick rate)</th>
         </tr></thead>
         <tbody>${poolBody}</tbody>
       </table></div>
@@ -264,13 +265,13 @@
       <div class="table-wrap"><table style="min-width: 0">
         <thead><tr>
           <th>#</th><th>Ban</th><th>Then blind</th>
-          <th class="numeric">This lane<br>(blind into ban)</th>
+          <th class="numeric">Ban's<br>pick rate</th><th class="numeric">This<br>lane</th>
           <th class="numeric">Average<br>lane</th><th class="numeric">Gain vs<br>no ban</th>
           <th class="numeric">Worst ${worstPercent}%</th><th class="numeric">Worst ${worstPercent}%<br>gain</th>
         </tr></thead>
         <tbody>${banBody}</tbody>
       </table></div>
-      <p class="sheet-foot">A ban is worth about how often that top is played times how much worse your lane goes against it, so a rare hard counter can lose to a common, merely strong pick. These are point estimates without intervals: bans a few tenths apart are effectively tied. Only the top lane matchup is scored; a ban is judged by what it takes from the enemy top, not from the other four roles. Pick order isn't in the data, so a lane counts the same whether you were counterpicked or drew it by chance. One fit on ${formatInteger(model.game_count)} Diamond+ games (patches ${escapeHtml(topData.patches.join(", "))}). Updated ${escapeHtml(topData.generated_at)} UTC.</p>`;
+      <p class="sheet-foot">"This lane" is your pick into the banned top. A ban assumes that player takes another top at the usual pick rates, so it swaps this lane for your average lane: the gain is about the ban's pick rate times (average lane minus this lane). A strong blind pick therefore gains from banning a common top it only goes even with, and a rare hard counter can lose to a common, merely strong pick. These are point estimates without intervals: bans a few tenths apart are effectively tied. Only the top lane matchup is scored; a ban is judged by what it takes from the enemy top, not from the other four roles. Pick order isn't in the data, so a lane counts the same whether you were counterpicked or drew it by chance. One fit on ${formatInteger(model.game_count)} Diamond+ games (patches ${escapeHtml(topData.patches.join(", "))}). Updated ${escapeHtml(topData.generated_at)} UTC.</p>`;
   }
 
   function renderRail() {
