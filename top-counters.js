@@ -143,6 +143,11 @@
     })).filter((lane) => lane.enemyChampionId !== topData.tops[pickTopIndex]);
   }
 
+  // The pick's lane into one enemy top: the lane a ban on that top takes away.
+  function laneAgainst(lanes, enemyChampionId) {
+    return lanes.find((lane) => lane.enemyChampionId === enemyChampionId).value;
+  }
+
   // The pick's average lane and the average of its worst WORST_LANES_SHARE of lanes (by pick rate),
   // with one champion banned. A ban removes the lanes against that champion; you can't blind your own ban.
   function outcomeWithBan(pickChampionId, lanes, bannedChampionId) {
@@ -172,14 +177,14 @@
       let bestPick = null;
       for (const pick of picks) {
         const outcome = outcomeWithBan(pick.pickChampionId, pick.lanes, bannedChampionId);
-        if (outcome && (!bestPick || outcome.average > bestPick.average)) bestPick = { pickChampionId: pick.pickChampionId, ...outcome };
+        if (outcome && (!bestPick || outcome.average > bestPick.average)) bestPick = { pickChampionId: pick.pickChampionId, lanes: pick.lanes, ...outcome };
       }
       return bestPick;
     };
     const noBan = bestPickWithBan(null);
     const bans = topData.tops.map((bannedChampionId) => {
       const bestPick = bestPickWithBan(bannedChampionId);
-      return bestPick ? { bannedChampionId, ...bestPick } : null;
+      return bestPick ? { bannedChampionId, ...bestPick, banLane: laneAgainst(bestPick.lanes, bannedChampionId) } : null;
     }).filter(Boolean).sort((first, second) => second.average - first.average);
     const rows = picks.map((pick) => {
       const withoutBan = outcomeWithBan(pick.pickChampionId, pick.lanes, null);
@@ -188,6 +193,7 @@
         const outcome = outcomeWithBan(pick.pickChampionId, pick.lanes, bannedChampionId);
         if (outcome && (!bestBan || outcome.average > bestBan.average)) bestBan = { bannedChampionId, ...outcome };
       }
+      bestBan.banLane = laneAgainst(pick.lanes, bestBan.bannedChampionId);
       const threats = pick.lanes.slice().sort((first, second) => first.value - second.value).slice(0, 3);
       return { pickChampionId: pick.pickChampionId, ...withoutBan, bestBan, threats };
     }).sort((first, second) => second.bestBan.average - first.bestBan.average);
@@ -219,11 +225,12 @@
     const callHtml = `<div class="blind-call" role="note">
         <div class="blind-call-item"><img src="${iconPath(bestBan.bannedChampionId)}" alt=""><div><span class="eyebrow">Ban</span><strong>${escapeHtml(championNameOf(bestBan.bannedChampionId))}</strong></div></div>
         <div class="blind-call-item"><img src="${iconPath(bestBan.pickChampionId)}" alt=""><div><span class="eyebrow">Blind</span><strong>${escapeHtml(championNameOf(bestBan.pickChampionId))}</strong></div></div>
-        <p class="blind-call-note">Your average lane is <strong class="${valueClass(bestBan.average)}">${formatValue(bestBan.average)}${unitSuffix}</strong> with this ban, against <strong class="${valueClass(plan.noBan.average)}">${formatValue(plan.noBan.average)}${unitSuffix}</strong> blinding ${escapeHtml(championNameOf(plan.noBan.pickChampionId))} with no ban (a typical lane is 0). Your worst ${worstPercent}% of lanes: <strong class="${valueClass(bestBan.worst)}">${formatValue(bestBan.worst)}${unitSuffix}</strong>.</p>
+        <p class="blind-call-note">${escapeHtml(championNameOf(bestBan.pickChampionId))} into ${escapeHtml(championNameOf(bestBan.bannedChampionId))} is <strong class="${valueClass(bestBan.banLane)}">${formatValue(bestBan.banLane)}${unitSuffix}</strong>, the lane this ban removes (your worst ${worstPercent}% of lanes with the ban: <strong class="${valueClass(bestBan.worst)}">${formatValue(bestBan.worst)}${unitSuffix}</strong>). Your average lane is <strong class="${valueClass(bestBan.average)}">${formatValue(bestBan.average)}${unitSuffix}</strong> with this ban, against <strong class="${valueClass(plan.noBan.average)}">${formatValue(plan.noBan.average)}${unitSuffix}</strong> blinding ${escapeHtml(championNameOf(plan.noBan.pickChampionId))} with no ban (a typical lane is 0).</p>
       </div>`;
     const poolBody = plan.rows.map((row) => `<tr>
         <td>${championCell(row.pickChampionId)}</td>
         <td>${championCell(row.bestBan.bannedChampionId, 22)}</td>
+        <td class="numeric"><span class="${valueClass(row.bestBan.banLane)}">${formatValue(row.bestBan.banLane)}</span></td>
         <td class="numeric">${beforeAfter(row.average, row.bestBan.average)}</td>
         <td class="numeric">${beforeAfter(row.worst, row.bestBan.worst)}</td>
         <td>${threatList(row.threats)}</td>
@@ -232,6 +239,7 @@
         <td class="rank">${banIndex + 1}</td>
         <td>${championCell(ban.bannedChampionId)}</td>
         <td>${championCell(ban.pickChampionId)}</td>
+        <td class="numeric"><span class="${valueClass(ban.banLane)}">${formatValue(ban.banLane)}</span></td>
         <td class="numeric"><span class="${valueClass(ban.average)}">${formatValue(ban.average)}</span></td>
         <td class="numeric">${formatSigned(ban.average - plan.noBan.average, decimals + 1)}</td>
         <td class="numeric"><span class="${valueClass(ban.worst)}">${formatValue(ban.worst)}</span></td>
@@ -245,7 +253,8 @@
       <div class="table-wrap"><table>
         <thead><tr>
           <th>Top</th><th>Best ban</th>
-          <th class="numeric">Lane<br>before → after</th>
+          <th class="numeric">This lane<br>(top into ban)</th>
+          <th class="numeric">Average lane<br>before → after</th>
           <th class="numeric">Worst ${worstPercent}%<br>before → after</th>
           <th>Worst enemy tops<br>(${escapeHtml(model.unit)} / pick rate)</th>
         </tr></thead>
@@ -255,6 +264,7 @@
       <div class="table-wrap"><table style="min-width: 0">
         <thead><tr>
           <th>#</th><th>Ban</th><th>Then blind</th>
+          <th class="numeric">This lane<br>(blind into ban)</th>
           <th class="numeric">Average<br>lane</th><th class="numeric">Gain vs<br>no ban</th>
           <th class="numeric">Worst ${worstPercent}%</th><th class="numeric">Worst ${worstPercent}%<br>gain</th>
         </tr></thead>
