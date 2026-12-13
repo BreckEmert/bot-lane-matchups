@@ -1,6 +1,6 @@
 "use strict";
 // Runes + Starting Items page. Reads loadouts.json (pipeline/export_loadouts.py) and shows, for one
-// champion in one role, how each keystone, minor rune, stat shard and starting-item set moves the
+// champion in one role, how each keystone, summoner spell pair, minor rune, stat shard and starting-item set moves the
 // result against the average choice, with the pipeline's controls held fixed.
 // Shares the counter sheet's helpers (plotSvg, axisSvg, formatSigned, ...) from index.html.
 (() => {
@@ -34,7 +34,7 @@
 
   function loadData() {
     if (!loadPromise) {
-      loadPromise = fetch("loadouts.json?v=2026-12-13a").then((response) => {
+      loadPromise = fetch("loadouts.json?v=2026-12-13b").then((response) => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return response.json();
       }).then((json) => { loadoutData = json; });
@@ -51,6 +51,15 @@
   const championNameOf = (championId) => (loadoutData.champions[championId] || { name: `Champion ${championId}` }).name;
   const runeNameOf = (runeId) => (loadoutData.runes[runeId] || { name: `Rune ${runeId}` }).name;
   const runeIcon = (runeId) => `<img src="rune-icons/${runeId}.png" alt="" width="26" height="26" loading="lazy">`;
+
+  // A summoner spell pair is "4+12" (spell ids, smaller first); Flash is shown first.
+  const FLASH_SPELL_ID = "4";
+  function spellPairLabel(spellPair) {
+    const spellIds = spellPair.split("+").sort((first, second) => (second === FLASH_SPELL_ID) - (first === FLASH_SPELL_ID));
+    const icons = spellIds.map((spellId) => `<img src="spell-icons/${spellId}.png" alt="" width="26" height="26" loading="lazy">`).join("");
+    const text = spellIds.map((spellId) => ((loadoutData.spells || {})[spellId] || { name: `Spell ${spellId}` }).name).join(" + ");
+    return { icons: `<span class="loadout-item-set">${icons}</span>`, text };
+  }
 
   function startSetLabel(startSet) {
     if (!startSet) return { icons: "", text: "Nothing bought" };
@@ -118,6 +127,7 @@
 
   const runeCell = (row) => `${runeIcon(row[COLUMN.id])}${escapeHtml(runeNameOf(row[COLUMN.id]))}`;
   const startCell = (row) => { const label = startSetLabel(row[COLUMN.id]); return `${label.icons}${escapeHtml(label.text)}`; };
+  const spellCell = (row) => { const label = spellPairLabel(row[COLUMN.id]); return `${label.icons}${escapeHtml(label.text)}`; };
   const shardCell = (row) => escapeHtml(loadoutData.shards[row[COLUMN.id]] || `Shard ${row[COLUMN.id]}`);
   const treeNameOf = (treeId) => (loadoutData.trees[treeId] || { name: `Tree ${treeId}` }).name;
   const groupGamesOf = (group) => group.rows.reduce((total, row) => total + row[COLUMN.games], 0);
@@ -161,6 +171,11 @@
       ? "Keystones with enough games in this matchup. Each carries its tree's usual minor runes."
       : "Each keystone carries its tree's usual minor runes, so keystones from different trees compare fairly.",
     keystoneRows ? optionTable([{ title: "", rows: keystoneRows }], runeCell, "Keystone") : `<p class="loadout-section-note">Not enough games in this matchup to compare keystones.</p>`));
+    const spellRows = versusEntry ? versusEntry.spells : page.spells;
+    parts.push(section("Summoner spells", versusEntry
+      ? "Summoner spell pairs with enough games in this matchup."
+      : "Each pair of summoner spells, compared with the other pairs this champion takes.",
+    spellRows ? optionTable([{ title: "", rows: spellRows }], spellCell, "Summoner spells") : `<p class="loadout-section-note">Not enough games ${versusEntry ? "in this matchup " : ""}to compare summoner spells.</p>`));
     parts.push(section("Starting items", timelineNote,
       startRows ? optionTable([{ title: "", rows: startRows }], startCell, "Starting items") : `<p class="loadout-section-note">Not enough timeline games ${versusEntry ? "in this matchup " : ""}to compare starting items.</p>`));
 
