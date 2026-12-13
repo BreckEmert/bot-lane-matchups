@@ -190,7 +190,7 @@
     document.getElementById("loadout-roles").innerHTML = Object.keys(ROLE_LABELS).map((role) =>
       `<input type="radio" name="loadout-role" id="loadout-role-${role}" value="${role}"${role === loadoutState.role ? " checked" : ""}><label for="loadout-role-${role}">${ROLE_LABELS[role]}</label>`).join("");
     document.querySelectorAll('input[name="loadout-metric"]').forEach((input) => { input.checked = input.value === loadoutState.metric; });
-    const opponents = page ? Object.entries(page.versus).sort((first, second) => second[1].games - first[1].games) : [];
+    const opponents = page ? Object.entries(page.versus).sort((first, second) => championNameOf(first[0]).localeCompare(championNameOf(second[0]))) : [];
     if (!opponents.some(([championId]) => championId === String(loadoutState.versus))) loadoutState.versus = "any";
     document.getElementById("loadout-versus").innerHTML = `<option value="any">Any lane opponent</option>` + opponents.map(([championId, entry]) =>
       `<option value="${championId}"${championId === String(loadoutState.versus) ? " selected" : ""}>${escapeHtml(championNameOf(championId))} (${formatInteger(entry.games)} games)</option>`).join("");
