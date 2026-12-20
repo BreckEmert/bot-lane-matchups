@@ -34,7 +34,7 @@
 
   function loadData() {
     if (!loadPromise) {
-      loadPromise = fetch("top-counters.json?v=2026-12-14a").then((response) => {
+      loadPromise = fetch("top-counters.json?v=2026-12-20a").then((response) => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return response.json();
       }).then((json) => { topData = json; });
