@@ -429,6 +429,7 @@
 
   const MODE_BUILDS = "builds";
   const MODE_NEXT = "next";
+  const MODE_WPA = "wpa";   // drawn by item-wpa.js; the calculator only makes room for it
   // v3: build slot 1 became boots-only and builds default to each champion's level-11 build,
   // so settings saved under earlier keys are dropped.
   const STORAGE_KEY = "buildCalculator.v3";
@@ -1270,6 +1271,7 @@
     runes: {},               // rune name -> activations (Comet) or seconds (Deathfire)
     keystone: null,          // one of KEYSTONE_CHOICES; null until the champion's most common one is filled in
     mode: MODE_BUILDS,
+    lastBuildMode: MODE_BUILDS,   // the mode to carry items over from when leaving Item WPA
     controlForGold: false,
     buildA: Array(6).fill(""),
     buildB: Array(6).fill(""),
@@ -2209,7 +2211,22 @@
       }).join("")}`;
   }
 
+  // Item WPA takes over the rail and the sheet; everything of the damage calculator is hidden meanwhile.
+  const DAMAGE_MODE_IDS = ["calc-controls", "calc-saved", "calc-builds", "calc-chart", "calc-breakdown", "calc-data-note"];
+  function showModeSections() {
+    const isWpa = calcState.mode === MODE_WPA;
+    DAMAGE_MODE_IDS.forEach((id) => { document.getElementById(id).hidden = isWpa; });
+    document.getElementById("calc-gold").closest("label").hidden = isWpa;
+    document.getElementById("wpa-rail").hidden = !isWpa;
+    document.getElementById("wpa-sheet").hidden = !isWpa;
+    document.querySelectorAll('#calculator input[name="calc-mode"]').forEach((input) => { input.checked = input.value === calcState.mode; });
+    if (isWpa) window.itemWpa.show(calcState.champ);
+    else window.itemWpa.hide();
+    return isWpa;
+  }
+
   function renderCalculator() {
+    if (showModeSections()) return;
     if (!calcState.champ || !abilityRowsByChampion[calcState.champ]) {
       calcState.champ = abilityRowsByChampion[DEFAULT_CHAMPION] ? DEFAULT_CHAMPION : Object.keys(abilityRowsByChampion).sort()[0] || "";
     }
@@ -2289,6 +2306,8 @@
   // ---------------------------------------------------------------- events
   function changeMode(newMode) {
     if (newMode === calcState.mode) return;
+    if (newMode === MODE_WPA) { calcState.lastBuildMode = calcState.mode; calcState.mode = MODE_WPA; return; }
+    if (calcState.mode === MODE_WPA && newMode === calcState.lastBuildMode) { calcState.mode = newMode; return; }
     if (newMode === MODE_NEXT) calcState.core = [...calcState.buildA];   // Build A becomes the core; last options return.
     else { calcState.buildA = [...calcState.core]; calcState.buildB = [...calcState.core]; }   // the core fills both builds
     calcState.mode = newMode;

@@ -124,6 +124,27 @@ a { color: inherit; }
 .loadout-controls summary { cursor: pointer; font-weight: 600; font-size: 13px; }
 .loadout-controls ul { margin: 8px 0 2px; padding-left: 18px; color: var(--ink-2); font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
 
+/* ---------- item WPA mode of the build calculator ---------- */
+#wpa-rail { display: flex; flex-direction: column; gap: 12px; }
+.wpa-item-row { cursor: pointer; }
+.wpa-item-row:hover td, .wpa-item-row.is-open td { background: var(--chip); }
+.wpa-item-button { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; white-space: nowrap; border-radius: 4px; }
+.wpa-item-button:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 2px; }
+.wpa-item-button img { width: 26px; height: 26px; border-radius: 4px; flex: none; }
+.wpa-chevron { color: var(--muted); font-size: 18px; line-height: 1; transition: transform 0.12s; }
+.wpa-item-row.is-open .wpa-chevron { transform: rotate(90deg); }
+.wpa-slot { color: var(--muted); }
+.wpa-slot.is-better { color: var(--good); font-weight: 600; }
+.wpa-slot.is-worse { color: var(--bad); font-weight: 600; }
+.wpa-details > td { padding: 12px 14px 16px; }
+.wpa-details-title { font-weight: 600; margin: 0; }
+.wpa-details .table-wrap { margin-top: 8px; }
+.wpa-path { display: inline-flex; align-items: flex-start; gap: 5px; }
+.wpa-step { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; min-width: 34px; }
+.wpa-step img { border-radius: 4px; }
+.wpa-step-edge { font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.wpa-arrow { color: var(--muted); line-height: 32px; }
+
 /* ---------- build calculator page ---------- */
 .calc-field { display: flex; flex-direction: column; gap: 4px; }
 /* Labels under a slider's ticks; the inset matches half the thumb so each label sits under its stop. */
@@ -492,12 +513,36 @@ footer p { max-width: 95ch; }
 <main class="wrap layout" id="calculator" hidden aria-label="Build calculator">
   <aside class="rail" aria-label="Champion and combo">
     <div id="calc-controls"></div>
+    <div id="wpa-rail" hidden>
+      <div class="loadout-rail-controls">
+        <fieldset class="filter-group">
+          <legend class="eyebrow">Role</legend>
+          <div class="segmented loadout-roles" id="wpa-roles"></div>
+        </fieldset>
+        <fieldset class="filter-group">
+          <legend class="eyebrow">Sort items by</legend>
+          <div class="segmented">
+            <input type="radio" name="wpa-sort" id="wpa-sort-wpa" value="wpa" checked><label for="wpa-sort-wpa">WPA</label>
+            <input type="radio" name="wpa-sort" id="wpa-sort-games" value="games"><label for="wpa-sort-games">Most bought</label>
+          </div>
+        </fieldset>
+      </div>
+      <div>
+        <div class="rail-head">
+          <label class="eyebrow" for="wpa-search">Champion</label>
+          <span class="eyebrow" id="wpa-count"></span>
+        </div>
+        <input class="search" id="wpa-search" type="search" placeholder="Search champions" autocomplete="off">
+        <div class="champion-grid" id="wpa-grid" role="group" aria-label="Champion" style="margin-top: 10px;"></div>
+      </div>
+    </div>
   </aside>
   <section class="calc-main">
     <div class="calc-topbar">
       <div class="segmented" role="radiogroup" aria-label="Mode">
         <input type="radio" name="calc-mode" id="calc-mode-builds" value="builds" checked><label for="calc-mode-builds">Compare two builds</label>
         <input type="radio" name="calc-mode" id="calc-mode-next" value="next"><label for="calc-mode-next">Compare what item to buy next</label>
+        <input type="radio" name="calc-mode" id="calc-mode-wpa" value="wpa"><label for="calc-mode-wpa">Item WPA</label>
       </div>
       <label class="toggle" title="Scale the pricier option down in proportion to how much more it costs, so the cheaper line is untouched and both are judged at the same gold."><input type="checkbox" id="calc-gold" role="switch"><span class="toggle-track" aria-hidden="true"></span><span>Control for gold cost</span></label>
       <div class="calc-saved" id="calc-saved"></div>
@@ -509,6 +554,7 @@ footer p { max-width: 95ch; }
       <div id="calc-breakdown-body"></div>
     </details>
     <p class="sheet-foot" id="calc-data-note"></p>
+    <div class="sheet" id="wpa-sheet" aria-live="polite" hidden></div>
   </section>
 </main>
 
@@ -2093,6 +2139,7 @@ async function boot() {
 }
 boot();
 </script>
-<script src="calculator.js?v=2026-12-11c"></script>
+<script src="item-wpa.js?v=2026-12-23a"></script>
+<script src="calculator.js?v=2026-12-23a"></script>
 <script src="loadouts.js?v=2026-12-20a"></script>
 <script src="top-counters.js?v=2026-12-20a"></script>
