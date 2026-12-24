@@ -34,7 +34,7 @@
 
   function loadData() {
     if (!loadPromise) {
-      loadPromise = fetch("loadouts.json?v=2026-12-20a").then((response) => {
+      loadPromise = fetch("loadouts.json?v=2026-12-24a").then((response) => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return response.json();
       }).then((json) => { loadoutData = json; });
