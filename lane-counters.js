@@ -1,0 +1,414 @@
+"use strict";
+// Top and Mid counter sheets, one page per lane built by the same code. Each reads its own JSON
+// (pipeline/export_lane_counters.py): pick the enemy laner, get every laner ranked by its edge into it.
+// With no enemy picked it ranks blind picks. The Blind & ban view takes your pool of laners and ranks
+// what to ban and which of them to blind.
+// Shares the counter sheet's helpers (plotSvg, axisSvg, formatSigned, ...) from index.html.
+(() => {
+  const DATA_VERSION = "2026-12-26a";
+  const ANY_ENEMY = "any";
+  const VIEW_COUNTERS = "counters";
+  const VIEW_POOL = "pool";
+  // Blind & ban reports the average over a pick's worst lanes too: this share of them, by pick rate.
+  const WORST_LANES_SHARE = 0.1;
+  const BANS_SHOWN = 10;
+
+  const LANE_PAGES = [
+    { lane: "top", laneTitle: "Top" },
+    { lane: "mid", laneTitle: "Mid" },
+  ];
+
+  const counterSections = () => ["filters", "app", "method", "status-line"].map((id) => document.getElementById(id));
+
+  function createLanePage({ lane, laneTitle }) {
+    const pageId = `${lane}-counters`;
+    const pageHash = `#${lane}`;
+    const storageKey = `${lane}-counters-state-v1`;
+    const pageTitle = `${laneTitle} Counters`;
+    const pageDek = `Which ${lane} laner to pick into an enemy ${lane}. Every number is adjusted for all ten champions' strength, autofill, champion experience and side, and comes with an honest interval.`;
+
+    const laneState = { metric: "win", enemy: ANY_ENEMY, sortKey: "edge", search: "", view: VIEW_COUNTERS, pool: [] };
+    let laneData = null;
+    let loadPromise = null;
+
+    const pageRoot = () => document.getElementById(pageId);
+    const pageButton = document.getElementById(`${lane}-switch`);
+    const laneElement = (name) => document.getElementById(`${lane}-${name}`);
+
+    pageRoot().innerHTML = `
+      <aside class="rail" aria-label="Enemy ${lane} laner">
+        <div class="loadout-rail-controls">
+          <fieldset class="filter-group">
+            <legend class="eyebrow">View</legend>
+            <div class="segmented">
+              <input type="radio" name="${lane}-view" id="${lane}-view-${VIEW_COUNTERS}" value="${VIEW_COUNTERS}" checked><label for="${lane}-view-${VIEW_COUNTERS}">Counters</label>
+              <input type="radio" name="${lane}-view" id="${lane}-view-${VIEW_POOL}" value="${VIEW_POOL}"><label for="${lane}-view-${VIEW_POOL}">Blind &amp; ban</label>
+            </div>
+          </fieldset>
+          <fieldset class="filter-group">
+            <legend class="eyebrow">Measure</legend>
+            <div class="segmented" id="${lane}-metrics"></div>
+          </fieldset>
+        </div>
+        <div>
+          <div class="rail-head">
+            <label class="eyebrow" for="${lane}-search" id="${lane}-grid-label">Enemy ${lane}</label>
+            <span class="eyebrow" id="${lane}-count"></span>
+          </div>
+          <input class="search" id="${lane}-search" type="search" placeholder="Search champions" autocomplete="off">
+          <div class="champion-grid" id="${lane}-grid" role="group" aria-label="Enemy ${lane} laner" style="margin-top: 10px;"></div>
+        </div>
+      </aside>
+      <section class="sheet" id="${lane}-sheet" aria-live="polite">
+        <p class="loading">Loading ${lane} lane data…</p>
+      </section>`;
+
+    function restoreState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
+        if (saved) Object.assign(laneState, saved, { search: "" });
+      } catch (error) { /* unreadable saved state: start from the defaults */ }
+    }
+    function saveState() {
+      try { localStorage.setItem(storageKey, JSON.stringify(laneState)); } catch (error) { /* storage unavailable */ }
+    }
+
+    function loadData() {
+      if (!loadPromise) {
+        loadPromise = fetch(`${pageId}.json?v=${DATA_VERSION}`).then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.json();
+        }).then((json) => { laneData = json; });
+      }
+      return loadPromise;
+    }
+
+    const championNameOf = (championId) => (laneData.champions[championId] || { name: `Champion ${championId}` }).name;
+    const currentModel = () => laneData.models[laneState.metric] || laneData.models.win;
+    const enemyIndex = () => (laneState.enemy === ANY_ENEMY ? -1 : laneData.laners.indexOf(Number(laneState.enemy)));
+
+    // One row per laner: its edge into the picked enemy (or as a blind pick), with the raw numbers beside it.
+    function sheetRows() {
+      const model = currentModel();
+      const enemy = enemyIndex();
+      return laneData.laners.map((championId, pickIndex) => {
+        if (enemy < 0) {
+          const totalGames = model.raw_games.reduce((total, enemyRow) => total + enemyRow[pickIndex], 0);
+          return { championId, edge: model.tables.blind.point[pickIndex], edgeLow: model.tables.blind.low[pickIndex],
+            edgeHigh: model.tables.blind.high[pickIndex], counter: null, games: totalGames, rawMean: null };
+        }
+        return { championId, edge: model.tables.edge.point[enemy][pickIndex], edgeLow: model.tables.edge.low[enemy][pickIndex],
+          edgeHigh: model.tables.edge.high[enemy][pickIndex], counter: model.tables.counter.point[enemy][pickIndex],
+          counterLow: model.tables.counter.low[enemy][pickIndex], counterHigh: model.tables.counter.high[enemy][pickIndex],
+          games: model.raw_games[enemy][pickIndex], rawMean: model.raw_mean[enemy][pickIndex] };
+      }).filter((row) => row.edge !== null);
+    }
+
+    function renderSheet() {
+      const model = currentModel();
+      const enemy = enemyIndex();
+      const hasEnemy = enemy >= 0;
+      const decimals = model.decimals;
+      const units = model.unit === "pp" ? "pp" : model.unit;
+      const rows = sheetRows();
+      const sorters = {
+        edge: (first, second) => second.edge - first.edge,
+        counter: (first, second) => second.counter - first.counter,
+        games: (first, second) => second.games - first.games,
+      };
+      if (!hasEnemy && laneState.sortKey === "counter") laneState.sortKey = "edge";
+      rows.sort(sorters[laneState.sortKey] || sorters.edge);
+      const limit = niceLimit(Math.max(...rows.map((row) => Math.max(Math.abs(row.edgeLow), Math.abs(row.edgeHigh)))));
+      const sortButton = (key, label) => `<button type="button" data-sort="${key}" class="${laneState.sortKey === key ? "sorted" : ""}">${label}</button>`;
+      const enemyName = hasEnemy ? championNameOf(laneData.laners[enemy]) : "";
+      const rawHeader = laneState.metric === "win" ? "Raw<br>WR" : `Raw<br>${escapeHtml(units)}`;
+
+      const bodyHtml = rows.map((row, rowIndex) => {
+        const lowData = hasEnemy && row.games < laneData.low_data_games;
+        const rawText = row.rawMean === null || row.rawMean === undefined ? "—"
+          : laneState.metric === "win" ? formatPercent(row.rawMean) : formatSigned(row.rawMean, decimals);
+        return `<tr>
+          <td class="rank">${rowIndex + 1}</td>
+          <td><span class="support-cell"><img src="${iconPath(row.championId)}" alt="" width="28" height="28" loading="lazy">${escapeHtml(championNameOf(row.championId))}</span></td>
+          <td class="plot-cell">${plotSvg(row, limit, "edge")}</td>
+          <td class="numeric"><span class="edge-value">${formatSigned(row.edge, decimals)}</span><span class="interval-text">${formatSigned(row.edgeLow, decimals)} to ${formatSigned(row.edgeHigh, decimals)}</span></td>
+          ${hasEnemy ? `<td class="numeric optional">${formatSigned(row.counter, decimals)}<span class="interval-text">±${(Math.abs(row.counterHigh - row.counterLow) / 2).toFixed(decimals)}</span></td>
+          <td class="numeric optional">${rawText}</td>` : ""}
+          <td class="numeric ${lowData ? "low-data" : ""}">${formatInteger(row.games)}${lowData ? '<span class="low-data-tag">low</span>' : ""}</td>
+        </tr>`;
+      }).join("");
+
+      const headHtml = hasEnemy
+        ? `<div class="sheet-head"><img src="${iconPath(laneData.laners[enemy])}" alt="" width="60" height="60"><div>
+            <h2>${laneTitle} picks into ${escapeHtml(enemyName)}</h2>
+            <p class="sheet-meta">Each ${lane} laner's own strength plus its matchup into ${escapeHtml(enemyName)}, against the average ${lane} pick. "Counter only" is the matchup alone: a ${lane} that is simply strong scores zero there.</p>
+          </div></div>`
+        : `<div class="sheet-head"><div>
+            <h2>Blind ${lane} picks</h2>
+            <p class="sheet-meta">No enemy ${lane} picked: each ${lane} laner's strength plus its average matchup, weighted by how often each enemy ${lane} is played. Pick an enemy on the left for its counters.</p>
+          </div></div>`;
+
+      laneElement("sheet").innerHTML = `${headHtml}
+        <div class="legend" aria-label="Legend">
+          <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--good)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--good)"/></svg>Better, 90% interval above zero</span>
+          <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--bad)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--bad)"/></svg>Worse, interval below zero</span>
+          <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--unclear)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--panel)" stroke="var(--unclear)" stroke-width="2"/></svg>Can't tell yet</span>
+          <span class="legend-item">Units: ${model.unit === "pp" ? "win-rate points" : escapeHtml(model.unit)} vs the average ${lane} pick</span>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr>
+            <th>#</th><th>${laneTitle}</th>
+            <th class="axis-head" aria-label="Edge chart">${axisSvg(limit, decimals > 0 ? 1 : 0)}</th>
+            <th class="numeric">${sortButton("edge", `Edge vs<br>average pick (${escapeHtml(units)})`)}</th>
+            ${hasEnemy ? `<th class="numeric optional">${sortButton("counter", "Counter<br>only")}</th><th class="numeric optional">${rawHeader}<br>vs ${escapeHtml(enemyName)}</th>` : ""}
+            <th class="numeric">${sortButton("games", hasEnemy ? `Games<br>vs ${escapeHtml(enemyName)}` : "Games")}</th>
+          </tr></thead>
+          <tbody>${bodyHtml}</tbody>
+        </table></div>
+        <p class="sheet-foot">One fit on ${formatInteger(model.game_count)} Diamond+ games (patches ${escapeHtml(laneData.patches.join(", "))}; NA, EUW and KR pooled). Controls: all ten champions' strength by role, blue side, and each ${lane} laner's role assignment, off-role swap, champion mastery band and account level. Rare matchups are shrunk toward the two champions' overall strength. No Champion Groups for ${lane} lane yet. Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
+    }
+
+    // ---------------------------------------------------------------- blind & ban
+    // Your lane as pick P into enemy E, relative to a typical lane (average pick into average enemy = 0):
+    // P's strength minus E's strength plus the P-vs-E matchup. From the exported tables that is
+    // edge[E][P] (P into E against the average pick into E) minus blind[E] (how good E is as a pick).
+    function laneValue(model, enemyLanerIndex, pickLanerIndex) {
+      return model.tables.edge.point[enemyLanerIndex][pickLanerIndex] - model.tables.blind.point[enemyLanerIndex];
+    }
+
+    // Every lane a blind pick can land in: one per enemy laner, weighted by how often that laner is played.
+    function lanesForPick(model, pickLanerIndex) {
+      return laneData.laners.map((enemyChampionId, enemyLanerIndex) => ({
+        enemyChampionId, weight: laneData.weights[enemyLanerIndex], value: laneValue(model, enemyLanerIndex, pickLanerIndex),
+      })).filter((lanePairing) => lanePairing.enemyChampionId !== laneData.laners[pickLanerIndex]);
+    }
+
+    // The pick's lane into one enemy: the lane a ban on that enemy takes away.
+    function laneAgainst(lanes, enemyChampionId) {
+      return lanes.find((lanePairing) => lanePairing.enemyChampionId === enemyChampionId).value;
+    }
+
+    // The pick's average lane and the average of its worst WORST_LANES_SHARE of lanes (by pick rate),
+    // with one champion banned. A ban removes the lanes against that champion; you can't blind your own ban.
+    function outcomeWithBan(pickChampionId, lanes, bannedChampionId) {
+      if (pickChampionId === bannedChampionId) return null;
+      const openLanes = lanes.filter((lanePairing) => lanePairing.enemyChampionId !== bannedChampionId);
+      const totalWeight = openLanes.reduce((total, lanePairing) => total + lanePairing.weight, 0);
+      const average = openLanes.reduce((total, lanePairing) => total + lanePairing.weight * lanePairing.value, 0) / totalWeight;
+      let weightLeft = WORST_LANES_SHARE * totalWeight;
+      let worstTotal = 0;
+      for (const lanePairing of openLanes.slice().sort((first, second) => first.value - second.value)) {
+        if (weightLeft <= 0) break;
+        const weightUsed = Math.min(lanePairing.weight, weightLeft);
+        worstTotal += weightUsed * lanePairing.value;
+        weightLeft -= weightUsed;
+      }
+      return { average, worst: worstTotal / (WORST_LANES_SHARE * totalWeight) };
+    }
+
+    // For the pool: each pick's stats with no ban and with its own best ban, and every ban ranked by the
+    // average lane of the best pool pick once it is in.
+    function poolPlan(model, poolChampionIds) {
+      const picks = poolChampionIds.map((pickChampionId) => {
+        const lanes = lanesForPick(model, laneData.laners.indexOf(pickChampionId));
+        return { pickChampionId, lanes };
+      });
+      const bestPickWithBan = (bannedChampionId) => {
+        let bestPick = null;
+        for (const pick of picks) {
+          const outcome = outcomeWithBan(pick.pickChampionId, pick.lanes, bannedChampionId);
+          if (outcome && (!bestPick || outcome.average > bestPick.average)) bestPick = { pickChampionId: pick.pickChampionId, lanes: pick.lanes, ...outcome };
+        }
+        return bestPick;
+      };
+      const noBan = bestPickWithBan(null);
+      const bans = laneData.laners.map((bannedChampionId) => {
+        const bestPick = bestPickWithBan(bannedChampionId);
+        return bestPick ? { bannedChampionId, ...bestPick, banLane: laneAgainst(bestPick.lanes, bannedChampionId) } : null;
+      }).filter(Boolean).sort((first, second) => second.average - first.average);
+      const rows = picks.map((pick) => {
+        const withoutBan = outcomeWithBan(pick.pickChampionId, pick.lanes, null);
+        let bestBan = null;
+        for (const bannedChampionId of laneData.laners) {
+          const outcome = outcomeWithBan(pick.pickChampionId, pick.lanes, bannedChampionId);
+          if (outcome && (!bestBan || outcome.average > bestBan.average)) bestBan = { bannedChampionId, ...outcome };
+        }
+        bestBan.banLane = laneAgainst(pick.lanes, bestBan.bannedChampionId);
+        const threats = pick.lanes.slice().sort((first, second) => first.value - second.value).slice(0, 3);
+        return { pickChampionId: pick.pickChampionId, ...withoutBan, bestBan, threats };
+      }).sort((first, second) => second.bestBan.average - first.bestBan.average);
+      return { noBan, bans, rows };
+    }
+
+    function renderPoolSheet() {
+      const sheet = laneElement("sheet");
+      const model = currentModel();
+      const decimals = model.decimals;
+      const poolChampionIds = laneState.pool.filter((championId) => laneData.laners.includes(championId));
+      if (!poolChampionIds.length) {
+        sheet.innerHTML = `<div class="sheet-head"><div><h2>Blind &amp; ban</h2>
+          <p class="sheet-meta">Click the ${lane} laners you play in the grid on the left to build your pool.</p></div></div>`;
+        return;
+      }
+      const plan = poolPlan(model, poolChampionIds);
+      const unitSuffix = model.unit === "pp" ? " pp" : ` ${model.unit}`;
+      const unitName = model.unit === "pp" ? "win-rate points" : model.unit === "CS" ? "lane CS at 10:00" : `${lane} gold at 14:00`;
+      const worstPercent = Math.round(WORST_LANES_SHARE * 100);
+      const formatValue = (value) => formatSigned(value, decimals);
+      const valueClass = (value) => (value < 0 ? "value-bad" : "value-good");
+      const championCell = (championId, size = 28) => `<span class="support-cell"><img src="${iconPath(championId)}" alt="" width="${size}" height="${size}" loading="lazy">${escapeHtml(championNameOf(championId))}</span>`;
+      const beforeAfter = (before, after) => `<span style="white-space: nowrap"><span class="${valueClass(before)}">${formatValue(before)}</span> → <span class="${valueClass(after)}">${formatValue(after)}</span></span>`;
+      const threatList = (threats) => `<span class="threat-list">${threats.map((threat) =>
+        `<span class="support-cell"><img src="${iconPath(threat.enemyChampionId)}" alt="" width="22" height="22" loading="lazy">${escapeHtml(championNameOf(threat.enemyChampionId))} <span class="${valueClass(threat.value)}">${formatValue(threat.value)}</span><span class="threat-share">/${(100 * threat.weight).toFixed(1)}%</span></span>`).join("")}</span>`;
+      const bestBan = plan.bans[0];
+
+      const callHtml = `<div class="blind-call" role="note">
+          <div class="blind-call-item"><img src="${iconPath(bestBan.bannedChampionId)}" alt=""><div><span class="eyebrow">Ban</span><strong>${escapeHtml(championNameOf(bestBan.bannedChampionId))}</strong></div></div>
+          <div class="blind-call-item"><img src="${iconPath(bestBan.pickChampionId)}" alt=""><div><span class="eyebrow">Blind</span><strong>${escapeHtml(championNameOf(bestBan.pickChampionId))}</strong></div></div>
+          <p class="blind-call-note">${escapeHtml(championNameOf(bestBan.pickChampionId))} into ${escapeHtml(championNameOf(bestBan.bannedChampionId))} is <strong class="${valueClass(bestBan.banLane)}">${formatValue(bestBan.banLane)}${unitSuffix}</strong>, the lane this ban removes (your worst ${worstPercent}% of lanes with the ban: <strong class="${valueClass(bestBan.worst)}">${formatValue(bestBan.worst)}${unitSuffix}</strong>). Your average lane is <strong class="${valueClass(bestBan.average)}">${formatValue(bestBan.average)}${unitSuffix}</strong> with this ban, against <strong class="${valueClass(plan.noBan.average)}">${formatValue(plan.noBan.average)}${unitSuffix}</strong> blinding ${escapeHtml(championNameOf(plan.noBan.pickChampionId))} with no ban (a typical lane is 0).</p>
+        </div>`;
+      const poolBody = plan.rows.map((row) => `<tr>
+          <td>${championCell(row.pickChampionId)}</td>
+          <td>${championCell(row.bestBan.bannedChampionId, 22)}</td>
+          <td class="numeric"><span class="${valueClass(row.bestBan.banLane)}">${formatValue(row.bestBan.banLane)}</span></td>
+          <td class="numeric">${beforeAfter(row.average, row.bestBan.average)}</td>
+          <td class="numeric">${beforeAfter(row.worst, row.bestBan.worst)}</td>
+          <td style="padding-left: 24px">${threatList(row.threats)}</td>
+        </tr>`).join("");
+      const banBody = plan.bans.slice(0, BANS_SHOWN).map((ban, banIndex) => `<tr>
+          <td class="rank">${banIndex + 1}</td>
+          <td>${championCell(ban.bannedChampionId)}</td>
+          <td>${championCell(ban.pickChampionId)}</td>
+          <td class="numeric">${(100 * laneData.weights[laneData.laners.indexOf(ban.bannedChampionId)]).toFixed(1)}%</td>
+          <td class="numeric"><span class="${valueClass(ban.banLane)}">${formatValue(ban.banLane)}</span></td>
+          <td class="numeric"><span class="${valueClass(ban.average)}">${formatValue(ban.average)}</span></td>
+          <td class="numeric">${formatSigned(ban.average - plan.noBan.average, decimals + 1)}</td>
+          <td class="numeric"><span class="${valueClass(ban.worst)}">${formatValue(ban.worst)}</span></td>
+          <td class="numeric">${formatSigned(ban.worst - plan.noBan.worst, decimals + 1)}</td>
+        </tr>`).join("");
+
+      sheet.innerHTML = `<div class="sheet-head"><div><h2>Blind &amp; ban for your ${lane} pool</h2>
+          <p class="sheet-meta">Every lane a blind pick can land in, with the enemy ${lane} drawn by how often each is played. Each lane is your pick's strength minus the enemy's, plus their matchup, in ${unitName}, relative to a typical lane. The plan maximizes your average lane; your worst ${worstPercent}% of lanes are shown alongside.</p></div></div>
+        ${callHtml}
+        <h3 class="blind-section-title">Your pool's blind-pick stats <span class="sheet-meta">(values in ${unitName}, relative to a typical lane)</span></h3>
+        <div class="table-wrap"><table>
+          <thead><tr>
+            <th>${laneTitle}</th><th>Best ban</th>
+            <th class="numeric">This<br>lane</th>
+            <th class="numeric">Average lane<br>before → after</th>
+            <th class="numeric">Worst ${worstPercent}%<br>before → after</th>
+            <th style="width: 100%; padding-left: 24px">Worst enemy ${lane}s<br>(${escapeHtml(model.unit)} / pick rate)</th>
+          </tr></thead>
+          <tbody>${poolBody}</tbody>
+        </table></div>
+        <h3 class="blind-section-title">Best bans for this pool</h3>
+        <div class="table-wrap"><table style="min-width: 0">
+          <thead><tr>
+            <th>#</th><th>Ban</th><th>Then blind</th>
+            <th class="numeric">Ban's<br>pick rate</th><th class="numeric">This<br>lane</th>
+            <th class="numeric">Average<br>lane</th><th class="numeric">Gain vs<br>no ban</th>
+            <th class="numeric">Worst ${worstPercent}%</th><th class="numeric">Worst ${worstPercent}%<br>gain</th>
+          </tr></thead>
+          <tbody>${banBody}</tbody>
+        </table></div>
+        <p class="sheet-foot">"This lane" is your pick into the banned ${lane}. A ban assumes that player takes another ${lane} at the usual pick rates, so it swaps this lane for your average lane: the gain is about the ban's pick rate times (average lane minus this lane). A strong blind pick therefore gains from banning a common ${lane} it only goes even with, and a rare hard counter can lose to a common, merely strong pick. These are point estimates without intervals: bans a few tenths apart are effectively tied. Only the ${lane} lane matchup is scored; a ban is judged by what it takes from the enemy ${lane}, not from the other four roles. Pick order isn't in the data, so a lane counts the same whether you were counterpicked or drew it by chance. One fit on ${formatInteger(model.game_count)} Diamond+ games (patches ${escapeHtml(laneData.patches.join(", "))}). Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
+    }
+
+    function renderRail() {
+      const poolView = laneState.view === VIEW_POOL;
+      laneElement(`view-${laneState.view}`).checked = true;
+      laneElement("grid-label").textContent = poolView ? `Your ${lane} pool` : `Enemy ${lane}`;
+      laneElement("metrics").innerHTML = Object.entries(laneData.models).map(([metric, model]) =>
+        `<input type="radio" name="${lane}-metric" id="${lane}-metric-${metric}" value="${metric}"${metric === laneState.metric ? " checked" : ""}><label for="${lane}-metric-${metric}">${escapeHtml(model.label)}</label>`).join("");
+      const searchText = laneState.search.trim().toLowerCase();
+      const shownLaners = laneData.laners.filter((championId) => championNameOf(championId).toLowerCase().includes(searchText))
+        .sort((first, second) => championNameOf(first).localeCompare(championNameOf(second)));
+      if (poolView) {
+        const poolChampionIds = laneState.pool.filter((championId) => laneData.laners.includes(championId));
+        laneElement("count").textContent = `${poolChampionIds.length} in pool`;
+        laneElement("grid").innerHTML = shownLaners.map((championId) =>
+          `<button type="button" class="champion-button" data-pool="${championId}" aria-pressed="${poolChampionIds.includes(championId)}" title="${escapeHtml(championNameOf(championId))} · click to ${poolChampionIds.includes(championId) ? "remove from" : "add to"} your pool">
+            <img src="${iconPath(championId)}" alt="" width="44" height="44" loading="lazy"><span>${escapeHtml(championNameOf(championId))}</span></button>`).join("");
+        return;
+      }
+      laneElement("count").textContent = `${laneData.laners.length} champions`;
+      const anyButton = searchText ? "" : `<button type="button" class="champion-button" data-enemy="${ANY_ENEMY}" aria-pressed="${laneState.enemy === ANY_ENEMY}">
+          <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="6" fill="var(--chip)"/><text x="22" y="29" text-anchor="middle" font-size="22" font-weight="700" fill="var(--muted)">?</text></svg><span>Any</span></button>`;
+      laneElement("grid").innerHTML = anyButton + shownLaners.map((championId) =>
+        `<button type="button" class="champion-button" data-enemy="${championId}" aria-pressed="${String(championId) === String(laneState.enemy)}">
+          <img src="${iconPath(championId)}" alt="" width="44" height="44" loading="lazy"><span>${escapeHtml(championNameOf(championId))}</span></button>`).join("");
+    }
+
+    function renderPage() {
+      if (laneState.enemy !== ANY_ENEMY && enemyIndex() < 0) laneState.enemy = ANY_ENEMY;
+      if (laneState.view !== VIEW_POOL) laneState.view = VIEW_COUNTERS;
+      if (!Array.isArray(laneState.pool)) laneState.pool = [];
+      renderRail();
+      if (laneState.view === VIEW_POOL) renderPoolSheet(); else renderSheet();
+      saveState();
+    }
+
+    // The controls are on screen before the data is, so every handler waits for it.
+    function wireEvents() {
+      const root = pageRoot();
+      root.addEventListener("change", (event) => {
+        if (event.target.name === `${lane}-metric`) laneState.metric = event.target.value;
+        else if (event.target.name === `${lane}-view`) laneState.view = event.target.value;
+        else return;
+        if (laneData) renderPage();
+      });
+      root.addEventListener("click", (event) => {
+        const enemyButton = event.target.closest("button[data-enemy]");
+        const poolButton = event.target.closest("button[data-pool]");
+        const sortControl = event.target.closest("button[data-sort]");
+        if (enemyButton) laneState.enemy = enemyButton.dataset.enemy;
+        else if (poolButton) {
+          const championId = Number(poolButton.dataset.pool);
+          laneState.pool = laneState.pool.includes(championId)
+            ? laneState.pool.filter((poolChampionId) => poolChampionId !== championId)
+            : [...laneState.pool, championId];
+        } else if (sortControl) laneState.sortKey = sortControl.dataset.sort;
+        else return;
+        renderPage();
+      });
+      laneElement("search").addEventListener("input", (event) => {
+        laneState.search = event.target.value;
+        if (laneData) renderRail();
+      });
+    }
+
+    async function openPage() {
+      document.dispatchEvent(new CustomEvent("page-open", { detail: pageId }));
+      counterSections().forEach((element) => { if (element) element.hidden = true; });
+      pageRoot().hidden = false;
+      document.getElementById("sheet-dek").textContent = pageDek;
+      document.title = pageTitle;
+      document.dispatchEvent(new Event("page-changed"));
+      if (location.hash !== pageHash) history.replaceState(null, "", pageHash);
+      try {
+        await loadData();
+      } catch (error) {
+        laneElement("sheet").innerHTML = `<p class="loading">Couldn't load the ${lane} lane data (${escapeHtml(error.message)}). Reload the page to try again.</p>`;
+        return;
+      }
+      renderPage();
+    }
+
+    function closePage() {
+      counterSections().forEach((element) => { if (element) element.hidden = false; });
+      pageRoot().hidden = true;
+      if (location.hash === pageHash) history.replaceState(null, "", location.pathname + location.search);
+      // The bot-lane sheet's own sync restores its title, dek and pressed button.
+      if (typeof syncFilterInputs === "function") syncFilterInputs();
+      document.dispatchEvent(new Event("page-changed"));
+    }
+
+    restoreState();
+    wireEvents();
+    pageButton.addEventListener("click", () => { if (pageRoot().hidden) openPage(); });
+    document.addEventListener("page-open", (event) => { if (event.detail !== pageId && !pageRoot().hidden) closePage(); });
+    if (location.hash === pageHash) openPage();
+  }
+
+  LANE_PAGES.forEach(createLanePage);
+})();

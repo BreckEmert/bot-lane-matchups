@@ -429,6 +429,7 @@ footer p { max-width: 95ch; }
             <div class="sheet-switch" id="sheet-switch" role="group" aria-label="Counter sheet">
               <button type="button" data-sheet="support" aria-pressed="true">Support</button>
               <button type="button" data-sheet="adc" aria-pressed="false">ADC</button>
+              <button type="button" id="mid-switch" aria-pressed="false">Mid</button>
               <button type="button" id="top-switch" aria-pressed="false">Top</button>
             </div>
           </div>
@@ -588,34 +589,9 @@ footer p { max-width: 95ch; }
   </section>
 </main>
 
-<main class="wrap layout" id="top-counters" hidden aria-label="Top lane counters">
-  <aside class="rail" aria-label="Enemy top laner">
-    <div class="loadout-rail-controls">
-      <fieldset class="filter-group">
-        <legend class="eyebrow">View</legend>
-        <div class="segmented" id="top-views">
-          <input type="radio" name="top-view" id="top-view-counters" value="counters" checked><label for="top-view-counters">Counters</label>
-          <input type="radio" name="top-view" id="top-view-pool" value="pool"><label for="top-view-pool">Blind &amp; ban</label>
-        </div>
-      </fieldset>
-      <fieldset class="filter-group">
-        <legend class="eyebrow">Measure</legend>
-        <div class="segmented" id="top-metrics"></div>
-      </fieldset>
-    </div>
-    <div>
-      <div class="rail-head">
-        <label class="eyebrow" for="top-search" id="top-grid-label">Enemy top</label>
-        <span class="eyebrow" id="top-count"></span>
-      </div>
-      <input class="search" id="top-search" type="search" placeholder="Search champions" autocomplete="off">
-      <div class="champion-grid" id="top-grid" role="group" aria-label="Enemy top laner" style="margin-top: 10px;"></div>
-    </div>
-  </aside>
-  <section class="sheet" id="top-sheet" aria-live="polite">
-    <p class="loading">Loading top lane data…</p>
-  </section>
-</main>
+<!-- Both filled in by lane-counters.js -->
+<main class="wrap layout" id="top-counters" hidden aria-label="Top lane counters"></main>
+<main class="wrap layout" id="mid-counters" hidden aria-label="Mid lane counters"></main>
 
 <section class="method wrap" id="method" aria-labelledby="method-title">
   <div>
@@ -1970,15 +1946,16 @@ elements.sheetSwitch.addEventListener("click", (event) => {
 // announce "page-open" before taking over (so whichever page is open closes) and "page-changed"
 // once the visible page has changed; this keeps the tab column in step.
 function openPageId() {
-  return ["calculator", "loadouts", "top-counters"].find((pageId) => !document.getElementById(pageId).hidden) || "sheet";
+  return ["calculator", "loadouts", "top-counters", "mid-counters"].find((pageId) => !document.getElementById(pageId).hidden) || "sheet";
 }
 function syncPageTabs() {
   const pageId = openPageId();
   const press = (buttonId, pressed) => document.getElementById(buttonId).setAttribute("aria-pressed", String(pressed));
   press("calc-switch", pageId === "calculator");
   press("loadouts-switch", pageId === "loadouts");
-  press("counters-switch", pageId === "sheet" || pageId === "top-counters");
+  press("counters-switch", ["sheet", "top-counters", "mid-counters"].includes(pageId));
   press("top-switch", pageId === "top-counters");
+  press("mid-switch", pageId === "mid-counters");
   elements.sheetSwitch.classList.toggle("is-inactive", pageId !== "sheet");
 }
 document.addEventListener("page-changed", syncPageTabs);
@@ -2142,4 +2119,4 @@ boot();
 <script src="item-wpa.js?v=2026-12-24a"></script>
 <script src="calculator.js?v=2026-12-23a"></script>
 <script src="loadouts.js?v=2026-12-24a"></script>
-<script src="top-counters.js?v=2026-12-24a"></script>
+<script src="lane-counters.js?v=2026-12-26a"></script>
