@@ -5,11 +5,11 @@
 // calculator.js owns the page and the mode buttons, and calls window.itemWpa.follow(championName, usualRole), show() and hide().
 // Shares the counter sheet's helpers (plotSvg, axisSvg, formatSigned, ...) from index.html.
 (() => {
-  const DATA_VERSION = "2026-12-24a";
+  const DATA_VERSION = "2026-12-27f";
   const ROLE_LABELS = { TOP: "Top", JUNGLE: "Jungle", MIDDLE: "Mid", BOTTOM: "ADC", UTILITY: "Support" };
   const STORAGE_KEY = "item-wpa-state-v1";
-  const SLOT_LABELS = { 1: "1st", 2: "2nd", 3: "3rd", 4: "4th", 5: "5th+" };
-  const SHOWN_SLOTS = [1, 2, 3, 4];
+  const SLOT_LABELS = { 1: "1st", 2: "2nd", 3: "3rd", 4: "4th", 5: "5th", 6: "6th" };
+  const SHOWN_SLOTS = [1, 2, 3, 4, 5, 6];
   // Columns of the rows in item-wpa/<POSITION>.json.
   const ITEM = { id: 0, games: 1, winRate: 2, edge: 3, minute: 4, slots: 5, paths: 6 };
   const SLOT = { slot: 0, games: 1, edge: 2, low: 3, high: 4 };
@@ -91,20 +91,19 @@
       ? second[ITEM.games] - first[ITEM.games] : second[ITEM.edge][0] - first[ITEM.edge][0]));
     if (!rows.length) return `<p class="loadout-section-note">Not enough games to compare items.</p>`;
     const limit = chartLimit(rows.map((row) => row[ITEM.edge]));
-    const columnCount = 5 + SHOWN_SLOTS.length;
+    const columnCount = 4 + SHOWN_SLOTS.length;
     const slotCell = (row, slot) => {
       const entry = row[ITEM.slots].find((slotRow) => slotRow[SLOT.slot] === slot);
       if (!entry) return `<td class="numeric optional wpa-slot">–</td>`;
       return `<td class="numeric optional wpa-slot ${certaintyClass(entry[SLOT.low], entry[SLOT.high])}" title="${SLOT_LABELS[slot]} item: ${formatSigned(entry[SLOT.low], 1)} to ${formatSigned(entry[SLOT.high], 1)}, ${formatInteger(entry[SLOT.games])} games">${formatSigned(entry[SLOT.edge], 1)}</td>`;
     };
-    return `<div class="table-wrap"><table>
+    return `<div class="table-wrap"><table class="wpa-item-table">
       <thead><tr>
         <th>Item</th>
         <th class="axis-head" aria-label="WPA chart">${axisSvg(limit, 1)}</th>
         <th class="numeric">WPA<br>(pp)</th>
         ${SHOWN_SLOTS.map((slot) => `<th class="numeric optional">As<br>${SLOT_LABELS[slot]}</th>`).join("")}
-        <th class="numeric optional">Bought<br>in</th>
-        <th class="numeric">Games</th>
+        <th class="numeric">Bought in<br>(games)</th>
       </tr></thead>
       <tbody>${rows.map((row) => {
         const isOpen = row[ITEM.id] === openItemId;
@@ -112,8 +111,7 @@
           <td><button type="button" class="loadout-option wpa-item-button" aria-expanded="${isOpen}">${itemIcon(row[ITEM.id], 26)}<span>${escapeHtml(itemNameOf(row[ITEM.id]))}</span><span class="wpa-chevron" aria-hidden="true">›</span></button></td>
           ${edgeCells(row[ITEM.edge], limit)}
           ${SHOWN_SLOTS.map((slot) => slotCell(row, slot)).join("")}
-          <td class="numeric optional" title="Finished at ${row[ITEM.minute].toFixed(0)} min on average">${formatPercent(row[ITEM.games] / page.games, 0)}</td>
-          <td class="numeric">${formatInteger(row[ITEM.games])}</td>
+          <td class="numeric" title="Finished at ${row[ITEM.minute].toFixed(0)} min on average">${formatPercent(row[ITEM.games] / page.games, 0)}<span class="interval-text">${formatInteger(row[ITEM.games])}</span></td>
         </tr>${isOpen ? `<tr class="wpa-details"><td colspan="${columnCount}">${pathDetails(row)}</td></tr>` : ""}`;
       }).join("")}</tbody>
     </table></div>`;
@@ -152,7 +150,7 @@
         <li>It can't see why an item was picked. An item bought only into certain enemy teams is measured in those games.</li>
         <li>Small samples are shrunk toward zero, more so with fewer games.</li>
       </ul></details>
-      <div><h3 class="loadout-section-title">Items</h3><p class="loadout-section-note">Click an item to see the most common build paths that lead to it. "As 1st" to "As 4th" compare it with the champion's other choices for that item slot.</p></div>
+      <div><h3 class="loadout-section-title">Items</h3><p class="loadout-section-note">Click an item to see the most common build paths that lead to it. "As 1st" to "As 6th" compare it with the champion's other choices for that item slot, boots not counted. A dash means under 100 games.</p></div>
       ${itemTable(page)}
       ${page.builds.length ? `<div><h3 class="loadout-section-title">Common builds</h3><p class="loadout-section-note">The most common first three items, best first. The number under an item is what that step added.</p></div>
       ${pathTable([...page.builds].sort((first, second) => second[PATH.edge][0] - first[PATH.edge][0]), "First three items")}` : ""}

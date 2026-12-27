@@ -162,6 +162,13 @@ a { color: inherit; }
 .wpa-item-button img { width: 26px; height: 26px; border-radius: 4px; flex: none; }
 .wpa-chevron { color: var(--muted); font-size: 18px; line-height: 1; transition: transform 0.12s; }
 .wpa-item-row.is-open .wpa-chevron { transform: rotate(90deg); }
+/* Eleven columns: names wrap, the interval goes under its value and the chart gives way first. */
+.wpa-item-table > thead > tr > th, .wpa-item-table > tbody > tr:not(.wpa-details) > td { padding-inline: 5px; }
+.wpa-item-table > tbody > tr > td:first-child .wpa-item-button { white-space: normal; line-height: 1.25; min-width: 135px; }
+.wpa-item-table > tbody > tr:not(.wpa-details) > .plot-cell { width: 24%; min-width: 108px; }
+.wpa-item-table > tbody > tr:not(.wpa-details) .interval-text { display: block; margin: 0; font-size: 11px; line-height: 1.2; }
+.wpa-item-table > thead .axis-head text:nth-child(even) { display: none; }   /* only the ends and zero fit */
+.wpa-item-table td.wpa-slot { font-size: 14px; }
 .wpa-slot { color: var(--muted); }
 .wpa-slot.is-better { color: var(--good); font-weight: 600; }
 .wpa-slot.is-worse { color: var(--bad); font-weight: 600; }
@@ -2157,7 +2164,7 @@ async function boot() {
 }
 boot();
 </script>
-<script src="item-wpa.js?v=2026-12-27e"></script>
+<script src="item-wpa.js?v=2026-12-27h"></script>
 <script src="ehp.js?v=2026-12-27e"></script>
 <script src="calculator.js?v=2026-12-27e"></script>
 <script src="loadouts.js?v=2026-12-24a"></script>
