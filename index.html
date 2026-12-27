@@ -124,6 +124,26 @@ a { color: inherit; }
 .loadout-controls summary { cursor: pointer; font-weight: 600; font-size: 13px; }
 .loadout-controls ul { margin: 8px 0 2px; padding-left: 18px; color: var(--ink-2); font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
 
+/* ---------- effective HP mode of the build calculator ---------- */
+.ehp-sheet { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+#ehp-rail { display: flex; flex-direction: column; gap: 12px; }
+#ehp-rail .toggle { align-self: flex-start; }
+.ehp-sheet .calc-topbar .segmented label { padding: 5px 11px; font-size: 13px; }
+.ehp-enemy-group { margin: 6px 0 8px; }
+.ehp-enemy-group .segmented { width: fit-content; max-width: 100%; }
+.item-picker-list.ehp-picker-list { width: max(100%, 580px); }
+.ehp-picker-list td:nth-child(2) { border-right: 1px solid var(--rule); }
+.ehp-contour { stroke: var(--ink-2); stroke-width: 1; fill: none; opacity: 0.55; }
+.ehp-contour-label { fill: var(--ink-2); font-size: 11px; font-family: var(--font-body); font-weight: 600; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
+.ehp-balanced { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 6 4; fill: none; }
+.ehp-baseline { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 2 2; }
+.ehp-map-border { fill: none; stroke: var(--rule); stroke-width: 1; }
+.ehp-ring { stroke: var(--panel); stroke-width: 2; }
+.ehp-mark-letter { fill: #000; font-size: 11px; font-family: var(--font-body); font-weight: 700; pointer-events: none; }
+.calc-saved-menu .ehp-saved-save, .calc-saved-menu .ehp-saved-load { flex: 1; display: flex; align-items: center; gap: 6px; padding: 6px 8px; white-space: nowrap; }
+.calc-saved-menu .ehp-saved-save { width: 100%; font-weight: 600; border-bottom: 1px solid var(--rule); border-radius: 4px 4px 0 0; }
+.calc-saved-menu .ehp-saved-save:hover, .calc-saved-menu .ehp-saved-load:hover { background: var(--chip); }
+
 /* ---------- item WPA mode of the build calculator ---------- */
 #wpa-rail { display: flex; flex-direction: column; gap: 12px; }
 .wpa-item-row { cursor: pointer; }
@@ -514,6 +534,7 @@ footer p { max-width: 95ch; }
 <main class="wrap layout" id="calculator" hidden aria-label="Build calculator">
   <aside class="rail" aria-label="Champion and combo">
     <div id="calc-controls"></div>
+    <div id="ehp-rail" hidden></div>
     <div id="wpa-rail" hidden>
       <div class="loadout-rail-controls">
         <fieldset class="filter-group">
@@ -543,6 +564,7 @@ footer p { max-width: 95ch; }
       <div class="segmented" role="radiogroup" aria-label="Mode">
         <input type="radio" name="calc-mode" id="calc-mode-builds" value="builds" checked><label for="calc-mode-builds">Compare two builds</label>
         <input type="radio" name="calc-mode" id="calc-mode-next" value="next"><label for="calc-mode-next">Compare what item to buy next</label>
+        <input type="radio" name="calc-mode" id="calc-mode-ehp" value="ehp"><label for="calc-mode-ehp">Effective HP</label>
         <input type="radio" name="calc-mode" id="calc-mode-wpa" value="wpa"><label for="calc-mode-wpa">Item WPA</label>
       </div>
       <label class="toggle" title="Scale the pricier option down in proportion to how much more it costs, so the cheaper line is untouched and both are judged at the same gold."><input type="checkbox" id="calc-gold" role="switch"><span class="toggle-track" aria-hidden="true"></span><span>Control for gold cost</span></label>
@@ -555,6 +577,7 @@ footer p { max-width: 95ch; }
       <div id="calc-breakdown-body"></div>
     </details>
     <p class="sheet-foot" id="calc-data-note"></p>
+    <div class="ehp-sheet" id="ehp-sheet" hidden></div>
     <div class="sheet" id="wpa-sheet" aria-live="polite" hidden></div>
   </section>
 </main>
@@ -2117,6 +2140,7 @@ async function boot() {
 boot();
 </script>
 <script src="item-wpa.js?v=2026-12-24a"></script>
-<script src="calculator.js?v=2026-12-23a"></script>
+<script src="ehp.js?v=2026-12-27a"></script>
+<script src="calculator.js?v=2026-12-27a"></script>
 <script src="loadouts.js?v=2026-12-24a"></script>
 <script src="lane-counters.js?v=2026-12-26a"></script>

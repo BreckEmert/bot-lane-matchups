@@ -429,7 +429,10 @@
 
   const MODE_BUILDS = "builds";
   const MODE_NEXT = "next";
-  const MODE_WPA = "wpa";   // drawn by item-wpa.js; the calculator only makes room for it
+  // Drawn by item-wpa.js and ehp.js; the calculator only makes room for them.
+  const MODE_WPA = "wpa";
+  const MODE_EHP = "ehp";
+  const isGuestMode = (mode) => mode === MODE_WPA || mode === MODE_EHP;
   // v3: build slot 1 became boots-only and builds default to each champion's level-11 build,
   // so settings saved under earlier keys are dropped.
   const STORAGE_KEY = "buildCalculator.v3";
@@ -1271,7 +1274,7 @@
     runes: {},               // rune name -> activations (Comet) or seconds (Deathfire)
     keystone: null,          // one of KEYSTONE_CHOICES; null until the champion's most common one is filled in
     mode: MODE_BUILDS,
-    lastBuildMode: MODE_BUILDS,   // the mode to carry items over from when leaving Item WPA
+    lastBuildMode: MODE_BUILDS,   // the mode to carry items over from when leaving Item WPA or Effective HP
     controlForGold: false,
     buildA: Array(6).fill(""),
     buildB: Array(6).fill(""),
@@ -2211,18 +2214,23 @@
       }).join("")}`;
   }
 
-  // Item WPA takes over the rail and the sheet; everything of the damage calculator is hidden meanwhile.
+  // Item WPA and Effective HP take over the rail and the sheet; everything of the damage calculator is hidden meanwhile.
   const DAMAGE_MODE_IDS = ["calc-controls", "calc-saved", "calc-builds", "calc-chart", "calc-breakdown", "calc-data-note"];
   function showModeSections() {
     const isWpa = calcState.mode === MODE_WPA;
-    DAMAGE_MODE_IDS.forEach((id) => { document.getElementById(id).hidden = isWpa; });
-    document.getElementById("calc-gold").closest("label").hidden = isWpa;
+    const isEhp = calcState.mode === MODE_EHP;
+    DAMAGE_MODE_IDS.forEach((id) => { document.getElementById(id).hidden = isWpa || isEhp; });
+    document.getElementById("calc-gold").closest("label").hidden = isWpa || isEhp;
     document.getElementById("wpa-rail").hidden = !isWpa;
     document.getElementById("wpa-sheet").hidden = !isWpa;
+    document.getElementById("ehp-rail").hidden = !isEhp;
+    document.getElementById("ehp-sheet").hidden = !isEhp;
     document.querySelectorAll('#calculator input[name="calc-mode"]').forEach((input) => { input.checked = input.value === calcState.mode; });
     if (isWpa) window.itemWpa.show(calcState.champ);
     else window.itemWpa.hide();
-    return isWpa;
+    if (isEhp) window.effectiveHp.show(calcState.champ);
+    else window.effectiveHp.hide();
+    return isWpa || isEhp;
   }
 
   function renderCalculator() {
@@ -2306,8 +2314,12 @@
   // ---------------------------------------------------------------- events
   function changeMode(newMode) {
     if (newMode === calcState.mode) return;
-    if (newMode === MODE_WPA) { calcState.lastBuildMode = calcState.mode; calcState.mode = MODE_WPA; return; }
-    if (calcState.mode === MODE_WPA && newMode === calcState.lastBuildMode) { calcState.mode = newMode; return; }
+    if (isGuestMode(newMode)) {
+      if (!isGuestMode(calcState.mode)) calcState.lastBuildMode = calcState.mode;
+      calcState.mode = newMode;
+      return;
+    }
+    if (isGuestMode(calcState.mode) && newMode === calcState.lastBuildMode) { calcState.mode = newMode; return; }
     if (newMode === MODE_NEXT) calcState.core = [...calcState.buildA];   // Build A becomes the core; last options return.
     else { calcState.buildA = [...calcState.core]; calcState.buildB = [...calcState.core]; }   // the core fills both builds
     calcState.mode = newMode;
