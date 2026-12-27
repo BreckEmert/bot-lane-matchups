@@ -2218,7 +2218,7 @@
   }
 
   // Item WPA and Effective HP take over the rail and the sheet; everything of the damage calculator is hidden meanwhile.
-  const DAMAGE_MODE_IDS = ["calc-controls", "calc-damage-bar", "calc-builds", "calc-chart", "calc-breakdown", "calc-data-note"];
+  const DAMAGE_MODE_IDS = ["calc-controls", "calc-damage-bar", "calc-shared-note", "calc-builds", "calc-chart", "calc-breakdown", "calc-data-note"];
   function showModeSections() {
     const isWpa = calcState.mode === MODE_WPA;
     const isEhp = calcState.mode === MODE_EHP;
@@ -2262,6 +2262,7 @@
 
     renderControls();
     renderSavedComparisons();
+    renderSharedNote();
     renderBuilds(builds, baselineBuild, setup.championLevel);
     document.querySelectorAll('#calculator input[name="calc-mode"]').forEach((input) => { input.checked = input.value === calcState.mode; });
     document.getElementById("calc-gold").checked = calcState.controlForGold;
@@ -2321,8 +2322,107 @@
     else { calcState.buildA = [...calcState.core]; calcState.buildB = [...calcState.core]; }   // the core fills both builds
     calcState.mode = newMode;
   }
-  // The top row: Damage goes back to the comparison it was left in, with its items untouched.
+  // ---------------------------------------------------------------- shared with Effective HP
+  // Both calculators show one champion, one set of builds and one comparison mode. Leaving either one
+  // hands them to the other (changePage), with items as Data Dragon ids.
+  const SHARED_LISTS = ["buildA", "buildB", "core", "options"];
+  const UNSHARED_KEY = "buildCalculator.unshared";
+  const itemIdByName = {};        // this calculator's item name -> Data Dragon id
+  const itemNameById = {};
+  const unmodelledItems = new Set();   // items only Effective HP lists: base stats here, no passives
+  // Set while Effective HP is on a champion with no abilities here: that champion, and the setup kept
+  // here instead. Until that setup is changed, going back leaves Effective HP as it was.
+  let unshared = null;
+  try { unshared = JSON.parse(localStorage.getItem(UNSHARED_KEY) || "null"); } catch { unshared = null; }
+  function setUnshared(value) {
+    unshared = value;
+    try { localStorage.setItem(UNSHARED_KEY, JSON.stringify(value)); } catch { /* storage off */ }
+  }
+
+  // Adds the items this calculator's sheet lacks, so a shared build shows whole: their AD, AP, health,
+  // haste, speed and price count, their passives don't. They are not offered in the item lists.
+  function addEffectiveHpItems(ehpData) {
+    if (!ehpData || !expectedGold) return;
+    for (const [name, iconPath] of Object.entries(expectedGold.item_icons || {})) {
+      const itemId = iconPath.match(/(\d+)\.png$/)?.[1];
+      if (!itemByName[name] || !ehpData.items[itemId]) continue;
+      itemIdByName[name] = Number(itemId);
+      itemNameById[itemId] = name;
+    }
+    const added = Object.entries(ehpData.items).filter(([itemId]) => !itemNameById[itemId]);
+    for (const [itemId, item] of added) {
+      itemByName[item.name] = {
+        Item: item.name, Cost: item.price, Price: item.price, AP: item.ap, FlatPen: 0, PercentPen: 0, APMult: 1, DamageMult: 1,
+        ExtraDamage: 0, ExtraAPScaling: 0, AD: item.ad, CritChance: 0, CritDamage: 0, FlatArmorPen: 0, PercentArmorPen: 0,
+      };
+      itemIdByName[item.name] = Number(itemId);
+      itemNameById[itemId] = item.name;
+      unmodelledItems.add(item.name);
+      expectedGold.item_icons[item.name] = `item-icons/${itemId}.png`;
+      expectedGold.item_tiers[item.name] = item.tier;
+      expectedGold.item_health[item.name] = item.hp;
+      expectedGold.item_ability_haste[item.name] = item.haste;
+      expectedGold.item_attack_speed[item.name] = item.attack_speed;
+      expectedGold.item_move_speed[item.name] = item.speed;
+    }
+    for (const [, item] of added) expectedGold.item_recipes[item.name] = item.from.map((partId) => itemNameById[partId]);
+  }
+
+  function sharedSetup() {
+    return { championName: calcState.champ, mode: isGuestMode(calcState.mode) ? calcState.lastBuildMode : calcState.mode,
+      ...Object.fromEntries(SHARED_LISTS.map((listName) => [listName, calcState[listName].map((name) => itemIdByName[name] ?? "")])) };
+  }
+  const isSetupStillUnshared = () => Boolean(unshared) && JSON.stringify(sharedSetup()) === unshared.setup;
+
+  function giveToEffectiveHp() {
+    if (isSetupStillUnshared()) return;
+    setUnshared(null);
+    window.effectiveHp.receive(sharedSetup());
+  }
+  function takeFromEffectiveHp() {
+    const shared = window.effectiveHp.shared();
+    if (!shared) return;
+    if (!abilityRowsByChampion[shared.championName]) {
+      setUnshared({ championName: shared.championName, setup: JSON.stringify(sharedSetup()) });
+      return;
+    }
+    setUnshared(null);
+    const isSameChampion = shared.championName === calcState.champ;
+    const isSameMode = shared.mode === calcState.lastBuildMode;
+    const before = Object.fromEntries(SHARED_LISTS.map((listName) => [listName, [...calcState[listName]]]));
+    if (!isSameChampion) {
+      calcState.champ = shared.championName;
+      applyChampionDefaults(calcState.champ);
+    }
+    // Entries that exist only here (pen presets, "Quest complete but no boots") were an empty slot over
+    // there; one still empty gets its entry back, from the list its items came from.
+    const cameFrom = (listName) => (isSameMode || listName === "options" ? listName : listName === "core" ? "buildA" : "core");
+    for (const listName of SHARED_LISTS) {
+      calcState[listName] = shared[listName].map((itemId, slot) => {
+        if (itemId) return itemNameById[itemId] || "";
+        const nameBefore = before[cameFrom(listName)][slot];
+        return isSameChampion && nameBefore && !itemIdByName[nameBefore] ? nameBefore : "";
+      });
+    }
+    calcState.lastBuildMode = shared.mode;
+  }
+
+  // Under the compare tabs: why this isn't the champion from Effective HP, and which items count only in part.
+  function renderSharedNote() {
+    const notes = [];
+    if (isSetupStillUnshared()) notes.push(`${unshared.championName}'s abilities aren't in the damage calculator, so this is your last damage setup. Effective HP keeps ${unshared.championName} unless you change something here.`);
+    const partItems = [...new Set(selectedItemNames().filter((name) => unmodelledItems.has(name)))];
+    if (partItems.length) notes.push(`${partItems.join(", ")}: stats and price count here, but not any damage from the passive.`);
+    const container = document.getElementById("calc-shared-note");
+    container.hidden = !notes.length;
+    container.innerHTML = notes.map((note) => `<p class="calc-hint">${escapeText(note)}</p>`).join("");
+  }
+
+  // The top row. Damage goes back to the comparison that was open.
   function changePage(newPage) {
+    if (newPage === calcState.mode) return;
+    if (!isGuestMode(calcState.mode)) giveToEffectiveHp();
+    else if (calcState.mode === MODE_EHP) takeFromEffectiveHp();
     if (isGuestMode(newPage)) {
       if (!isGuestMode(calcState.mode)) calcState.lastBuildMode = calcState.mode;
       calcState.mode = newPage;
@@ -2562,6 +2662,8 @@
       ad: namesAtoZ(payload.items.filter((item) => !isBoots(item) && isAdItem(item))),
       ap: namesAtoZ(payload.items.filter((item) => !isBoots(item) && !isAdItem(item))),
     };
+    // Without Effective HP's data the damage calculator still works; builds just aren't shared.
+    addEffectiveHpItems(await window.effectiveHp.loadData().catch(() => null));
     document.getElementById("calc-data-note").textContent = payload.note || "";
     loaded = true;
     return true;

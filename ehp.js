@@ -31,11 +31,12 @@
   const DEFAULT_LEVEL = 11;
   const BUILD_SLOTS = 6;
   const OPTION_SLOTS = 2;
+  const SHARED_LISTS = ["buildA", "buildB", "core", "options"];
   const DEFAULT_CHAMPION = "Malphite";
   const SERIES_COLORS = ["#2a78d6", "#eb6834"];
   const STORAGE_KEY = "effectiveHp.v1";
   const SAVED_KEY = "effectiveHp.savedComparisons";
-  const DATA_VERSION = "2026-12-27a";
+  const DATA_VERSION = "2026-12-27c";
   const ARMOR_ICON = "item-icons/1029.png";
   const MAGIC_RESIST_ICON = "item-icons/1033.png";
 
@@ -193,7 +194,7 @@
   }
   // Items gone from the game since the state was saved are dropped.
   function dropUnknownItems() {
-    for (const listName of ["buildA", "buildB", "core", "options"]) state[listName] = state[listName].map((itemId) => (itemOf(itemId) ? itemId : ""));
+    for (const listName of SHARED_LISTS) state[listName] = state[listName].map((itemId) => (itemOf(itemId) ? itemId : ""));
   }
 
   function applyChampionDefaults(championKey) {
@@ -765,6 +766,22 @@
       if (isShown) render();
     },
     hide() { isShown = false; },
+    // The damage calculator and this one share the champion, the item lists and which comparison is open.
+    // calculator.js moves them across whenever one of the two is left; items travel as Data Dragon ids.
+    loadData: () => loadData().then(() => data),
+    shared() {
+      if (!data?.champions[state.champion]) return null;
+      return { championName: champion().name, mode: state.mode, ...Object.fromEntries(SHARED_LISTS.map((listName) => [listName, [...state[listName]]])) };
+    },
+    receive(shared) {
+      const championKey = data && Object.keys(data.champions).find((key) => data.champions[key].name === shared.championName);
+      if (!championKey) return;
+      state.champion = championKey;
+      state.mode = shared.mode;
+      for (const listName of SHARED_LISTS) state[listName] = [...shared[listName]];
+      dropUnknownItems();
+      saveState();
+    },
     // For checks from the console.
     math: { defenses, effectiveHealth, balancedArmor, armorForEffectiveHealth, ENEMIES, state },
   };
