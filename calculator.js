@@ -2231,7 +2231,7 @@
     document.getElementById("ehp-sheet").hidden = !isEhp;
     const page = isWpa || isEhp ? calcState.mode : "damage";
     document.querySelectorAll('#calculator input[name="calc-page"]').forEach((input) => { input.checked = input.value === page; });
-    if (isWpa) window.itemWpa.show(calcState.champ);
+    if (isWpa) window.itemWpa.show();
     else window.itemWpa.hide();
     if (isEhp) window.effectiveHp.show(calcState.champ);
     else window.effectiveHp.hide();
@@ -2425,6 +2425,11 @@
     if (newPage === calcState.mode) return;
     if (!isGuestMode(calcState.mode)) giveToEffectiveHp();
     else if (calcState.mode === MODE_EHP) takeFromEffectiveHp();
+    if (newPage === MODE_WPA) {
+      // Effective HP's champion, now that the two are in step: it can be one with no abilities here.
+      const shared = window.effectiveHp.shared();
+      window.itemWpa.follow(shared?.championName || calcState.champ, shared?.usualRole);
+    }
     if (isGuestMode(newPage)) {
       if (!isGuestMode(calcState.mode)) calcState.lastBuildMode = calcState.mode;
       calcState.mode = newPage;

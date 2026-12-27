@@ -2,7 +2,7 @@
 // Item WPA mode of the Build Calculator. Reads item-wpa/<POSITION>.json (pipeline/export_item_wpa.py)
 // and shows, for one champion in one role, what each finished item adds to the win chance; opening an
 // item shows the most common build paths that end in it, with the WPA of every step and of the path.
-// calculator.js owns the page and the mode buttons, and calls window.itemWpa.show(championName) / hide().
+// calculator.js owns the page and the mode buttons, and calls window.itemWpa.follow(championName, usualRole), show() and hide().
 // Shares the counter sheet's helpers (plotSvg, axisSvg, formatSigned, ...) from index.html.
 (() => {
   const DATA_VERSION = "2026-12-24a";
@@ -19,6 +19,8 @@
   const wpaState = { role: "MIDDLE", championByRole: {}, sort: "wpa", search: "" };
   let openItemId = null;
   let isShown = false;
+  let followed = null;            // {championName, usualRole} from the calculators, until it is shown
+  let missingChampionName = "";   // the calculators' champion, when no role has a page for them
   const dataByRole = {};
   const loadByRole = {};
 
@@ -173,7 +175,44 @@
         <img src="${iconPath(rolePage.id)}" alt="" width="44" height="44" loading="lazy"><span>${escapeHtml(championNameOf(rolePage.id))}</span></button>`).join("");
   }
 
-  async function renderPage(preferredChampionName = null) {
+  const loadFailed = (error) => { element("wpa-sheet").innerHTML = `<p class="loading">Couldn't load the item data (${escapeHtml(error.message)}). Reload the page to try again.</p>`; };
+
+  // Moves to the champion the calculators are on: in the open role if it already shows them, otherwise in
+  // their usual role, otherwise in any role they have a page for.
+  async function goToFollowed(target) {
+    const pageOf = (role) => dataByRole[role].pages.find((page) => dataByRole[role].champions[page.id] === target.championName);
+    await loadRole(wpaState.role);
+    if (followed !== target) return;
+    const isAlreadyOpen = championNameOf(currentPage().id) === target.championName;
+    const roles = isAlreadyOpen ? [wpaState.role] : [...new Set([target.usualRole, wpaState.role, ...Object.keys(ROLE_LABELS)])].filter((role) => ROLE_LABELS[role]);
+    for (const role of roles) {
+      await loadRole(role);
+      if (followed !== target) return;   // a champion or role was clicked meanwhile
+      const page = pageOf(role);
+      if (!page) continue;
+      if (!isAlreadyOpen) openItemId = null;
+      wpaState.role = role;
+      wpaState.championByRole[role] = page.id;
+      followed = null;
+      return;
+    }
+    followed = null;
+    missingChampionName = target.championName;
+  }
+
+  // keptChampionId: the champion to stay on after a role change, if that role has a page for them.
+  async function renderPage(keptChampionId = null) {
+    if (followed) {
+      const target = followed;
+      element("wpa-sheet").innerHTML = `<p class="loading">Loading item data…</p>`;
+      try {
+        await goToFollowed(target);
+      } catch (error) {
+        if (followed === target) loadFailed(error);
+        return;
+      }
+      if (followed || !isShown) return;
+    }
     const role = wpaState.role;
     renderRail();
     if (!dataByRole[role]) {
@@ -181,34 +220,36 @@
       try {
         await loadRole(role);
       } catch (error) {
-        if (role === wpaState.role) element("wpa-sheet").innerHTML = `<p class="loading">Couldn't load the item data (${escapeHtml(error.message)}). Reload the page to try again.</p>`;
+        if (role === wpaState.role) loadFailed(error);
         return;
       }
       if (!isShown || role !== wpaState.role) return;   // left, or switched role, while it loaded
     }
-    if (preferredChampionName && !wpaState.championByRole[role]) {
-      const preferred = roleData().pages.find((page) => championNameOf(page.id) === preferredChampionName);
-      if (preferred) wpaState.championByRole[role] = preferred.id;
-    }
+    if (roleData().pages.some((page) => page.id === keptChampionId)) wpaState.championByRole[role] = keptChampionId;
     renderRail();
     renderSheet();
+    if (missingChampionName) element("wpa-sheet").insertAdjacentHTML("afterbegin", `<p class="calc-hint">${escapeHtml(missingChampionName)} has too few games in every role for item WPA, so this is the last champion you looked at.</p>`);
     saveState();
   }
 
   function wireEvents() {
     const rail = element("wpa-rail");
     rail.addEventListener("change", (event) => {
+      const championBefore = roleData() ? currentPage().id : null;
       if (event.target.name === "wpa-role") { wpaState.role = event.target.value; openItemId = null; }
       else if (event.target.name === "wpa-sort") wpaState.sort = event.target.value;
       else return;
       event.stopPropagation();
-      renderPage();
+      if (event.target.name === "wpa-role") { followed = null; missingChampionName = ""; }
+      renderPage(championBefore);
     });
     rail.addEventListener("click", (event) => {
       const button = event.target.closest("button[data-champion]");
       if (!button) return;
       wpaState.championByRole[wpaState.role] = Number(button.dataset.champion);
       openItemId = null;
+      followed = null;
+      missingChampionName = "";
       renderPage();
     });
     element("wpa-search").addEventListener("input", (event) => { wpaState.search = event.target.value; renderRail(); });
@@ -225,10 +266,15 @@
   restoreState();
   wireEvents();
   window.itemWpa = {
-    show(preferredChampionName) {
+    // Called when the page is opened from a calculator, before show().
+    follow(championName, usualRole) {
+      followed = { championName, usualRole };
+      missingChampionName = "";
+    },
+    show() {
       if (isShown) return;
       isShown = true;
-      renderPage(preferredChampionName);
+      renderPage();
     },
     hide() { isShown = false; },
   };

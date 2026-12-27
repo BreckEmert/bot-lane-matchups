@@ -867,7 +867,7 @@
     loadData: () => loadData().then(() => data),
     shared() {
       if (!data?.champions[state.champion]) return null;
-      return { championName: champion().name, mode: state.mode, ...Object.fromEntries(SHARED_LISTS.map((listName) => [listName, [...state[listName]]])) };
+      return { championName: champion().name, usualRole: champion().position, mode: state.mode, ...Object.fromEntries(SHARED_LISTS.map((listName) => [listName, [...state[listName]]])) };
     },
     receive(shared) {
       const championKey = data && Object.keys(data.champions).find((key) => data.champions[key].name === shared.championName);
