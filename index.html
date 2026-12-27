@@ -128,7 +128,6 @@ a { color: inherit; }
 .ehp-sheet { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 #ehp-rail { display: flex; flex-direction: column; gap: 12px; }
 #ehp-rail .toggle { align-self: flex-start; }
-.ehp-sheet .calc-topbar .segmented label { padding: 5px 11px; font-size: 13px; }
 .ehp-enemy-group { margin: 6px 0 8px; }
 .ehp-enemy-group .segmented { width: fit-content; max-width: 100%; }
 .item-picker-list.ehp-picker-list { width: max(100%, 580px); }
@@ -561,11 +560,16 @@ footer p { max-width: 95ch; }
   </aside>
   <section class="calc-main">
     <div class="calc-topbar">
+      <div class="segmented" role="radiogroup" aria-label="Calculator">
+        <input type="radio" name="calc-page" id="calc-page-damage" value="damage" checked><label for="calc-page-damage">Damage</label>
+        <input type="radio" name="calc-page" id="calc-page-ehp" value="ehp"><label for="calc-page-ehp">Effective HP</label>
+        <input type="radio" name="calc-page" id="calc-page-wpa" value="wpa"><label for="calc-page-wpa">Item WPA</label>
+      </div>
+    </div>
+    <div class="calc-topbar" id="calc-damage-bar">
       <div class="segmented" role="radiogroup" aria-label="Mode">
         <input type="radio" name="calc-mode" id="calc-mode-builds" value="builds" checked><label for="calc-mode-builds">Compare two builds</label>
         <input type="radio" name="calc-mode" id="calc-mode-next" value="next"><label for="calc-mode-next">Compare what item to buy next</label>
-        <input type="radio" name="calc-mode" id="calc-mode-ehp" value="ehp"><label for="calc-mode-ehp">Effective HP</label>
-        <input type="radio" name="calc-mode" id="calc-mode-wpa" value="wpa"><label for="calc-mode-wpa">Item WPA</label>
       </div>
       <label class="toggle" title="Scale the pricier option down in proportion to how much more it costs, so the cheaper line is untouched and both are judged at the same gold."><input type="checkbox" id="calc-gold" role="switch"><span class="toggle-track" aria-hidden="true"></span><span>Control for gold cost</span></label>
       <div class="calc-saved" id="calc-saved"></div>
@@ -2140,7 +2144,7 @@ async function boot() {
 boot();
 </script>
 <script src="item-wpa.js?v=2026-12-24a"></script>
-<script src="ehp.js?v=2026-12-27a"></script>
-<script src="calculator.js?v=2026-12-27a"></script>
+<script src="ehp.js?v=2026-12-27b"></script>
+<script src="calculator.js?v=2026-12-27b"></script>
 <script src="loadouts.js?v=2026-12-24a"></script>
 <script src="lane-counters.js?v=2026-12-26a"></script>

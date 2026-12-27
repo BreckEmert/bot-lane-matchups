@@ -1274,7 +1274,7 @@
     runes: {},               // rune name -> activations (Comet) or seconds (Deathfire)
     keystone: null,          // one of KEYSTONE_CHOICES; null until the champion's most common one is filled in
     mode: MODE_BUILDS,
-    lastBuildMode: MODE_BUILDS,   // the mode to carry items over from when leaving Item WPA or Effective HP
+    lastBuildMode: MODE_BUILDS,   // the comparison to return to from Item WPA or Effective HP
     controlForGold: false,
     buildA: Array(6).fill(""),
     buildB: Array(6).fill(""),
@@ -1374,6 +1374,8 @@
     for (const key of Object.keys(calcState)) {
       if (key in entry.state) calcState[key] = JSON.parse(JSON.stringify(entry.state[key]));
     }
+    // A two-build comparison was saved with whatever next-item options were left over, unseen: drop them.
+    if (calcState.mode === MODE_BUILDS) calcState.options = calcState.options.map(() => "");
   }
 
   // Returns whether there were saved settings to restore.
@@ -1415,6 +1417,7 @@
       calcState.buildA = [...defaults.default_items];
       calcState.buildB = [...defaults.default_items];
       calcState.core = [...defaults.default_items];
+      calcState.options = calcState.options.map(() => "");   // the last champion's next-item options don't carry over
     }
   }
 
@@ -2215,17 +2218,17 @@
   }
 
   // Item WPA and Effective HP take over the rail and the sheet; everything of the damage calculator is hidden meanwhile.
-  const DAMAGE_MODE_IDS = ["calc-controls", "calc-saved", "calc-builds", "calc-chart", "calc-breakdown", "calc-data-note"];
+  const DAMAGE_MODE_IDS = ["calc-controls", "calc-damage-bar", "calc-builds", "calc-chart", "calc-breakdown", "calc-data-note"];
   function showModeSections() {
     const isWpa = calcState.mode === MODE_WPA;
     const isEhp = calcState.mode === MODE_EHP;
     DAMAGE_MODE_IDS.forEach((id) => { document.getElementById(id).hidden = isWpa || isEhp; });
-    document.getElementById("calc-gold").closest("label").hidden = isWpa || isEhp;
     document.getElementById("wpa-rail").hidden = !isWpa;
     document.getElementById("wpa-sheet").hidden = !isWpa;
     document.getElementById("ehp-rail").hidden = !isEhp;
     document.getElementById("ehp-sheet").hidden = !isEhp;
-    document.querySelectorAll('#calculator input[name="calc-mode"]').forEach((input) => { input.checked = input.value === calcState.mode; });
+    const page = isWpa || isEhp ? calcState.mode : "damage";
+    document.querySelectorAll('#calculator input[name="calc-page"]').forEach((input) => { input.checked = input.value === page; });
     if (isWpa) window.itemWpa.show(calcState.champ);
     else window.itemWpa.hide();
     if (isEhp) window.effectiveHp.show(calcState.champ);
@@ -2314,15 +2317,18 @@
   // ---------------------------------------------------------------- events
   function changeMode(newMode) {
     if (newMode === calcState.mode) return;
-    if (isGuestMode(newMode)) {
-      if (!isGuestMode(calcState.mode)) calcState.lastBuildMode = calcState.mode;
-      calcState.mode = newMode;
-      return;
-    }
-    if (isGuestMode(calcState.mode) && newMode === calcState.lastBuildMode) { calcState.mode = newMode; return; }
     if (newMode === MODE_NEXT) calcState.core = [...calcState.buildA];   // Build A becomes the core; last options return.
     else { calcState.buildA = [...calcState.core]; calcState.buildB = [...calcState.core]; }   // the core fills both builds
     calcState.mode = newMode;
+  }
+  // The top row: Damage goes back to the comparison it was left in, with its items untouched.
+  function changePage(newPage) {
+    if (isGuestMode(newPage)) {
+      if (!isGuestMode(calcState.mode)) calcState.lastBuildMode = calcState.mode;
+      calcState.mode = newPage;
+    } else if (isGuestMode(calcState.mode)) {
+      calcState.mode = calcState.lastBuildMode;
+    }
   }
 
   function wireEvents() {
@@ -2362,6 +2368,7 @@
       else if (input.dataset.keystone !== undefined) {
         calcState.keystone = KEYSTONE_CHOICES.includes(input.value) ? input.value : NO_KEYSTONE;
       }
+      else if (input.name === "calc-page") changePage(input.value);
       else if (input.name === "calc-mode") changeMode(input.value);
       else if (input.id === "calc-gold") calcState.controlForGold = input.checked;
       else return;

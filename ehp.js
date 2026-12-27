@@ -200,6 +200,7 @@
     state.champion = championKey;
     const defaults = data.champions[championKey].default_items;
     for (const listName of ["buildA", "buildB", "core"]) state[listName] = [...defaults];
+    state.options = state.options.map(() => "");   // the last champion's next-item options don't carry over
   }
 
   function changeMode(newMode) {
@@ -624,8 +625,8 @@
     element("ehp-sheet").innerHTML = `
       <div class="calc-topbar">
         <div class="segmented" role="radiogroup" aria-label="Effective HP mode">
-          <input type="radio" name="ehp-mode" id="ehp-mode-builds" value="${MODE_BUILDS}"><label for="ehp-mode-builds">Two builds</label>
-          <input type="radio" name="ehp-mode" id="ehp-mode-next" value="${MODE_NEXT}"><label for="ehp-mode-next">What to buy next</label>
+          <input type="radio" name="ehp-mode" id="ehp-mode-builds" value="${MODE_BUILDS}"><label for="ehp-mode-builds">Compare two builds</label>
+          <input type="radio" name="ehp-mode" id="ehp-mode-next" value="${MODE_NEXT}"><label for="ehp-mode-next">Compare what item to buy next</label>
         </div>
         <label class="toggle" title="Scale the pricier build's gain down in proportion to how much more it costs, so both are judged at the same gold."><input type="checkbox" id="ehp-gold" role="switch"><span class="toggle-track" aria-hidden="true"></span><span>Control for gold cost</span></label>
         <div class="calc-saved" id="ehp-saved"></div>
@@ -678,6 +679,7 @@
       } else if (loadButton) {
         const savedState = loadSaved()[Number(loadButton.dataset.ehpLoad)];
         for (const key of Object.keys(state)) if (key in savedState) state[key] = savedState[key];
+        if (state.mode === MODE_BUILDS) state.options = state.options.map(() => "");   // left over when it was saved, unseen
         dropUnknownItems();
         savedMenuOpen = false;
         render();
