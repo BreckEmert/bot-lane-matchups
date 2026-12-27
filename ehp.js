@@ -1,18 +1,24 @@
 "use strict";
-// Effective HP mode of the Build Calculator: the damage calculator turned around. How much physical damage
-// a build can take, against no armor pen, a full Black Cleaver, and Lord Dominik's.
+// Effective HP mode of the Build Calculator: the damage calculator turned around. How much damage, in
+// a chosen physical / magic mix, a build can take against no pen, Black Cleaver / Cryptbloom, and Lord Dominik's / Void Staff.
 // Reads ehp-data.json (pipeline/export_ehp_data.py): every champion and item, from Data Dragon.
 // calculator.js owns the page and the mode buttons, and calls window.effectiveHp.show(championName) / hide().
 // Shares escapeHtml from index.html and the calculator's styles.
 (() => {
   // ---------------------------------------------------------------- the numbers to tune
-  // armorKept: the share of total armor left. maxGiantSlayer: Lord Dominik's bonus damage, rising with the
-  // target's bonus health up to GIANT_SLAYER_FULL_HEALTH.
+  // The physical part of the damage meets the armor item, the magic part the magic item. armorKept and
+  // magicKept: the share of total armor and MR left. maxGiantSlayer: Lord Dominik's bonus physical damage,
+  // rising with the target's bonus health up to GIANT_SLAYER_FULL_HEALTH.
   const ENEMIES = [
-    { key: "none", label: "No armor pen", shortLabel: "No pen", itemId: null, armorKept: 1, maxGiantSlayer: 0 },
-    { key: "cleaver", label: "Black Cleaver (5 stacks)", shortLabel: "Cleaver", itemId: 3071, armorKept: 0.70, maxGiantSlayer: 0 },
-    { key: "lordDoms", label: "Lord Dominik's", shortLabel: "Lord Dom", itemId: 3036, armorKept: 0.65, maxGiantSlayer: 0.15 },
+    { key: "none", armorKept: 1, magicKept: 1, maxGiantSlayer: 0 },
+    { key: "cleaver", armorKept: 0.70, magicKept: 0.70, maxGiantSlayer: 0,
+      physical: { itemId: 3071, label: "Black Cleaver (5 stacks)", short: "Cleaver" }, magic: { itemId: 3137, label: "Cryptbloom", short: "Crypt" } },
+    { key: "lordDoms", armorKept: 0.65, magicKept: 0.60, maxGiantSlayer: 0.15,
+      physical: { itemId: 3036, label: "Lord Dominik's", short: "Lord Dom" }, magic: { itemId: 3135, label: "Void Staff", short: "Void" } },
   ];
+  const PHYSICAL_COLOR = "#ee9c05";
+  const MAGIC_COLOR = "#7a6dff";
+  const COMPARED_GOLD = 500;   // the hover and the dashed line ask what this much more gold buys
   const GIANT_SLAYER_FULL_HEALTH = 1500;
   const WARMOGS = 3083, HEARTSTEEL = 3084, JAKSHO = 6665, ROD_OF_AGES = 6657, FORCE_OF_NATURE = 4401;
   const WARMOGS_ITEM_HEALTH_SHARE = 0.12;
@@ -45,6 +51,7 @@
     level: DEFAULT_LEVEL,
     mode: MODE_BUILDS,
     enemy: "none",    // whose pen the map is drawn for
+    physicalShare: 100,   // percent of the damage taken that is physical; the rest is magic
     controlForGold: false,
     buildA: Array(BUILD_SLOTS).fill(""), buildB: Array(BUILD_SLOTS).fill(""),   // item ids; slot 1 is boots
     core: Array(BUILD_SLOTS).fill(""), options: Array(OPTION_SLOTS).fill(""),
@@ -113,22 +120,59 @@
   }
 
   const giantSlayerAmp = (enemy, bonusHealth) => 1 + enemy.maxGiantSlayer * clamp(bonusHealth / GIANT_SLAYER_FULL_HEALTH, 0, 1);
-  // Physical damage (before armor) it takes to kill: health × (100 + armor left) / 100, less Giant Slayer's bonus.
-  const effectiveHealth = (enemy, health, armor, bonusHealth) =>
-    health * (100 + armor * enemy.armorKept) / 100 / giantSlayerAmp(enemy, bonusHealth);
-  const buildEffectiveHealth = (enemy, build) => effectiveHealth(enemy, build.health, build.armor, build.bonusHealth);
-  const magicEffectiveHealth = (build) => build.health * (100 + build.magicResist) / 100;
-  // The armor that gives this effective health at this health.
-  const armorForEffectiveHealth = (enemy, target, health, bonusHealth) =>
-    (target * giantSlayerAmp(enemy, bonusHealth) / health * 100 - 100) / enemy.armorKept;
-  // The armor at which the next gold buys as much from health as from armor, at this health. More armor
-  // than this: health is the better buy. Less: armor is.
-  function balancedArmor(enemy, health, bonusHealth) {
-    const goldRatio = data.gold_per_stat.armor / data.gold_per_stat.hp;
-    const slayerSlope = enemy.maxGiantSlayer && bonusHealth > 0 && bonusHealth < GIANT_SLAYER_FULL_HEALTH
-      ? enemy.maxGiantSlayer / GIANT_SLAYER_FULL_HEALTH / giantSlayerAmp(enemy, bonusHealth) : 0;
-    return 1 / (goldRatio * (1 / health - slayerSlope)) - 100 / enemy.armorKept;
+  const physicalPart = () => state.physicalShare / 100;
+  // What reaches the health bar out of 1 damage dealt, by type, after armor, MR, pen and Giant Slayer.
+  // build: anything with health, armor, magicResist and bonusHealth.
+  function damageTaken(enemy, build) {
+    const physical = physicalPart() * giantSlayerAmp(enemy, build.bonusHealth) * 100 / (100 + build.armor * enemy.armorKept);
+    const magic = (1 - physicalPart()) * 100 / (100 + build.magicResist * enemy.magicKept);
+    return { physical, magic, total: physical + magic };
   }
+  // Damage, before armor and MR, it takes to kill, dealt in the chosen physical / magic mix.
+  const effectiveHealth = (enemy, build) => build.health / damageTaken(enemy, build).total;
+  const pureEffectiveHealth = (health, resist) => health * (100 + resist) / 100;
+
+  // The map has one resist axis. All physical it is armor, all magic it is MR; in between, a build sits at
+  // the even armor and MR that would give it the same effective health, so color and lines stay exact.
+  const evenBuild = (health, resist, baseHealth) => ({ health, armor: resist, magicResist: resist, bonusHealth: health - baseHealth });
+  function resistWhere(isEnough) {   // the lowest resist passing a test that stays passed as resist grows
+    let low = -90, high = 4000;
+    if (!isEnough(high)) return NaN;
+    if (isEnough(low)) return -Infinity;
+    for (let step = 0; step < 40; step++) {
+      const middle = (low + high) / 2;
+      if (isEnough(middle)) high = middle; else low = middle;
+    }
+    return high;
+  }
+  const resistForEffectiveHealth = (enemy, target, health, baseHealth) =>
+    resistWhere((resist) => effectiveHealth(enemy, evenBuild(health, resist, baseHealth)) >= target);
+  function evenResist(enemy, build) {
+    if (state.physicalShare === 100) return build.armor;
+    if (state.physicalShare === 0) return build.magicResist;
+    return resistForEffectiveHealth(enemy, effectiveHealth(enemy, build), build.health, build.health - build.bonusHealth);
+  }
+
+  // What COMPARED_GOLD more buys from here in each stat, at the basic components' prices: [[name, effective HP gained]].
+  function goldGains(enemy, build) {
+    const now = effectiveHealth(enemy, build);
+    const bought = (stat) => COMPARED_GOLD / data.gold_per_stat[stat];
+    const gains = [["Health", effectiveHealth(enemy, { ...build, health: build.health + bought("hp"), bonusHealth: build.bonusHealth + bought("hp") }) - now]];
+    if (state.physicalShare > 0) gains.push(["Armor", effectiveHealth(enemy, { ...build, armor: build.armor + bought("armor") }) - now]);
+    if (state.physicalShare < 100) gains.push(["Magic resist", effectiveHealth(enemy, { ...build, magicResist: build.magicResist + bought("mr") }) - now]);
+    return gains;
+  }
+  // The resist at which health and the better resist buy the same. More resist than this: health is the
+  // better buy. Less: resist is.
+  const balancedResist = (enemy, health, baseHealth) => resistWhere((resist) => {
+    const [[, healthGain], ...resistGains] = goldGains(enemy, evenBuild(health, resist, baseHealth));
+    return healthGain >= Math.max(...resistGains.map(([, gain]) => gain));
+  });
+
+  const enemyItems = (enemy) => [state.physicalShare > 0 && enemy.physical, state.physicalShare < 100 && enemy.magic].filter(Boolean);
+  const enemyLabel = (enemy) => enemyItems(enemy).map((item) => item.label).join(" + ") || "No pen";
+  const enemyShortLabels = (enemy) => (enemyItems(enemy).length ? enemyItems(enemy).map((item) => item.short) : ["No pen"]);
+  const mixText = () => (state.physicalShare === 100 ? "physical" : state.physicalShare === 0 ? "magic" : `${state.physicalShare}% physical`);
 
   // Buying an item uses up its components, as in the shop: each part is taken from the held items if there,
   // otherwise that part's own parts are looked for. Slots are blanked, so slot 1 stays the boots slot.
@@ -159,15 +203,16 @@
       }) };
   }
 
-  // Where a build goes on the map, one point per item in slot order: [{itemId, health, armor, bonusHealth}].
-  function buildPath(itemIds) {
-    const points = [{ itemId: null, ...defenses([]) }];
+  // Where a build goes on the map, one point per item in slot order: [{itemId, resist, ...defenses}].
+  const mapPoint = (enemy, itemId, build) => ({ itemId, ...build, resist: evenResist(enemy, build) });
+  function buildPath(enemy, itemIds) {
+    const points = [mapPoint(enemy, null, defenses([]))];
     const soFar = [];
     for (const itemId of heldItems(itemIds)) {
       soFar.push(itemId);
-      const next = defenses(soFar);
+      const next = mapPoint(enemy, itemId, defenses(soFar));
       const previous = points.at(-1);
-      if (next.health !== previous.health || next.armor !== previous.armor) points.push({ itemId, ...next });
+      if (next.health !== previous.health || Math.abs(next.resist - previous.resist) > 0.01) points.push(next);
     }
     return points;
   }
@@ -253,22 +298,21 @@
     <button type="button" class="item-clear-button" data-ehp-clear="${listName}" data-slot="${slot}" aria-label="Clear ${listName} item ${slot + 1}" title="Clear slot"${itemId ? "" : " disabled"}><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2L8 8M8 2L2 8"/></svg></button>
     <button type="button" class="item-picker-button" data-ehp-list="${listName}" data-slot="${slot}" aria-haspopup="listbox" aria-expanded="false" aria-label="${listName} item ${slot + 1}">${itemIcon(itemId)}${escapeHtml(itemId ? itemOf(itemId).name : isBootsSlot(listName, slot) ? "(boots slot)" : "—")}</button></div>`;
 
-  function goldComparison(price, compact) {
+  function goldComparison(price) {
     const typicalGold = champion().gold_by_level[state.level - 1];
     if (!price || typicalGold === null) return "";
     const difference = price - typicalGold;
-    const tag = compact ? "span" : "p";
     const tooltip = `Build price ${formatNumber(price)} gold vs ${formatNumber(typicalGold)} gold earned by a typical ${champion().name} (${champion().position.toLowerCase()}) on reaching level ${state.level}, the median of ${champion().games} recent Diamond+ games.`;
-    return `<${tag} class="calc-gold-warning ${difference > 0 ? "is-over" : "is-under"} tabular" title="${escapeHtml(tooltip)}">${difference > 0 ? "▲" : "▼"} ${formatNumber(Math.abs(difference))} gold ${difference > 0 ? "above" : "below"} a typical lvl ${state.level} ${escapeHtml(champion().name)}</${tag}>`;
+    return `<span class="calc-gold-warning ${difference > 0 ? "is-over" : "is-under"} tabular" title="${escapeHtml(tooltip)}">${difference > 0 ? "▲" : "▼"} ${formatNumber(Math.abs(difference))} gold ${difference > 0 ? "above" : "below"} a typical lvl ${state.level} ${escapeHtml(champion().name)}</span>`;
   }
 
   function statBox(build) {
     const stat = (iconPath, text, title) => `<span class="calc-stat" title="${escapeHtml(title)}">${iconPath ? statIcon(iconPath) : ""}${text}</span>`;
     return `<div class="calc-stat-box tabular">
       <div class="calc-stat-line">${stat("stat-icons/health.webp", `${formatNumber(build.health)} HP`, `Health at level ${state.level} (base + items + runes)`)}${stat(ARMOR_ICON, `${build.armor.toFixed(0)} armor`, "Total armor")}${stat(MAGIC_RESIST_ICON, `${build.magicResist.toFixed(0)} MR`, "Total magic resist")}</div>
-      <div class="calc-stat-line">${stat("", `<strong>${formatNumber(buildEffectiveHealth(ENEMIES[0], build))}</strong> EHP physical`, "Effective HP against physical damage with no armor pen")}${stat("", `<strong>${formatNumber(magicEffectiveHealth(build))}</strong> magic`, "Effective HP against magic damage with no magic pen")}</div>
+      <div class="calc-stat-line">${stat("", `<strong>${formatNumber(pureEffectiveHealth(build.health, build.armor))}</strong> EHP physical`, "Effective HP against physical damage with no armor pen")}${stat("", `<strong>${formatNumber(pureEffectiveHealth(build.health, build.magicResist))}</strong> magic`, "Effective HP against magic damage with no magic pen")}</div>
       <div class="calc-stat-line">${stat("stat-icons/ability_haste.webp", `${build.haste} AH`, "Ability haste from items")}${stat("stat-icons/movement_speed.webp", `${build.moveSpeed.toFixed(0)} MS`, "Move speed")}</div>
-      <div class="calc-stat-line calc-gold-line">${stat("stat-icons/gold.svg", formatNumber(build.price), "Build price")}${goldComparison(build.price, true)}</div></div>`;
+      <div class="calc-stat-line calc-gold-line">${stat("stat-icons/gold.svg", formatNumber(build.price), "Build price")}${goldComparison(build.price)}</div></div>`;
   }
 
   function renderBuilds({ baseline, builds }) {
@@ -282,14 +326,16 @@
       }).join("");
       return;
     }
-    element("ehp-builds").innerHTML = `<div class="calc-build"><h3>Core build</h3><div class="calc-slots">${slots("core")}</div>${statBox(baseline)}</div>
+    // Under the lists, one box per option: the core with that item bought. Neither picked yet: just the core.
+    const optionBox = (build) => {
+      const { consumed } = coreWithOption(build.optionId);
+      const detail = build.optionId ? `${formatNumber(itemOf(build.optionId).price)} gold${consumed.length ? ` · replaces ${consumed.map((itemId) => escapeHtml(itemOf(itemId).name)).join(", ")}` : ""}` : "core build as it is";
+      return `<div class="calc-build calc-option-summary" style="--series:${build.color}"><h4>${itemIcon(build.optionId)}${escapeHtml(build.label)} <span class="calc-hint tabular">${detail}</span></h4>${statBox(build)}</div>`;
+    };
+    element("ehp-builds").innerHTML = `<div class="calc-build"><h3>Core build</h3><div class="calc-slots">${slots("core")}</div></div>
       <div class="calc-build"><h3>Next item options</h3><div class="calc-slots">${state.options.map((itemId, slot) =>
-        `<div class="calc-option" style="--series:${SERIES_COLORS[slot]}">${itemSelect("options", slot, itemId)}</div>`).join("")}</div>
-      ${builds.filter((build) => build.optionId).map((build) => {
-        const { consumed } = coreWithOption(build.optionId);
-        const replaces = consumed.length ? ` · replaces ${consumed.map((itemId) => escapeHtml(itemOf(itemId).name)).join(", ")}` : "";
-        return `<p class="calc-hint tabular">${escapeHtml(build.label)}: ${formatNumber(itemOf(build.optionId).price)} gold${replaces}</p>${goldComparison(build.price, false)}`;
-      }).join("")}</div>`;
+        `<div class="calc-option" style="--series:${SERIES_COLORS[slot]}">${itemSelect("options", slot, itemId)}</div>`).join("")}</div></div>
+      ${state.options.some(Boolean) ? builds.map(optionBox).join("") : `<div class="calc-build calc-option-summary"><h4>Core build</h4>${statBox(baseline)}</div>`}`;
   }
 
   // ---------------------------------------------------------------- item list
@@ -375,10 +421,10 @@
     const context = canvas.getContext("2d");
     const pixels = context.createImageData(columns, rows);
     for (let row = 0; row < rows; row++) {
-      const armor = yRange[1] - (row + 0.5) / rows * (yRange[1] - yRange[0]);
+      const resist = yRange[1] - (row + 0.5) / rows * (yRange[1] - yRange[0]);
       for (let column = 0; column < columns; column++) {
         const health = xRange[0] + (column + 0.5) / columns * (xRange[1] - xRange[0]);
-        const share = (effectiveHealth(enemy, health, armor, health - baseHealth) - lowest) / (highest - lowest);
+        const share = (effectiveHealth(enemy, evenBuild(health, resist, baseHealth)) - lowest) / (highest - lowest);
         pixels.data.set([27, 175, 122, Math.round(255 * (0.04 + 0.62 * clamp(share, 0, 1)))], (row * columns + column) * 4);
       }
     }
@@ -394,10 +440,10 @@
     const plotHeight = plotBottom - top;
     const mapWidth = mapRight - left;
 
-    // ---- the map: health across, armor up, effective HP as color
-    const corePath = state.mode === MODE_NEXT ? buildPath(state.core) : null;
+    // ---- the map: health across, armor (or MR, or both) up, effective HP as color
+    const corePath = state.mode === MODE_NEXT ? buildPath(enemy, state.core) : null;
     const paths = builds.map((build) => (corePath
-      ? [corePath.at(-1), ...(build.optionId ? [{ itemId: build.optionId, ...defenses(build.itemIds) }] : [])] : buildPath(build.itemIds)));
+      ? [corePath.at(-1), ...(build.optionId ? [mapPoint(enemy, build.optionId, defenses(build.itemIds))] : [])] : buildPath(enemy, build.itemIds)));
     const allPoints = [...paths.flat(), ...(corePath || [])];
     const padded = (values, smallestSpan, step) => {
       const low = Math.min(...values), high = Math.max(...values);
@@ -405,11 +451,11 @@
       return [Math.max(0, Math.floor((low - span * 0.12) / step) * step), Math.ceil((low + span * 1.2) / step) * step];
     };
     const xRange = padded(allPoints.map((point) => point.health), 800, 100);
-    const yRange = padded(allPoints.map((point) => point.armor), 60, 10);
+    const yRange = padded(allPoints.map((point) => point.resist), 60, 10);
     const xScale = (health) => left + (health - xRange[0]) / (xRange[1] - xRange[0]) * mapWidth;
-    const yScale = (armor) => plotBottom - (armor - yRange[0]) / (yRange[1] - yRange[0]) * plotHeight;
+    const yScale = (resist) => plotBottom - (resist - yRange[0]) / (yRange[1] - yRange[0]) * plotHeight;
     const baseHealth = baseline.baseHealth;
-    const mapValue = (health, armor) => effectiveHealth(enemy, health, armor, health - baseHealth);
+    const mapValue = (health, resist) => effectiveHealth(enemy, evenBuild(health, resist, baseHealth));
     const lowest = mapValue(xRange[0], yRange[0]);
     const highest = mapValue(xRange[1], yRange[1]);
 
@@ -430,7 +476,7 @@
     let contours = "";
     const contourStep = niceStep(highest - lowest, CONTOUR_COUNT);
     for (let value = Math.ceil(lowest / contourStep) * contourStep; value < highest; value += contourStep) {
-      const points = curve((health) => armorForEffectiveHealth(enemy, value, health, health - baseHealth));
+      const points = curve((health) => resistForEffectiveHealth(enemy, value, health, baseHealth));
       const inside = points.filter(([, armor]) => armor >= yRange[0] && armor <= yRange[1]);
       if (inside.length < 2) continue;
       contours += `<polyline points="${curvePoints(points)}" class="ehp-contour"/>`;
@@ -442,40 +488,48 @@
     }
     // Against Lord Dominik's the line really jumps where Giant Slayer starts and stops growing with bonus
     // health, so it is drawn as separate pieces.
-    const slayerStretch = (health) => (enemy.maxGiantSlayer ? (health - baseHealth > 0) + (health - baseHealth >= GIANT_SLAYER_FULL_HEALTH) : 0);
-    const balancedPoints = curve((health) => balancedArmor(enemy, health, health - baseHealth));
+    const slayerStretch = (health) => (enemy.maxGiantSlayer && state.physicalShare ?(health - baseHealth > 0) + (health - baseHealth >= GIANT_SLAYER_FULL_HEALTH) : 0);
+    const balancedPoints = curve((health) => balancedResist(enemy, health, baseHealth));
     const balancedLine = [0, 1, 2].map((stretch) => balancedPoints.filter(([health]) => slayerStretch(health) === stretch))
       .filter((points) => points.length > 1).map((points) => `<polyline points="${curvePoints(points)}" class="ehp-balanced"/>`).join("");
 
     // Build paths: a dot per item, the finished build as a lettered marker. Builds on the same spot sit side by side.
-    const finals = paths.map((path) => ({ x: xScale(path.at(-1).health), y: yScale(path.at(-1).armor) }));
+    const finals = paths.map((path) => ({ x: xScale(path.at(-1).health), y: yScale(path.at(-1).resist) }));
     if (Math.hypot(finals[0].x - finals[1].x, finals[0].y - finals[1].y) < 20) {
       const middleX = (finals[0].x + finals[1].x) / 2, middleY = (finals[0].y + finals[1].y) / 2;
       const isFirstLeft = finals[0].x <= finals[1].x;
       finals.forEach((final, index) => { final.x = middleX + ((index === 0) === isFirstLeft ? -10 : 10); final.y = middleY; });
     }
-    const pathLine = (path, color, lineWidth) => `<polyline points="${path.map((point) => `${xScale(point.health).toFixed(1)},${yScale(point.armor).toFixed(1)}`).join(" ")}" fill="none" stroke="${color}" stroke-width="${lineWidth}" stroke-linejoin="round"/>`;
-    const stepDots = (path, color) => path.slice(1, -1).map((point) => `<circle cx="${xScale(point.health).toFixed(1)}" cy="${yScale(point.armor).toFixed(1)}" r="4" fill="${color}" class="ehp-ring"/>`).join("");
+    const pathLine = (path, color, lineWidth) => `<polyline points="${path.map((point) => `${xScale(point.health).toFixed(1)},${yScale(point.resist).toFixed(1)}`).join(" ")}" fill="none" stroke="${color}" stroke-width="${lineWidth}" stroke-linejoin="round"/>`;
+    const stepDots = (path, color) => path.slice(1, -1).map((point) => `<circle cx="${xScale(point.health).toFixed(1)}" cy="${yScale(point.resist).toFixed(1)}" r="4" fill="${color}" class="ehp-ring"/>`).join("");
     const start = (corePath || paths[0])[0];
     let marks = corePath ? pathLine(corePath, "var(--ink-2)", 2) + stepDots(corePath, "var(--ink-2)") : "";
     marks += paths.map((path, index) => pathLine(path, builds[index].color, index ? 2 : 3)).join("");   // the first a little wider, so shared stretches show both
     marks += paths.map((path, index) => stepDots(path, builds[index].color)).join("");
-    marks += `<circle cx="${xScale(start.health).toFixed(1)}" cy="${yScale(start.armor).toFixed(1)}" r="5" fill="var(--ink-2)" class="ehp-ring"/>`;
+    marks += `<circle cx="${xScale(start.health).toFixed(1)}" cy="${yScale(start.resist).toFixed(1)}" r="5" fill="var(--ink-2)" class="ehp-ring"/>`;
     if (corePath) {
       const core = corePath.at(-1);
-      marks += `<rect x="${(xScale(core.health) - 6).toFixed(1)}" y="${(yScale(core.armor) - 6).toFixed(1)}" width="12" height="12" rx="2" fill="var(--ink-2)" class="ehp-ring"/>`;
+      marks += `<rect x="${(xScale(core.health) - 6).toFixed(1)}" y="${(yScale(core.resist) - 6).toFixed(1)}" width="12" height="12" rx="2" fill="var(--ink-2)" class="ehp-ring"/>`;
     }
     marks += finals.map((final, index) => `<circle cx="${final.x.toFixed(1)}" cy="${final.y.toFixed(1)}" r="10" fill="${builds[index].color}" class="ehp-ring"/>
       <text x="${final.x.toFixed(1)}" y="${(final.y + 4).toFixed(1)}" text-anchor="middle" class="ehp-mark-letter">${builds[index].mark}</text>`).join("");
 
-    // ---- the bars: each build against the three enemies, health at the bottom and what armor adds on top
+    // ---- the bars: each build against the three enemies. Health at the bottom in the build's color, then
+    // what armor and MR add, split by how much of the killing damage each one blocked.
     const { scales, cheapestGold } = goldScales(compared);
+    const barParts = (barEnemy, build) => {
+      const total = effectiveHealth(barEnemy, build);
+      const taken = damageTaken(barEnemy, build);
+      const blocked = { armor: Math.max(0, total * (physicalPart() - taken.physical)), magic: Math.max(0, total * (1 - physicalPart() - taken.magic)) };
+      const healthPart = Math.min(total, build.health);
+      const armorShare = blocked.armor + blocked.magic > 0 ? blocked.armor / (blocked.armor + blocked.magic) : 0;
+      return { total, healthPart, armorPart: (total - healthPart) * armorShare, magicPart: (total - healthPart) * (1 - armorShare) };
+    };
     const groups = ENEMIES.map((barEnemy) => {
-      const baselineValue = buildEffectiveHealth(barEnemy, baseline);
-      return { enemy: barEnemy, baselineValue, bars: builds.map((build, index) => {
-        const scaled = (from, to) => from + (to - from) * scales[index];
-        const total = scaled(baselineValue, buildEffectiveHealth(barEnemy, build));
-        return { build, total, healthPart: Math.min(total, scaled(baseline.health, build.health)) };
+      const baselineParts = barParts(barEnemy, baseline);
+      return { enemy: barEnemy, baselineValue: baselineParts.total, bars: builds.map((build, index) => {
+        const buildParts = barParts(barEnemy, build);
+        return { build, ...Object.fromEntries(Object.keys(buildParts).map((part) => [part, baselineParts[part] + (buildParts[part] - baselineParts[part]) * scales[index]])) };
       }) };
     });
     const highestBar = Math.max(...groups.flatMap((group) => [group.baselineValue, ...group.bars.map((bar) => bar.total)]));
@@ -484,7 +538,8 @@
     const groupWidth = (width - barsLeft - groupGap * (groups.length - 1)) / groups.length;
     const barWidth = (groupWidth - barGap) / 2;
     const barZones = [];
-    let bars = `<text x="${((barsLeft + width) / 2).toFixed(1)}" y="${top - 16}" text-anchor="middle" class="calc-bar-title">Effective HP against</text>
+    // Left-aligned: the damage mix control sits right of it (see buildSheetMarkup).
+    let bars = `<text x="${barsLeft}" y="${top - 16}" class="calc-bar-title">Effective HP against</text>
       <line x1="${barsLeft - 11}" x2="${barsLeft - 11}" y1="${top}" y2="${plotBottom}" class="calc-bars-divider"/>`;
     groups.forEach((group, groupIndex) => {
       const groupLeft = barsLeft + groupIndex * (groupWidth + groupGap);
@@ -494,34 +549,39 @@
         const barLeft = groupLeft + barIndex * (barWidth + barGap);
         const barTop = plotBottom - bar.total * barScale;
         const healthTop = plotBottom - bar.healthPart * barScale;
+        const armorTop = healthTop - bar.armorPart * barScale;
         const segment = (segmentTop, segmentBottom, fill, label) => (segmentBottom - segmentTop < 1 ? "" :
           `<rect x="${barLeft.toFixed(1)}" y="${segmentTop.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${(segmentBottom - segmentTop).toFixed(1)}" style="fill:${fill}"/>`
           + (segmentBottom - segmentTop >= 13 && Math.abs((segmentTop + segmentBottom) / 2 - baselineY) > 7 ? `<text x="${(barLeft + barWidth / 2).toFixed(1)}" y="${((segmentTop + segmentBottom) / 2 + 3).toFixed(1)}" text-anchor="middle" class="calc-bar-segment-label">${label}</text>` : ""));
-        bars += segment(healthTop, plotBottom, `color-mix(in srgb, ${bar.build.color} 72%, black)`, "HP") + segment(barTop, healthTop - 1, bar.build.color, "Armor")
+        bars += segment(healthTop, plotBottom, bar.build.color, "HP") + segment(armorTop, healthTop - 1, PHYSICAL_COLOR, "Armor") + segment(barTop, armorTop - 1, MAGIC_COLOR, "MR")
           + `<text x="${(barLeft + barWidth / 2).toFixed(1)}" y="${(barTop - 4).toFixed(1)}" text-anchor="middle" class="calc-bar-percent">${formatNumber(bar.total)}</text>`;
         barZones.push({ left: barLeft, right: barLeft + barWidth + barGap, group, bar });
       });
       bars += `<line x1="${groupLeft.toFixed(1)}" x2="${(groupLeft + groupWidth).toFixed(1)}" y1="${baselineY.toFixed(1)}" y2="${baselineY.toFixed(1)}" class="ehp-baseline"/>`
-        + (group.enemy.itemId ? `<image href="item-icons/${group.enemy.itemId}.png" x="${(groupCenter - 12).toFixed(1)}" y="${plotBottom + 6}" width="24" height="24"/>` : "")
-        + `<text x="${groupCenter.toFixed(1)}" y="${group.enemy.itemId ? plotBottom + 44 : plotBottom + 22}" text-anchor="middle" class="calc-bar-percent">${group.enemy.shortLabel}</text>`;
+        + enemyItems(group.enemy).map((item, itemIndex, items) =>
+          `<image href="item-icons/${item.itemId}.png" x="${(groupCenter - 12 * items.length - (items.length - 1) + itemIndex * 26).toFixed(1)}" y="${plotBottom + 6}" width="24" height="24"/>`).join("")
+        + enemyShortLabels(group.enemy).map((shortLabel, line) =>   // one line per item: side by side they don't fit
+          `<text x="${groupCenter.toFixed(1)}" y="${plotBottom + (enemyItems(group.enemy).length ? 42 : 22) + line * 12}" text-anchor="middle" class="calc-bar-percent">${shortLabel}</text>`).join("");
     });
 
-    const [firstValue, secondValue] = builds.map((build) => buildEffectiveHealth(enemy, build));
+    const resistName = state.physicalShare === 100 ? "Armor" : state.physicalShare === 0 ? "Magic resist" : "Armor and MR, evened out";
+    const [firstValue, secondValue] = builds.map((build) => effectiveHealth(enemy, build));
     const title = `${champion().name} level ${state.level}: ${builds[0].label} ${formatNumber(firstValue)} EHP, ${builds[1].label} ${formatNumber(secondValue)} (${formatChange(secondValue / firstValue - 1)})`;
     const legendLine = (attributes, text) => `<span class="legend-item"><svg width="22" height="8" aria-hidden="true"><line x1="1" x2="21" y1="4" y2="4" ${attributes}/></svg>${text}</span>`;
-    element("ehp-chart").innerHTML = `
+    element("ehp-chart-head").innerHTML = `
       <h3 class="calc-chart-title">${escapeHtml(title)}</h3>
       ${cheapestGold ? `<p class="calc-hint">Bars normalised to ${formatNumber(cheapestGold)} gold: the pricier build's gain over ${baseline.label} is scaled down by how much more it costs. The map shows the real builds.</p>` : ""}
       <fieldset class="filter-group ehp-enemy-group"><legend class="eyebrow">Map drawn against</legend><div class="segmented">${ENEMIES.map((candidate) =>
-        `<input type="radio" name="ehp-enemy" id="ehp-enemy-${candidate.key}" value="${candidate.key}"${candidate === enemy ? " checked" : ""}><label for="ehp-enemy-${candidate.key}">${candidate.label}</label>`).join("")}</div></fieldset>
+        `<input type="radio" name="ehp-enemy" id="ehp-enemy-${candidate.key}" value="${candidate.key}"${candidate === enemy ? " checked" : ""}><label for="ehp-enemy-${candidate.key}">${enemyLabel(candidate)}</label>`).join("")}</div></fieldset>
       <div class="legend">
         ${builds.map((build) => `<span class="legend-item"><svg width="18" height="4"><rect width="18" height="4" rx="2" fill="${build.color}"/></svg>${escapeHtml(build.label)}</span>`).join("")}
         <span class="legend-item"><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="var(--ink-2)"/></svg>No items</span>
         ${legendLine('class="ehp-contour"', "Equal effective HP")}
-        ${legendLine('class="ehp-balanced"', "Above: buy HP. Below: buy armor.")}
+        ${legendLine('class="ehp-balanced"', `Above: buy HP. Below: buy ${state.physicalShare === 100 ? "armor" : state.physicalShare === 0 ? "MR" : "armor or MR"}.`)}
         ${legendLine('class="ehp-baseline"', `Bars: ${baseline.label}`)}
-      </div>
-      <div class="calc-chart-frame">
+      </div>`;
+    element("ehp-tooltip").hidden = true;
+    element("ehp-chart-svg").innerHTML = `
         <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(title)}">
           <defs><clipPath id="ehp-map-clip"><rect x="${left}" y="${top}" width="${mapWidth}" height="${plotHeight}"/></clipPath></defs>
           <image href="${heatImage(enemy, xRange, yRange, baseHealth, lowest, highest)}" x="${left}" y="${top}" width="${mapWidth}" height="${plotHeight}" preserveAspectRatio="none"/>
@@ -529,42 +589,46 @@
           <rect x="${left}" y="${top}" width="${mapWidth}" height="${plotHeight}" class="ehp-map-border"/>
           ${axes}
           <text x="${left + mapWidth / 2}" y="${height - 14}" text-anchor="middle" class="calc-axis-label">Health</text>
-          <text transform="translate(16, ${top + plotHeight / 2}) rotate(-90)" text-anchor="middle" class="calc-axis-label">Armor</text>
-          <text x="${left}" y="${top - 16}" class="calc-bar-title">Color and lines: effective HP vs ${escapeHtml(enemy.label)}</text>
+          <text transform="translate(16, ${top + plotHeight / 2}) rotate(-90)" text-anchor="middle" class="calc-axis-label">${resistName}</text>
+          <text x="${left}" y="${top - 16}" class="calc-bar-title">Color and lines: effective HP vs ${mixText()} damage, ${escapeHtml(enemyLabel(enemy))}</text>
           ${marks}
           ${bars}
           <rect x="${left}" y="${top}" width="${width - left}" height="${plotHeight + 48}" fill="transparent" id="ehp-hover-target"/>
-        </svg>
-        <div class="tooltip calc-tooltip" id="ehp-tooltip" hidden></div>
-      </div>`;
-    wireHover({ baseline, builds, enemy, paths, corePath, finals, barZones, xScale, yScale, xRange, yRange, mapValue, mapWidth, plotHeight, plotBottom });
+        </svg>`;
+    wireHover({ baseline, builds, enemy, paths, corePath, finals, barZones, xScale, yScale, xRange, yRange, resistName, mapWidth, plotHeight, plotBottom });
   }
 
   // Hovering a bar: that build against that enemy. A dot: what that item added. Anywhere else on the map:
   // the health, armor and effective HP there.
-  function wireHover({ baseline, builds, enemy, paths, corePath, finals, barZones, xScale, yScale, xRange, yRange, mapValue, mapWidth, plotHeight, plotBottom }) {
-    const svg = element("ehp-chart").querySelector(".calc-chart-frame svg");
+  function wireHover({ baseline, builds, enemy, paths, corePath, finals, barZones, xScale, yScale, xRange, yRange, resistName, mapWidth, plotHeight, plotBottom }) {
+    const svg = element("ehp-chart-svg").querySelector("svg");
     const tooltip = element("ehp-tooltip");
     const target = element("ehp-hover-target");
     const HOVER_DISTANCE = 13;
-    const statLines = (point) => `<p>${formatNumber(point.health)} HP · ${point.armor.toFixed(0)} armor</p>`;
+    const statLines = (point) => `<p>${formatNumber(point.health)} HP${state.physicalShare > 0 ? ` · ${point.armor.toFixed(0)} armor` : ""}${state.physicalShare < 100 ? ` · ${point.magicResist.toFixed(0)} MR` : ""}</p>`;
+    // What the next COMPARED_GOLD buys from here, best first.
+    const gainLines = (build) => {
+      const now = effectiveHealth(enemy, build);
+      return `<p class="calc-hint">Next ${COMPARED_GOLD} gold vs ${escapeHtml(enemyLabel(enemy))}:</p><dl>${goldGains(enemy, build).sort((first, second) => second[1] - first[1])
+        .map(([name, gain]) => `<dt>${name}</dt><dd>+${formatNumber(gain)} EHP (${(gain / now * 100).toFixed(1)}%)</dd>`).join("")}</dl>`;
+    };
     const spots = [];
     const addPath = (path, label, color, isFinal, finalSpot) => path.forEach((point, index) => {
       const isLast = index === path.length - 1;
-      const spot = isLast && isFinal ? finalSpot : { x: xScale(point.health), y: yScale(point.armor) };
+      const spot = isLast && isFinal ? finalSpot : { x: xScale(point.health), y: yScale(point.resist) };
       const previous = path[index - 1];
-      const value = buildEffectiveHealth(enemy, point);
+      const value = effectiveHealth(enemy, point);
       let html = `<h4>${color ? `<span style="color:${color}">●</span> ` : ""}${escapeHtml(isLast && isFinal ? label : point.itemId ? itemOf(point.itemId).name : "No items")}</h4>${statLines(point)}`;
       if (previous && point.itemId) {
-        const gains = [[point.health - previous.health, "HP"], [point.armor - previous.armor, "armor"]].filter(([gain]) => Math.abs(gain) >= 0.5)
+        const gains = [[point.health - previous.health, "HP"], [point.armor - previous.armor, "armor"], [point.magicResist - previous.magicResist, "MR"]].filter(([gain]) => Math.abs(gain) >= 0.5)
           .map(([gain, unit]) => `${gain > 0 ? "+" : "−"}${formatNumber(Math.abs(gain))} ${unit}`).join(", ");
-        const gain = value - buildEffectiveHealth(enemy, previous);
+        const gain = value - effectiveHealth(enemy, previous);
         html += `<p class="calc-hint">${escapeHtml(itemOf(point.itemId).name)}: ${gains}, ${gain >= 0 ? "+" : "−"}${formatNumber(Math.abs(gain))} EHP for ${formatNumber(itemOf(point.itemId).price)} gold</p>`;
       }
       spots.push({ ...spot, reach: isLast && isFinal ? 16 : HOVER_DISTANCE, priority: isLast && isFinal ? 0 : 1,
-        html: `${html}<dl>${ENEMIES.map((candidate) => `<dt>vs ${candidate.label}</dt><dd>${formatNumber(buildEffectiveHealth(candidate, point))}</dd>`).join("")}</dl>` });
+        html: `${html}<dl>${ENEMIES.map((candidate) => `<dt>vs ${enemyLabel(candidate)}</dt><dd>${formatNumber(effectiveHealth(candidate, point))}</dd>`).join("")}</dl>${isLast && isFinal ? gainLines(point) : ""}` });
     });
-    if (corePath) addPath(corePath, "Core build", "", true, { x: xScale(corePath.at(-1).health), y: yScale(corePath.at(-1).armor) });
+    if (corePath) addPath(corePath, "Core build", "", true, { x: xScale(corePath.at(-1).health), y: yScale(corePath.at(-1).resist) });
     paths.forEach((path, index) => addPath(corePath ? path.slice(-1).map((point) => point) : path, builds[index].label, builds[index].color, true, finals[index]));
 
     const place = (event) => {
@@ -581,13 +645,15 @@
         const zone = barZones.find((candidate) => svgX >= candidate.left && svgX < candidate.right);
         if (!zone) { tooltip.hidden = true; return; }
         const { group, bar } = zone;
-        const armorLeft = bar.build.armor * group.enemy.armorKept;
         const slayer = giantSlayerAmp(group.enemy, bar.build.bonusHealth) - 1;
-        tooltip.innerHTML = `<h4><span style="color:${bar.build.color}">●</span> ${escapeHtml(bar.build.label)} vs ${escapeHtml(group.enemy.label)}</h4>${statLines(bar.build)}
-          <dl><dt>Armor left</dt><dd>${armorLeft.toFixed(0)} (${(armorLeft / (100 + armorLeft) * 100).toFixed(0)}% less damage)</dd>
-          ${group.enemy.maxGiantSlayer ? `<dt>Giant Slayer</dt><dd>+${(slayer * 100).toFixed(1)}% damage</dd>` : ""}
-          <dt>Effective HP</dt><dd>${formatNumber(buildEffectiveHealth(group.enemy, bar.build))}</dd>
-          <dt>vs ${escapeHtml(baseline.label)}</dt><dd>${formatChange(buildEffectiveHealth(group.enemy, bar.build) / group.baselineValue - 1)}</dd>
+        const resistLine = (name, color, left) => `<dt><span style="color:${color}">●</span> ${name} left</dt><dd>${left.toFixed(0)} (${(left / (100 + left) * 100).toFixed(0)}% less damage)</dd>`;
+        const value = effectiveHealth(group.enemy, bar.build);
+        tooltip.innerHTML = `<h4><span style="color:${bar.build.color}">●</span> ${escapeHtml(bar.build.label)} vs ${escapeHtml(enemyLabel(group.enemy))}</h4>${statLines(bar.build)}
+          <dl>${state.physicalShare > 0 ? resistLine("Armor", PHYSICAL_COLOR, bar.build.armor * group.enemy.armorKept) : ""}
+          ${state.physicalShare < 100 ? resistLine("MR", MAGIC_COLOR, bar.build.magicResist * group.enemy.magicKept) : ""}
+          ${group.enemy.maxGiantSlayer && state.physicalShare > 0 ? `<dt>Giant Slayer</dt><dd>+${(slayer * 100).toFixed(1)}% physical damage</dd>` : ""}
+          <dt>Effective HP</dt><dd>${formatNumber(value)}</dd>
+          <dt>vs ${escapeHtml(baseline.label)}</dt><dd>${formatChange(value / group.baselineValue - 1)}</dd>
           ${state.controlForGold ? `<dt>Gold-controlled</dt><dd>${formatNumber(bar.total)}</dd>` : ""}</dl>`;
         place(event);
         return;
@@ -598,9 +664,9 @@
       if (nearest) tooltip.innerHTML = nearest.spot.html;
       else {
         const health = xRange[0] + (svgX - CHART.left) / mapWidth * (xRange[1] - xRange[0]);
-        const armor = yRange[0] + (plotBottom - svgY) / plotHeight * (yRange[1] - yRange[0]);
-        tooltip.innerHTML = `<h4>${formatNumber(mapValue(health, armor))} EHP vs ${escapeHtml(enemy.label)}</h4>${statLines({ health, armor })}
-          <p class="calc-hint">${armor > balancedArmor(enemy, health, health - baseline.baseHealth) ? "HP" : "Armor"} is the better buy here</p>`;
+        const resist = yRange[0] + (plotBottom - svgY) / plotHeight * (yRange[1] - yRange[0]);
+        const spot = evenBuild(health, resist, baseline.baseHealth);
+        tooltip.innerHTML = `<h4>${formatNumber(effectiveHealth(enemy, spot))} EHP</h4><p>${formatNumber(health)} HP · ${resist.toFixed(0)} ${resistName === "Armor and MR, evened out" ? "armor and MR" : resistName.toLowerCase()}</p>${gainLines(spot)}`;
       }
       place(event);
     });
@@ -608,8 +674,23 @@
   }
 
   // ---------------------------------------------------------------- page
+  // The damage mix: a small button by the bars' title that drops a slider down. It lives outside the
+  // redrawn chart, so a drag isn't cut off.
+  function renderMix() {
+    const share = state.physicalShare;
+    element("ehp-mix-button").innerHTML = `<span class="ehp-mix-swatch" style="background:linear-gradient(90deg, ${PHYSICAL_COLOR} ${share}%, ${MAGIC_COLOR} ${share}%)"></span>${share}% ▾`;
+    element("ehp-mix-text").innerHTML = `<span style="color:${PHYSICAL_COLOR}">●</span> ${share}% physical <span style="color:${MAGIC_COLOR}">●</span> ${100 - share}% magic`;
+    element("ehp-mix-slider").value = share;
+    element("ehp-mix-slider").style.setProperty("--physical-share", `${share}%`);
+  }
+  function setMixOpen(isOpen) {
+    element("ehp-mix-panel").hidden = !isOpen;
+    element("ehp-mix-button").setAttribute("aria-expanded", String(isOpen));
+  }
+
   function renderSheet() {
     const compared = comparison();
+    renderMix();
     element("ehp-sheet").querySelectorAll('input[name="ehp-mode"]').forEach((input) => { input.checked = input.value === state.mode; });
     element("ehp-gold").checked = state.controlForGold;
     renderSaved();
@@ -633,8 +714,18 @@
         <div class="calc-saved" id="ehp-saved"></div>
       </div>
       <div class="calc-builds" id="ehp-builds"></div>
-      <div id="ehp-chart"></div>
-      <p class="sheet-foot">Effective HP is the physical damage, before armor, it takes to kill you: health × (100 + armor) / 100. Black Cleaver removes 30% of armor at 5 stacks. Lord Dominik's ignores 35% of armor and deals up to 15% more damage as your bonus health reaches ${formatNumber(GIANT_SLAYER_FULL_HEALTH)}. The dashed line prices health and armor from Ruby Crystal and Cloth Armor. Not counted: shields, healing, Randuin's crit and Steelcaps' attack reductions, Death's Dance, and champion abilities. Item and champion numbers from Riot's patch ${escapeHtml(data.patch)} data.</p>`;
+      <div id="ehp-chart">
+        <div id="ehp-chart-head"></div>
+        <div class="calc-chart-frame">
+          <div id="ehp-chart-svg"></div>
+          <div class="ehp-mix">
+            <button type="button" id="ehp-mix-button" aria-expanded="false" aria-controls="ehp-mix-panel" title="How much of the damage you take is physical"></button>
+            <div class="ehp-mix-panel" id="ehp-mix-panel" hidden><p id="ehp-mix-text"></p><input type="range" id="ehp-mix-slider" min="0" max="100" step="5" aria-label="Percent of damage that is physical"></div>
+          </div>
+          <div class="tooltip calc-tooltip" id="ehp-tooltip" hidden></div>
+        </div>
+      </div>
+      <p class="sheet-foot">Effective HP is the damage, before armor and MR, it takes to kill you: health × (100 + armor) / 100 for physical, the same with MR for magic, and the two mixed at the share you set. Black Cleaver removes 30% of armor at 5 stacks. Lord Dominik's ignores 35% of armor and deals up to 15% more physical damage as your bonus health reaches ${formatNumber(GIANT_SLAYER_FULL_HEALTH)}. On the magic part, Cryptbloom ignores 30% of MR and Void Staff 40%. In a mix, the map places a build at the even armor and MR that would give it the same effective HP. The dashed line prices health and armor from Ruby Crystal and Cloth Armor. Not counted: shields, healing, Randuin's crit and Steelcaps' attack reductions, Death's Dance, and champion abilities. Item and champion numbers from Riot's patch ${escapeHtml(data.patch)} data.</p>`;
   }
 
   // Both containers sit inside the damage calculator's section, whose own handlers must not see these events.
@@ -649,6 +740,7 @@
         else if (input.name === "ehp-mode") changeMode(input.value);
         else if (input.name === "ehp-enemy") state.enemy = input.value;
         else if (input.id === "ehp-gold") state.controlForGold = input.checked;
+        else if (input.id === "ehp-mix-slider") state.physicalShare = Number(input.value);
         else return;
         // A slider's drag already redrew the sheet; redrawing the rail would take the focus off the control.
         if (input.closest("#ehp-rail") && input.id !== "ehp-champion") { renderSheet(); saveState(); } else render();
@@ -657,6 +749,7 @@
       container.addEventListener("input", (event) => {
         event.stopPropagation();
         const input = event.target;
+        if (input.id === "ehp-mix-slider") { state.physicalShare = Number(input.value); renderSheet(); return; }
         if (!input.dataset.ehpSlider) return;
         input.previousElementSibling.querySelector("output").textContent = input.value;
         state[input.dataset.ehpSlider] = Number(input.value);
@@ -670,6 +763,8 @@
       const hadPicker = clicked(".item-picker");
       if (!clicked(".calc-saved") && savedMenuOpen) { savedMenuOpen = false; renderSaved(); }
       if (!hadPicker) closePicker();
+      if (clicked("#ehp-mix-button")) { setMixOpen(element("ehp-mix-panel").hidden); return; }
+      if (!clicked(".ehp-mix")) setMixOpen(false);
       const loadButton = clicked("[data-ehp-load]"), deleteButton = clicked("[data-ehp-delete]"), copyButton = clicked("[data-ehp-copy]");
       const clearButton = clicked("[data-ehp-clear]"), pick = clicked("[data-ehp-pick]"), pickerButton = clicked(".item-picker-button");
       if (clicked("#ehp-saved-toggle")) { savedMenuOpen = !savedMenuOpen; renderSaved(); } else if (clicked("[data-ehp-save]")) {
@@ -726,6 +821,7 @@
     document.addEventListener("click", () => {
       if (!isShown) return;
       closePicker();
+      setMixOpen(false);
       if (savedMenuOpen) { savedMenuOpen = false; renderSaved(); }
     });
   }
@@ -783,6 +879,6 @@
       saveState();
     },
     // For checks from the console.
-    math: { defenses, effectiveHealth, balancedArmor, armorForEffectiveHealth, ENEMIES, state },
+    math: { defenses, effectiveHealth, evenResist, evenBuild, balancedResist, goldGains, ENEMIES, state },
   };
 })();

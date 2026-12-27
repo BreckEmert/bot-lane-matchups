@@ -128,6 +128,16 @@ a { color: inherit; }
 .ehp-sheet { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 #ehp-rail { display: flex; flex-direction: column; gap: 12px; }
 #ehp-rail .toggle { align-self: flex-start; }
+/* Right of the bars' title, which the chart draws left-aligned at 75% of its width. */
+.ehp-mix { position: absolute; top: 12px; right: 8px; z-index: 5; }
+#ehp-mix-button { display: inline-flex; align-items: center; gap: 3px; padding: 1px 4px; border: 1px solid var(--rule); border-radius: 4px; background: var(--panel); color: var(--ink); font: 600 11px/1.5 var(--font-body); cursor: pointer; white-space: nowrap; }
+#ehp-mix-button:hover { border-color: var(--ink-2); }
+.ehp-mix-swatch { width: 10px; height: 8px; border-radius: 2px; }
+.ehp-mix-panel { position: absolute; top: calc(100% + 4px); right: 0; width: 220px; padding: 8px 10px 10px; background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); }
+.ehp-mix-panel p { margin: 0 0 6px; font-size: 12px; font-weight: 600; }
+#ehp-mix-slider { appearance: none; display: block; width: 100%; height: 8px; margin: 4px 0; border-radius: 4px; background: linear-gradient(90deg, #ee9c05 var(--physical-share), #7a6dff var(--physical-share)); cursor: pointer; }
+#ehp-mix-slider::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid #121820; }
+#ehp-mix-slider::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: #fff; border: 2px solid #121820; }
 .ehp-enemy-group { margin: 6px 0 8px; }
 .ehp-enemy-group .segmented { width: fit-content; max-width: 100%; }
 .item-picker-list.ehp-picker-list { width: max(100%, 580px); }
@@ -234,6 +244,9 @@ a { color: inherit; }
 :root[data-theme="dark"] .calc-gold-warning.is-under { color: #4cc27a; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .calc-gold-warning.is-under { color: #4cc27a; } }
 .calc-option { border-left: 3px solid var(--series); padding-left: 6px; }
+.calc-option-summary h4 { margin: 0; font-size: 15px; line-height: 1.3; }
+.calc-option-summary[style*="--series"] h4 { border-left: 3px solid var(--series); padding-left: 6px; }
+.calc-option-summary h4 .calc-hint { font-weight: 400; margin-left: 4px; }
 .calc-chart-title { font-size: 22px; }
 .calc-chart-frame { position: relative; background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius); padding: 8px; margin-top: 6px; }
 .calc-chart-frame svg { display: block; width: 100%; height: auto; }
@@ -2145,7 +2158,7 @@ async function boot() {
 boot();
 </script>
 <script src="item-wpa.js?v=2026-12-24a"></script>
-<script src="ehp.js?v=2026-12-27c"></script>
-<script src="calculator.js?v=2026-12-27c"></script>
+<script src="ehp.js?v=2026-12-27d"></script>
+<script src="calculator.js?v=2026-12-27d"></script>
 <script src="loadouts.js?v=2026-12-24a"></script>
 <script src="lane-counters.js?v=2026-12-26a"></script>

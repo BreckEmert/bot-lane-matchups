@@ -1974,18 +1974,20 @@
           ${buildStatBox(builds[index][1], calcState[listName], championLevel)}</div>`;
       }).join("");
     } else {
+      // Under the lists, one stat box per option: the core with that item bought. Neither picked yet: just the core.
+      const optionBox = (name, slot) => {
+        const { names, consumed } = coreWithOption(name);
+        const detail = name ? `${Number(itemByName[name]?.Cost || 0).toFixed(0)} gold${consumed.length ? ` · replaces ${consumed.map(escapeText).join(", ")}` : ""}` : "core build as it is";
+        return `<div class="calc-build calc-option-summary" style="--series:${SERIES_COLORS[slot]}"><h4>${itemIcon(name)}${escapeText(name || "(No item)")} <span class="calc-hint tabular">${detail}</span></h4>
+          ${buildStatBox(builds[slot][1], names, championLevel)}</div>`;
+      };
       container.innerHTML = `<div class="calc-build"><h3>Core build</h3>
-          <div class="calc-slots">${calcState.core.map((name, slot) => itemSelect("core", slot, name)).join("")}</div>
-          ${buildStatBox(baselineBuild, calcState.core, championLevel)}</div>
+          <div class="calc-slots">${calcState.core.map((name, slot) => itemSelect("core", slot, name)).join("")}</div></div>
         <div class="calc-build"><h3>Next item options</h3>
           <div class="calc-slots">${calcState.options.map((name, slot) =>
-            `<div class="calc-option" style="--series:${SERIES_COLORS[slot]}">${itemSelect("options", slot, name)}</div>`).join("")}</div>
-          ${calcState.options.filter(Boolean).map((name) => {
-            const { names, consumed } = coreWithOption(name);
-            const replacesNote = consumed.length ? ` · replaces ${consumed.map(escapeText).join(", ")}` : "";
-            return `<p class="calc-hint tabular">${escapeText(name)}: ${Number(itemByName[name]?.Cost || 0).toFixed(0)} gold${replacesNote}</p>
-              ${goldWarning(names, championLevel)}`;
-          }).join("")}</div>`;
+            `<div class="calc-option" style="--series:${SERIES_COLORS[slot]}">${itemSelect("options", slot, name)}</div>`).join("")}</div></div>
+        ${calcState.options.some(Boolean) ? calcState.options.map(optionBox).join("")
+          : `<div class="calc-build calc-option-summary"><h4>Core build</h4>${buildStatBox(baselineBuild, calcState.core, championLevel)}</div>`}`;
     }
   }
 
