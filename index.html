@@ -1306,7 +1306,7 @@ function renderStatus() {
   const statusChips = [
     view ? [`Estimates for patch ${patchName}`, `Every edge is adjusted to patch ${patchName}. Earlier patches still count; the model learns how much each matchup shifted between patches.`] : null,
     [`Fit on ${formatInteger(fitGameCount)} games${view ? `, ${formatInteger(view.game_count)} ${regionLabel} Diamond+ games` : ""}`,
-      `The model is fit on all ${formatInteger(fitGameCount)}: every region, Diamond+ and Emerald, the newest games first (at most 800,000), with region, elo and patch corrections estimated on top, so they all sharpen the numbers you see. The ${regionLabel} Diamond+ games are the ones matching your filters: they feed the Raw WR and Games columns and the pick rates.${groupMode() ? " Grouping is on: a separate fit where each Champion Group was merged into one champion before fitting." : ""}`],
+      `The model is fit on all ${formatInteger(fitGameCount)}: every region, Diamond+ and Emerald, the newest games first (at most 3 million), with region, elo and patch corrections estimated on top, so they all sharpen the numbers you see. The ${regionLabel} Diamond+ games are the ones matching your filters: they feed the Raw WR and Games columns and the pick rates.${groupMode() ? " Grouping is on: a separate fit where each Champion Group was merged into one champion before fitting." : ""}`],
     [`Updated ${data.generated_at}`, ""],
   ].filter(Boolean);
   elements.statusLine.innerHTML = statusChips
