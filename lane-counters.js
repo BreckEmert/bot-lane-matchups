@@ -215,9 +215,15 @@
       return { average, worst: worstTotal / (WORST_LANES_SHARE * totalWeight) };
     }
 
-    // For the pool: each pick's stats with no ban and with its own best ban, and every ban ranked by the
-    // average lane of the best pool pick once it is in.
+    // For the pool: each pick's stats with no ban and with its own best ban, and every ban ranked by the best
+    // pool pick's total once it is in: its average lane plus what the ban does in the enemy's other roles.
     function poolPlan(model, poolChampionIds) {
+      const outcomeWithTotal = (pick, bannedChampionId) => {
+        const outcome = outcomeWithBan(pick.pickChampionId, pick.lanes, bannedChampionId);
+        if (!outcome) return null;
+        const otherGain = bannedChampionId !== null && countsOtherRoles(model) ? otherRolesGain(position, pick.pickChampionId, bannedChampionId) : 0;
+        return { ...outcome, otherGain, total: outcome.average + otherGain };
+      };
       const picks = poolChampionIds.map((pickChampionId) => {
         const lanes = lanesForPick(model, laneData.laners.indexOf(pickChampionId));
         return { pickChampionId, lanes };
@@ -225,8 +231,8 @@
       const bestPickWithBan = (bannedChampionId) => {
         let bestPick = null;
         for (const pick of picks) {
-          const outcome = outcomeWithBan(pick.pickChampionId, pick.lanes, bannedChampionId);
-          if (outcome && (!bestPick || outcome.average > bestPick.average)) bestPick = { pickChampionId: pick.pickChampionId, lanes: pick.lanes, ...outcome };
+          const outcome = outcomeWithTotal(pick, bannedChampionId);
+          if (outcome && (!bestPick || outcome.total > bestPick.total)) bestPick = { pickChampionId: pick.pickChampionId, lanes: pick.lanes, ...outcome };
         }
         return bestPick;
       };
@@ -236,13 +242,13 @@
         if (!bestPick) return null;
         const bannedLane = laneAgainst(bestPick.lanes, bannedChampionId);
         return { bannedChampionId, ...bestPick, banLane: bannedLane.value, facedShare: bannedLane.weight };
-      }).filter(Boolean).sort((first, second) => second.average - first.average);
+      }).filter(Boolean).sort((first, second) => second.total - first.total);
       const rows = picks.map((pick) => {
         const withoutBan = outcomeWithBan(pick.pickChampionId, pick.lanes, null);
         let bestBan = null;
         for (const bannedChampionId of laneData.laners) {
-          const outcome = outcomeWithBan(pick.pickChampionId, pick.lanes, bannedChampionId);
-          if (outcome && (!bestBan || outcome.average > bestBan.average)) bestBan = { bannedChampionId, ...outcome };
+          const outcome = outcomeWithTotal(pick, bannedChampionId);
+          if (outcome && (!bestBan || outcome.total > bestBan.total)) bestBan = { bannedChampionId, ...outcome };
         }
         bestBan.banLane = laneAgainst(pick.lanes, bestBan.bannedChampionId).value;
         const threats = pick.lanes.slice().sort((first, second) => first.value - second.value).slice(0, 3);
@@ -276,7 +282,7 @@
       const callHtml = `<div class="blind-call" role="note">
           <div class="blind-call-item"><img src="${iconPath(bestBan.bannedChampionId)}" alt=""><div><span class="eyebrow">Ban</span><strong>${escapeHtml(championNameOf(bestBan.bannedChampionId))}</strong></div></div>
           <div class="blind-call-item"><img src="${iconPath(bestBan.pickChampionId)}" alt=""><div><span class="eyebrow">Blind</span><strong>${escapeHtml(championNameOf(bestBan.pickChampionId))}</strong></div></div>
-          <p class="blind-call-note">${escapeHtml(championNameOf(bestBan.pickChampionId))} into ${escapeHtml(championNameOf(bestBan.bannedChampionId))} is <strong class="${valueClass(bestBan.banLane)}">${formatValue(bestBan.banLane)}${unitSuffix}</strong>, the lane this ban removes (your worst ${worstPercent}% of lanes with the ban: <strong class="${valueClass(bestBan.worst)}">${formatValue(bestBan.worst)}${unitSuffix}</strong>). Your average lane is <strong class="${valueClass(bestBan.average)}">${formatValue(bestBan.average)}${unitSuffix}</strong> with this ban, against <strong class="${valueClass(plan.noBan.average)}">${formatValue(plan.noBan.average)}${unitSuffix}</strong> blinding ${escapeHtml(championNameOf(plan.noBan.pickChampionId))} with no ban (a typical lane is 0).</p>
+          <p class="blind-call-note">${escapeHtml(championNameOf(bestBan.pickChampionId))} into ${escapeHtml(championNameOf(bestBan.bannedChampionId))} is <strong class="${valueClass(bestBan.banLane)}">${formatValue(bestBan.banLane)}${unitSuffix}</strong>, the lane this ban removes (your worst ${worstPercent}% of lanes with the ban: <strong class="${valueClass(bestBan.worst)}">${formatValue(bestBan.worst)}${unitSuffix}</strong>). Your average lane is <strong class="${valueClass(bestBan.average)}">${formatValue(bestBan.average)}${unitSuffix}</strong> with this ban, against <strong class="${valueClass(plan.noBan.average)}">${formatValue(plan.noBan.average)}${unitSuffix}</strong> blinding ${escapeHtml(championNameOf(plan.noBan.pickChampionId))} with no ban (a typical lane is 0).${banTotalSentence(model, bestBan.average - plan.noBan.average, bestBan.otherGain)}</p>
         </div>`;
       const poolBody = plan.rows.map((row) => `<tr>
           <td>${championCell(row.pickChampionId)}</td>
@@ -290,11 +296,12 @@
           <td class="rank">${banIndex + 1}</td>
           <td>${championCell(ban.bannedChampionId)}</td>
           <td>${championCell(ban.pickChampionId)}</td>
+          ${countsOtherRoles(model) ? banGainCells(ban.average - plan.noBan.average, ban.otherGain, decimals + 1)
+    : `<td class="numeric">${formatSigned(ban.average - plan.noBan.average, decimals + 1)}</td>`}
           <td class="numeric">${formatPercent(ban.facedShare)}</td>
           <td class="numeric">${banRateText(ban.bannedChampionId)}</td>
           <td class="numeric"><span class="${valueClass(ban.banLane)}">${formatValue(ban.banLane)}</span></td>
           <td class="numeric"><span class="${valueClass(ban.average)}">${formatValue(ban.average)}</span></td>
-          <td class="numeric">${formatSigned(ban.average - plan.noBan.average, decimals + 1)}</td>
           <td class="numeric"><span class="${valueClass(ban.worst)}">${formatValue(ban.worst)}</span></td>
           <td class="numeric">${formatSigned(ban.worst - plan.noBan.worst, decimals + 1)}</td>
         </tr>`).join("");
@@ -314,18 +321,19 @@
           <tbody>${poolBody}</tbody>
         </table></div>
         <h3 class="blind-section-title">Best bans for this pool</h3>
-        <div class="table-wrap"><table style="min-width: 0">
+        <div class="table-wrap best-picks"><table style="min-width: 0">
           <thead><tr>
             <th>#</th><th>Ban</th><th>Then blind</th>
+            ${countsOtherRoles(model) ? BAN_GAIN_HEADERS : `<th class="numeric">Gain vs<br>no ban</th>`}
             <th class="numeric">You'd<br>face it</th><th class="numeric">Ban<br>rate</th><th class="numeric">This<br>lane</th>
-            <th class="numeric">Average<br>lane</th><th class="numeric">Gain vs<br>no ban</th>
+            <th class="numeric">Average<br>lane</th>
             <th class="numeric">Worst ${worstPercent}%</th><th class="numeric">Worst ${worstPercent}%<br>gain</th>
           </tr></thead>
           <tbody>${banBody}</tbody>
         </table></div>
         <div class="out-of-lane-bans"></div>
-        <p class="sheet-foot">"This lane" is your pick into the banned ${lane}. "You'd face it" is how often that pick meets the champion when you don't ban it yourself: it counts people picking it into you on purpose, and the games your own bans kept it out of. "Ban rate" is the share of all games where either team bans it. A ban assumes that player takes one of your other usual opponents, so it swaps this lane for your average lane: the gain is about how often you'd face it times (average lane minus this lane). A strong blind pick therefore gains from banning a common ${lane} it only goes even with, and a rare hard counter can lose to a common, merely strong pick. These are point estimates without intervals: bans a few tenths apart are effectively tied. Only the ${lane} lane matchup is scored; a ban is judged by what it takes from the enemy ${lane}, not from the other four roles. Pick order isn't in the data, so how often you meet each enemy mixes games where you picked first with games where you countered them. One fit on ${formatInteger(model.game_count)} Diamond+ games (patches ${escapeHtml(laneData.patches.join(", "))}). Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
-      fillOutOfLaneBans(sheet.querySelector(".out-of-lane-bans"), [position], poolChampionIds);
+        <p class="sheet-foot">"This lane" is your pick into the banned ${lane}. "You'd face it" is how often that pick meets the champion when you don't ban it yourself: it counts people picking it into you on purpose, and the games your own bans kept it out of. "Ban rate" is the share of all games where either team bans it. A ban assumes that player takes one of your other usual opponents, so it swaps this lane for your average lane: the lane gain is about how often you'd face it times (average lane minus this lane). A strong blind pick therefore gains from banning a common ${lane} it only goes even with, and a rare hard counter can lose to a common, merely strong pick. These are point estimates without intervals: bans a few tenths apart are effectively tied. ${countsOtherRoles(model) ? OTHER_ROLES_NOTE : `Only the ${lane} lane matchup is scored on this measure, not the enemy's other four roles.`} Pick order isn't in the data, so how often you meet each enemy mixes games where you picked first with games where you countered them. One fit on ${formatInteger(model.game_count)} Diamond+ games (patches ${escapeHtml(laneData.patches.join(", "))}). Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
+      fillOutOfLaneBans(sheet.querySelector(".out-of-lane-bans"), [position], laneData.laners);
     }
 
     // ---------------------------------------------------------------- best picks

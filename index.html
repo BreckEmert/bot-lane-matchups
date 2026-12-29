@@ -1123,7 +1123,7 @@ let matchupRates = null;
 let matchupRatesPromise = null;
 function loadMatchupRates() {
   if (!matchupRatesPromise) {
-    matchupRatesPromise = fetch("matchup-rates.json?v=2026-12-29a").then((response) => {
+    matchupRatesPromise = fetch("matchup-rates.json?v=2026-12-29b").then((response) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response.json();
     }).then((json) => {
@@ -1140,6 +1140,45 @@ function matchupRate(kind, pickPosition, enemyPosition, pickId, enemyId) {
   const pair = matchupRates?.pairs[`${pickPosition}>${enemyPosition}`];
   return pair?.[kind][pair.pickIndexById[pickId]]?.[pair.enemyIndexById[enemyId]] ?? 1;
 }
+// A ban also keeps the champion out of the enemy's other roles. What that adds to your win rate, in points:
+// how often it's there on this pick, times what it costs the pick (plain win rates, not the fit). A fixed
+// lane partner adds its own difference from the usual rate and cost.
+function countsOtherRoles(model) { return model.unit === "pp" && Boolean(matchupRates?.elsewhere); }
+function otherRolesCell(position, pickId, enemyId) {
+  const table = matchupRates.elsewhere[position];
+  const pickIndex = table.picks.indexOf(pickId);
+  const enemyIndex = table.enemies.indexOf(enemyId);
+  if (enemyIndex < 0) return { exposure: 0, faced: 0, cost: 0, generalRate: 0, generalCost: 0 };
+  const generalRate = table.general_rate[enemyIndex];
+  const generalCost = table.general_cost[enemyIndex];
+  if (pickIndex < 0) return { exposure: generalRate, faced: generalRate, cost: generalCost, generalRate, generalCost };
+  return { exposure: table.exposure[pickIndex][enemyIndex], faced: table.faced[pickIndex][enemyIndex], cost: table.cost[pickIndex][enemyIndex], generalRate, generalCost };
+}
+function otherRolesGain(position, pickId, enemyId, partnerPosition = null, partnerId = null) {
+  const pick = otherRolesCell(position, pickId, enemyId);
+  let rate = pick.exposure;
+  let cost = pick.cost;
+  if (partnerId !== null && pick.generalRate > 0) {
+    const partner = otherRolesCell(partnerPosition, partnerId, enemyId);
+    rate *= partner.faced / pick.generalRate;
+    cost += partner.cost - partner.generalCost;
+  }
+  return rate * cost / (1 - rate);
+}
+// The three gain cells of a ban row: the total, then its two parts, your lane and the champion's other roles.
+function banGainCells(laneGain, otherGain, decimals) {
+  return `<td class="numeric" data-column="ban-gain"><strong>${formatSigned(laneGain + otherGain, decimals)}</strong></td>
+      <td class="numeric" data-column="ban-lane-gain">${formatSigned(laneGain, decimals)}</td>
+      <td class="numeric" data-column="ban-other-gain">${formatSigned(otherGain, decimals)}</td>`;
+}
+const BAN_GAIN_HEADERS = `<th class="numeric" data-column="ban-gain" tabindex="0">Total<br>gain</th>
+        <th class="numeric" data-column="ban-lane-gain" tabindex="0">Lane<br>gain</th>
+        <th class="numeric" data-column="ban-other-gain" tabindex="0">Other<br>roles</th>`;
+// The summary's sentence on the same thing, for the ban it recommends.
+function banTotalSentence(model, laneGain, otherGain) {
+  return countsOtherRoles(model) ? ` Counting the enemy's other roles too, this ban is worth <strong class="value-good">${formatSigned(laneGain + otherGain, 2)} pp</strong>.` : "";
+}
+const OTHER_ROLES_NOTE = "\"Other roles\" is what the ban adds by keeping that champion out of the enemy's other positions: how often it's there in your pick's games, times how much lower your pick's plain win rate is in them. With few games it leans on what the champion costs everyone. It can be negative, when the champion is weak there and you'd rather face it. Bans are ranked by the total.";
 // Share of games in which either team bans the champion; null for a Champion Group or without the file.
 function gameBanRate(championId) {
   if (!matchupRates || championId >= 2000 && groupMode()) return null;
@@ -1167,6 +1206,19 @@ function laneMatchupRate(kind, pickId, pickRole, enemyId, enemyRole) {
   if (!groupMode()) return matchupRate(kind, ...positions, pickId, enemyId);
   return weightedAverage(memberWeights(pickId, pickRole).flatMap((pick) => memberWeights(enemyId, enemyRole)
     .map((enemy) => ({ value: matchupRate(kind, ...positions, pick.memberId, enemy.memberId), weight: pick.weight * enemy.weight }))));
+}
+
+// otherRolesGain on the bot lane pages: 0 on the gold measure. A Champion Group sums its members as bans and
+// averages them, by pick rate, as picks.
+function botLaneOtherRolesGain(pickId, pickRole, enemyId, partnerId) {
+  if (enemyId === null || !countsOtherRoles(currentModel())) return 0;
+  const partnerRole = pickRole === "support" ? "bot" : "support";
+  const enemyMemberIds = groupMode() ? [...new Set(["bot", "support"].flatMap((role) =>
+    Object.keys(groupIdByChampion[role]).map(Number).filter((memberId) => groupIdByChampion[role][memberId] === enemyId)))] : [];
+  const partners = partnerId === null ? [{ memberId: null, weight: 1 }] : memberWeights(partnerId, partnerRole);
+  return (enemyMemberIds.length ? enemyMemberIds : [enemyId]).reduce((total, enemyMemberId) =>
+    total + weightedAverage(memberWeights(pickId, pickRole).flatMap((pick) => partners.map((partner) => ({ weight: pick.weight * partner.weight,
+      value: otherRolesGain(POSITION_BY_ROLE[pickRole], pick.memberId, enemyMemberId, POSITION_BY_ROLE[partnerRole], partner.memberId) })))), 0);
 }
 
 function buildBlindAnalysis(poolIds, partnerChoice, poolRole, model = currentModel()) {
@@ -1353,24 +1405,32 @@ function blindPlan() {
     ? buildBlindAnalysis(state.blindAdcPool, state.blindMySupport, "bot")
     : buildBlindAnalysis(state.blindPool, state.blindMyBot, "support");
   const tailShare = state.blindTail;
+  const partnerChoice = isAdcSheet() ? state.blindMySupport : state.blindMyBot;
+  // average is the lane alone; total adds what the ban does in the enemy's other roles, and decides.
+  const outcomeWithBan = (laneSet, bannedId) => {
+    const outcome = badLuckOutcome(laneSet, bannedId, tailShare);
+    if (!outcome) return null;
+    const otherGain = botLaneOtherRolesGain(laneSet.pickId, rowRole(), bannedId, partnerChoice === "any" ? null : Number(partnerChoice));
+    return { ...outcome, otherGain, total: outcome.average + otherGain };
+  };
   const bestPickFor = (bannedId) => {
     let best = null;
     for (const laneSet of analysis.laneSets) {
-      const outcome = badLuckOutcome(laneSet, bannedId, tailShare);
-      if (outcome && (!best || outcome.average > best.average)) best = { pickId: laneSet.pickId, ...outcome };
+      const outcome = outcomeWithBan(laneSet, bannedId);
+      if (outcome && (!best || outcome.total > best.total)) best = { pickId: laneSet.pickId, ...outcome };
     }
     return best;
   };
   const noBan = bestPickFor(null);
   const bans = analysis.banCandidates.map((bannedId) => ({ bannedId, ...bestPickFor(bannedId) }))
     .filter((ban) => ban.pickId !== undefined)
-    .sort((first, second) => second.average - first.average);
+    .sort((first, second) => second.total - first.total);
   const rows = analysis.laneSets.map((laneSet) => {
     const unbanned = badLuckOutcome(laneSet, null, tailShare);
     let bestBan = null;
     for (const bannedId of analysis.banCandidates) {
-      const outcome = badLuckOutcome(laneSet, bannedId, tailShare);
-      if (outcome && (!bestBan || outcome.average > bestBan.average)) bestBan = { bannedId, ...outcome };
+      const outcome = outcomeWithBan(laneSet, bannedId);
+      if (outcome && (!bestBan || outcome.total > bestBan.total)) bestBan = { bannedId, ...outcome };
     }
     return { ...laneSet, tail: unbanned.tail, bestBan };
   });
@@ -1637,7 +1697,7 @@ function renderBlindSheet() {
   const callHtml = `<div class="blind-call" role="note">
       <div class="blind-call-item" data-column="call-ban"><img src="${iconPath(best.bannedId)}" alt=""><div><span class="eyebrow">Ban</span><strong>${escapeHtml(championName(best.bannedId))}</strong></div></div>
       <div class="blind-call-item" data-column="call-blind"><img src="${iconPath(best.pickId)}" alt=""><div><span class="eyebrow">Blind</span><strong>${escapeHtml(championName(best.pickId))}</strong></div></div>
-      <p class="blind-call-note">Your average lane is <strong class="${valueClass(best.average)}">${formatValue(best.average)}${unit}</strong> with this ban, against <strong class="${valueClass(plan.noBan.average)}">${formatValue(plan.noBan.average)}${unit}</strong> blinding ${escapeHtml(championName(plan.noBan.pickId))} with no ban (a typical player's lane is 0). Your worst ${tailPercent}% of lanes: <strong class="${valueClass(best.tail)}">${formatValue(best.tail)}${unit}</strong>.</p>
+      <p class="blind-call-note">Your average lane is <strong class="${valueClass(best.average)}">${formatValue(best.average)}${unit}</strong> with this ban, against <strong class="${valueClass(plan.noBan.average)}">${formatValue(plan.noBan.average)}${unit}</strong> blinding ${escapeHtml(championName(plan.noBan.pickId))} with no ban (a typical player's lane is 0). Your worst ${tailPercent}% of lanes: <strong class="${valueClass(best.tail)}">${formatValue(best.tail)}${unit}</strong>.${banTotalSentence(model, best.average - plan.noBan.average, best.otherGain)}</p>
     </div>`;
 
   // Own-partner columns only mean something when your partner isn't fixed.
@@ -1660,10 +1720,11 @@ function renderBlindSheet() {
       <td class="rank" data-column="ban-rank">${banIndex + 1}</td>
       <td data-column="ban-champion">${championCell(ban.bannedId)}</td>
       <td data-column="ban-then-blind">${championCell(ban.pickId)}</td>
+      ${countsOtherRoles(model) ? banGainCells(ban.average - plan.noBan.average, ban.otherGain, decimals + 1)
+    : `<td class="numeric" data-column="ban-gain">${formatSigned(ban.average - plan.noBan.average, decimals + 1)}</td>`}
       <td class="numeric" data-column="ban-faced">${formatPercent(facedShare(plan.rows.find((row) => row.pickId === ban.pickId), ban.bannedId))}</td>
       <td class="numeric" data-column="ban-rate">${banRateText(ban.bannedId)}</td>
       <td class="numeric" data-column="ban-average"><span class="${valueClass(ban.average)}">${formatValue(ban.average)}</span></td>
-      <td class="numeric" data-column="ban-gain">${formatSigned(ban.average - plan.noBan.average, decimals + 1)}</td>
       <td class="numeric" data-column="ban-tail"><span class="${valueClass(ban.tail)}">${formatValue(ban.tail)}</span></td>
       <td class="numeric" data-column="ban-tail-gain">${formatSigned(ban.tail - plan.noBan.tail, decimals + 1)}</td>
     </tr>`).join("");
@@ -1687,23 +1748,23 @@ function renderBlindSheet() {
       <tbody>${poolBody}</tbody>
     </table></div>
     <h3 class="blind-section-title">Best bans for this pool</h3>
-    <div class="table-wrap"><table style="min-width: 0">
+    <div class="table-wrap best-picks"><table style="min-width: 0">
       <thead><tr>
         <th data-column="ban-rank" tabindex="0">#</th>
         <th data-column="ban-champion" tabindex="0">Ban</th>
         <th data-column="ban-then-blind" tabindex="0">Then blind</th>
+        ${countsOtherRoles(model) ? BAN_GAIN_HEADERS : `<th class="numeric" data-column="ban-gain" tabindex="0">Gain vs<br>no ban</th>`}
         <th class="numeric" data-column="ban-faced" tabindex="0">You'd<br>face it</th>
         <th class="numeric" data-column="ban-rate" tabindex="0">Ban<br>rate</th>
         <th class="numeric" data-column="ban-average" tabindex="0">Average<br>lane</th>
-        <th class="numeric" data-column="ban-gain" tabindex="0">Gain vs<br>no ban</th>
         <th class="numeric" data-column="ban-tail" tabindex="0">Worst ${tailPercent}%</th>
         <th class="numeric" data-column="ban-tail-gain" tabindex="0">Worst ${tailPercent}%<br>gain</th>
       </tr></thead>
       <tbody>${banBody}</tbody>
     </table></div>
     <div class="out-of-lane-bans"></div>
-    <p class="sheet-foot">Units:${model.unit === "pp" ? "win-rate points" : model.unit}, for your side, relative to the average bot lane in this view. These are the model's point estimates without intervals, so picks or bans a few tenths apart are effectively tied. Pick order isn't in the data, so how often you meet each enemy mixes games where you picked first with games where you countered them; the worst-${tailPercent}% average is what an unlucky (or counterpicking) draft costs you.${groupMode() ? " Grouping is on: every champion here is a Champion Group, fitted as if all its members were one champion (hover an icon for the members)." : ""}</p>`;
-  fillOutOfLaneBans(elements.sheet.querySelector(".out-of-lane-bans"), ["BOTTOM", "UTILITY"], poolInData);
+    <p class="sheet-foot">${countsOtherRoles(model) ? `${OTHER_ROLES_NOTE} ` : ""}Units:${model.unit === "pp" ? "win-rate points" : model.unit}, for your side, relative to the average bot lane in this view. These are the model's point estimates without intervals, so picks or bans a few tenths apart are effectively tied. Pick order isn't in the data, so how often you meet each enemy mixes games where you picked first with games where you countered them; the worst-${tailPercent}% average is what an unlucky (or counterpicking) draft costs you.${groupMode() ? " Grouping is on: every champion here is a Champion Group, fitted as if all its members were one champion (hover an icon for the members)." : ""}</p>`;
+  fillOutOfLaneBans(elements.sheet.querySelector(".out-of-lane-bans"), ["BOTTOM", "UTILITY"], [...poolInData, ...championData.bots, ...championData.supports]);
 }
 
 // ---------------------------------------------------------------- out-of-lane bans
@@ -1765,7 +1826,7 @@ async function fillOutOfLaneBans(container, laneRoles, excludedChampionIds) {
       <thead><tr><th>#</th><th>Ban</th><th>Role</th><th class="numeric">You'd<br>face it</th><th class="numeric">Ban<br>rate</th><th class="numeric">Its raw<br>WR</th><th class="numeric">Gain vs<br>no ban</th></tr></thead>
       <tbody>${body}</tbody>
     </table></div>
-    <p class="sheet-foot">Plain stats from ${formatInteger(roleStats.games)} Diamond+ games on patch 26.${escapeHtml(roleStats.patch.split(".")[1])}, all regions, not a fit: how often the enemy has the champion outside your lane, times how far above 50% it wins. On the Win rate measure the gain compares directly with the lane bans above. Champions in your pool are left out.</p>`;
+    <p class="sheet-foot">Plain stats from ${formatInteger(roleStats.games)} Diamond+ games on patch 26.${escapeHtml(roleStats.patch.split(".")[1])}, all regions, not a fit: how often the enemy has the champion outside your lane, times how far above 50% it wins. On the Win rate measure the gain compares directly with the lane bans above. Champions who also play your lane are ranked in the table above instead.</p>`;
 }
 
 // ---------------------------------------------------------------- best picks
@@ -1897,11 +1958,12 @@ function duoBanPlan() {
     return {
       bannedId, roles, ...outcome,
       gain: outcome.average - noBan.average,
+      otherGain: botLaneOtherRolesGain(state.duoBanSupport, "support", bannedId, state.duoBanBot),
       tailGain: outcome.tail - noBan.tail,
       facedShare: facedWeight / totalWeight,
       laneVersusThem: facedValueSum / facedWeight,
     };
-  }).filter(Boolean).sort((first, second) => second.gain - first.gain);
+  }).filter(Boolean).sort((first, second) => second.gain + second.otherGain - first.gain - first.otherGain);
   return { laneSet, noBan, bans };
 }
 
@@ -1924,17 +1986,18 @@ function renderDuoBanSheet() {
 
   const callHtml = `<div class="blind-call" role="note">
       <div class="blind-call-item" data-column="duoban-call"><img src="${iconPath(best.bannedId)}" alt=""><div><span class="eyebrow">Ban</span><strong>${escapeHtml(championName(best.bannedId))}</strong></div></div>
-      <p class="blind-call-note">Your duo's average lane: <strong class="${valueClass(plan.noBan.average)}">${formatValue(plan.noBan.average)}${unit}</strong> → <strong class="${valueClass(best.average)}">${formatValue(best.average)}${unit}</strong> with this ban (a typical lane is 0). You face ${escapeHtml(championName(best.bannedId))} in ${formatPercent(best.facedShare)} of lanes and average <strong class="${valueClass(best.laneVersusThem)}">${formatValue(best.laneVersusThem)}${unit}</strong> there. Your worst ${tailPercent}% of lanes: ${beforeAfter(plan.noBan.tail, best.tail)}${unit}.</p>
+      <p class="blind-call-note">Your duo's average lane: <strong class="${valueClass(plan.noBan.average)}">${formatValue(plan.noBan.average)}${unit}</strong> → <strong class="${valueClass(best.average)}">${formatValue(best.average)}${unit}</strong> with this ban (a typical lane is 0). You face ${escapeHtml(championName(best.bannedId))} in ${formatPercent(best.facedShare)} of lanes and average <strong class="${valueClass(best.laneVersusThem)}">${formatValue(best.laneVersusThem)}${unit}</strong> there. Your worst ${tailPercent}% of lanes: ${beforeAfter(plan.noBan.tail, best.tail)}${unit}.${banTotalSentence(model, best.gain, best.otherGain)}</p>
     </div>`;
 
   const banBody = plan.bans.slice(0, 10).map((ban, banIndex) => `<tr>
       <td class="rank" data-column="ban-rank">${banIndex + 1}</td>
       <td data-column="duoban-champion">${championCell(ban.bannedId)}</td>
       <td data-column="duoban-role">${ban.roles}</td>
+      ${countsOtherRoles(model) ? banGainCells(ban.gain, ban.otherGain, decimals + 1)
+    : `<td class="numeric" data-column="duoban-gain">${formatSigned(ban.gain, decimals + 1)}</td>`}
       <td class="numeric" data-column="duoban-faced">${formatPercent(ban.facedShare)}</td>
       <td class="numeric" data-column="ban-rate">${banRateText(ban.bannedId)}</td>
       <td class="numeric" data-column="duoban-versus"><span class="${valueClass(ban.laneVersusThem)}">${formatValue(ban.laneVersusThem)}</span></td>
-      <td class="numeric" data-column="duoban-gain">${formatSigned(ban.gain, decimals + 1)}</td>
       <td class="numeric" data-column="duoban-tail-gain">${formatSigned(ban.tailGain, decimals + 1)}</td>
     </tr>`).join("");
 
@@ -1942,15 +2005,15 @@ function renderDuoBanSheet() {
       <p class="sheet-meta">Your duo is fixed; the enemy ADC and support are drawn by how often they really show up against your two champions. Each lane is scored by the fitted model in ${unitName}, relative to the average lane. A ban is worth roughly how often you face that champion times how much worse your lane goes against them.</p></div></div>
     ${callHtml}
     <h3 class="blind-section-title">Best bans <span class="sheet-meta">(values in ${unitName})</span></h3>
-    <div class="table-wrap"><table style="min-width: 0">
+    <div class="table-wrap best-picks"><table style="min-width: 0">
       <thead><tr>
         <th data-column="ban-rank" tabindex="0">#</th>
         <th data-column="duoban-champion" tabindex="0">Ban</th>
         <th data-column="duoban-role" tabindex="0">Role</th>
+        ${countsOtherRoles(model) ? BAN_GAIN_HEADERS : `<th class="numeric" data-column="duoban-gain" tabindex="0">Gain from<br>the ban</th>`}
         <th class="numeric" data-column="duoban-faced" tabindex="0">You face<br>them in</th>
         <th class="numeric" data-column="ban-rate" tabindex="0">Ban<br>rate</th>
         <th class="numeric" data-column="duoban-versus" tabindex="0">Your lane<br>vs them</th>
-        <th class="numeric" data-column="duoban-gain" tabindex="0">Gain from<br>the ban</th>
         <th class="numeric" data-column="duoban-tail-gain" tabindex="0">Worst ${tailPercent}%<br>gain</th>
       </tr></thead>
       <tbody>${banBody}</tbody>
@@ -1966,13 +2029,16 @@ function renderDuoBanSheet() {
         <td data-column="blind-support-threats">${threatList(plan.laneSet.enemySupportThreats)}</td>
       </tr></tbody>
     </table></div>
-    <p class="sheet-foot">Units: ${model.unit === "pp" ? "win-rate points" : model.unit}, for your side, relative to the average bot lane in this view. These are point estimates without intervals, so bans a few hundredths apart are effectively tied. A frequent, mildly bad matchup can be a better ban than a rare, awful one; the worst-lanes table shows the awful ones regardless of how often they come up.${groupMode() ? " Grouping is on: every champion here is a Champion Group, fitted as if all its members were one champion (hover an icon for the members)." : ""}</p>`;
+    <p class="sheet-foot">${countsOtherRoles(model) ? `${OTHER_ROLES_NOTE} ` : ""}Units: ${model.unit === "pp" ? "win-rate points" : model.unit}, for your side, relative to the average bot lane in this view. These are point estimates without intervals, so bans a few hundredths apart are effectively tied. A frequent, mildly bad matchup can be a better ban than a rare, awful one; the worst-lanes table shows the awful ones regardless of how often they come up.${groupMode() ? " Grouping is on: every champion here is a Champion Group, fitted as if all its members were one champion (hover an icon for the members)." : ""}</p>`;
 }
 
 function duoBanExplanation(columnName) {
   const explanations = {
     "duoban-call": ["Ban", "The ban that most raises your duo's average lane: about how often you face that champion times how much worse your lane goes against them."],
-    "ban-rank": ["#", "Bans ranked by how much they raise your duo's average lane."],
+    "ban-rank": ["#", countsOtherRoles(currentModel()) ? "Bans ranked by total gain." : "Bans ranked by how much they raise your duo's average lane."],
+    "ban-lane-gain": ["Lane gain", "How much your average lane goes up when they're banned. About the share of lanes you face them times how much below your usual lane those lanes are."],
+    "ban-other-gain": ["Other roles", "What the ban adds by keeping that champion out of the enemy's top, jungle and mid. From plain win rates of both your champions, not the fitted model, so it's rougher. Negative means the champion is weak there."],
+    "ban-gain": ["Total gain", "Lane gain plus other roles: how much the ban raises your chance of winning, in points. Bans are ranked by this."],
     "duoban-champion": ["Ban", "An enemy champion to ban. Your own ADC and support can't be banned here."],
     "duoban-role": ["Role", "Where you'd face them: as the enemy ADC, the enemy support, or either."],
     "duoban-faced": ["You face them in", "The share of your lanes with this champion on the enemy side when you don't ban it, in either bot-lane role. Counts people picking it into your duo on purpose."],
@@ -2000,13 +2066,16 @@ function blindExplanation(columnName) {
     "blind-partners": ["Worst own ADCs", "The ADCs on your own team that leave this pick worst off, relative to a typical support with that ADC / how often you get that ADC: the synergy side of blindability. Shown when your ADC is set to anyone; with a specific ADC there's only one teammate, so there's nothing to rank."],
     "blind-matchup-spread": ["Matchup spread", "How much this pick's edge over a typical support swings across enemy bot lanes (1 SD). Low means it's equally fine into everything, which is what blind-pickable means. Computed from the model's shrunk estimates, which already correct for small samples the way a method-of-moments correction does on raw win rates (if anything it errs low)."],
     "blind-synergy-spread": ["Synergy spread", "How much this pick's edge over a typical support swings across the ADCs you might get on your own team (1 SD). Low means it works with whoever your ADC picks."],
-    "ban-rank": ["#", "Bans ranked by how good your best blind pick's average lane becomes."],
+    "ban-rank": ["#", countsOtherRoles(currentModel()) ? "Bans ranked by total gain." : "Bans ranked by how good your best blind pick's average lane becomes."],
     "ban-champion": ["Ban", "A champion to ban, scored by removing it from the enemy's options only. Banning a champion in your own pool also means you can't blind it."],
     "ban-then-blind": ["Then blind", "The best blind pick from your pool once this champion is banned."],
     "ban-faced": ["You'd face it", "How often that pick meets this champion in lane when you don't ban it yourself. Counts people picking it into you on purpose, and the games your own bans kept it out of."],
     "ban-rate": ["Ban rate", "The share of all games in which either team bans this champion. When it's high, someone else may ban it for you. That is already counted in You'd face it."],
     "ban-average": ["Average lane", "That pick's average lane with this ban in place, every remaining lane weighted by how often that pick meets it."],
-    "ban-gain": ["Gain vs no ban", "How much this ban raises your average lane compared with the best blind pick and no ban. About how often you'd face that champion times how much worse you do against them."],
+    "ban-lane-gain": ["Lane gain", "How much this ban raises your average lane compared with the best blind pick and no ban. About how often you'd face that champion in lane times how much worse you do against them."],
+    "ban-other-gain": ["Other roles", "What the ban adds by keeping that champion out of the enemy's top, jungle and mid. From plain win rates, not the fitted model, so it's rougher. Negative means the champion is weak there."],
+    "ban-gain": countsOtherRoles(currentModel()) ? ["Total gain", "Lane gain plus other roles: how much the ban raises your chance of winning, in points. Bans are ranked by this."]
+      : ["Gain vs no ban", "How much this ban raises your average lane compared with the best blind pick and no ban. About how often you'd face that champion times how much worse you do against them."],
     "ban-tail": [`Worst ${tailPercent}%`, `That pick's worst ${tailPercent}% of lanes with this ban in place.`],
     "ban-tail-gain": [`Worst ${tailPercent}% gain`, `How much this ban improves your worst ${tailPercent}% of lanes. A rare but lopsided matchup can score high here and low on the average.`],
   };
@@ -2429,4 +2498,4 @@ boot();
 <script src="ehp.js?v=2026-12-27e"></script>
 <script src="calculator.js?v=2026-12-27e"></script>
 <script src="loadouts.js?v=2026-12-29d"></script>
-<script src="lane-counters.js?v=2026-12-29f"></script>
+<script src="lane-counters.js?v=2026-12-29g"></script>
