@@ -495,8 +495,7 @@ footer p { max-width: 95ch; }
       <legend class="eyebrow">Measure</legend>
       <div class="segmented" id="metric-options">
         <input type="radio" name="metric" id="metric-win" value="win" checked><label for="metric-win">Win rate</label>
-        <input type="radio" name="metric" id="metric-cs" value="lane_cs_at_10"><label for="metric-cs">Lane CS@10</label>
-        <input type="radio" name="metric" id="metric-gold" value="lane_gold_at_14"><label for="metric-gold">Bot gold@14</label>
+        <input type="radio" name="metric" id="metric-gold" value="lane_gold_at_14"><label for="metric-gold">Gold at 14</label>
       </div>
     </fieldset>
     <fieldset class="filter-group">
@@ -618,7 +617,7 @@ footer p { max-width: 95ch; }
         <legend class="eyebrow">Measure</legend>
         <div class="segmented">
           <input type="radio" name="loadout-metric" id="loadout-metric-win" value="win" checked><label for="loadout-metric-win">Win rate</label>
-          <input type="radio" name="loadout-metric" id="loadout-metric-gold" value="gold"><label for="loadout-metric-gold">Lane gold@14</label>
+          <input type="radio" name="loadout-metric" id="loadout-metric-gold" value="gold"><label for="loadout-metric-gold">Gold at 14</label>
         </div>
       </fieldset>
       <label class="calc-field"><span class="eyebrow">Versus</span><select id="loadout-versus"></select></label>
@@ -645,7 +644,7 @@ footer p { max-width: 95ch; }
   <div>
     <h2 id="method-title">How these numbers are made</h2>
     <p class="method-intro">Raw "win rate vs X" tables mostly measure how strong each champion is overall, mixed with who they tend to lane with and who tends to play them. This sheet fits one Bayesian logistic regression on every game, so each effect is estimated holding the others fixed, then shrinks noisy cells toward zero by an amount the data itself chooses.</p>
-    <p class="method-intro">Checked against simulated games with known, planted effects: the 90% intervals contained the true counter 89% of the time and the true edge 90% of the time. The same test shows why lane measures matter. A single support-vs-ADC counter is small next to win/loss noise, while CS@10 and gold@14 carry far more signal per game.</p>
+    <p class="method-intro">Checked against simulated games with known, planted effects: the 90% intervals contained the true counter 89% of the time and the true edge 90% of the time. The same test shows why gold at 14 is here. A single support-vs-ADC counter is small next to win/loss noise, while gold at 14 minutes carries far more signal per game.</p>
   </div>
   <div class="stat-row" id="method-stats"></div>
   <div>
@@ -1549,7 +1548,7 @@ function renderBlindSheet() {
   const best = plan.bans[0];
   const partnerChoice = isAdcSheet() ? state.blindMySupport : state.blindMyBot;
   const partnerText = partnerChoice === "any" ? `any ${partnerWord} (drawn by pick rate)` : escapeHtml(championName(Number(partnerChoice)));
-  const measureText = model.unit === "pp" ? "win-rate points" : model.unit === "CS" ? "lane CS at 10:00" : "bot-duo gold at 14:00";
+  const measureText = model.unit === "pp" ? "win-rate points" : "bot-duo gold at 14:00";
 
   const callHtml = `<div class="blind-call" role="note">
       <div class="blind-call-item" data-column="call-ban"><img src="${iconPath(best.bannedId)}" alt=""><div><span class="eyebrow">Ban</span><strong>${escapeHtml(championName(best.bannedId))}</strong></div></div>
@@ -1559,7 +1558,7 @@ function renderBlindSheet() {
 
   // Own-partner columns only mean something when your partner isn't fixed.
   const partnerVaries = partnerChoice === "any";
-  const unitName = model.unit === "pp" ? "win-rate pp" : model.unit === "CS" ? "CS at 10:00" : "gold at 14:00";
+  const unitName = model.unit === "pp" ? "win-rate pp" : "gold at 14:00";
   const poolRows = plan.rows.slice().sort((first, second) => (second.bestBan ? second.bestBan.average : -Infinity) - (first.bestBan ? first.bestBan.average : -Infinity));
   const poolBody = poolRows.map((row) => `<tr>
       <td data-column="blind-support">${championCell(row.pickId)}</td>
@@ -1654,7 +1653,7 @@ function renderDuoBanSheet() {
   const plan = duoBanPlan();
   const decimals = model.unit === "pp" ? 1 : model.decimals;
   const unit = model.unit === "pp" ? " pp" : unitLabel(model);
-  const unitName = model.unit === "pp" ? "win-rate pp" : model.unit === "CS" ? "CS at 10:00" : "gold at 14:00";
+  const unitName = model.unit === "pp" ? "win-rate pp" : "gold at 14:00";
   const formatValue = (value) => (value === null || value === undefined ? "—" : formatSigned(value, decimals));
   const valueClass = (value) => (value < 0 ? "value-bad" : "value-good");
   const beforeAfter = (before, after) => `<span class="${valueClass(before)}">${formatValue(before)}</span> → <span class="${valueClass(after)}">${formatValue(after)}</span>`;
@@ -1763,9 +1762,7 @@ function sheetFootnote(model) {
   const averageOption = `the average ${roleWord(rowRole())} option`;
   const measure = model.unit === "pp"
     ? `Edge is the change in win probability against ${averageOption} (weighted by pick rate), for a primary-role player of median experience.`
-    : model.unit === "CS"
-      ? `Edge is your ADC's minion lead at 10:00 relative to ${averageOption} (lane minions only, from Riot's challenge stats).`
-      : `Edge is your bot duo's combined gold lead at 14:00 relative to ${averageOption} (from match timelines, fetched for a random 12-25% of games).`;
+    : `Edge is your bot duo's combined gold lead at 14:00 relative to ${averageOption} (from match timelines, on the games that have one).`;
   const single = singlePickTables();
   const counter = !single ? " Pick exactly one champion to also see Counter only (or Synergy only) and the expected result."
     : single.slot === "teammateIndex" ? " Synergy only removes both champions' overall strength, leaving what the pair adds together."
@@ -1782,9 +1779,7 @@ function columnExplanation(columnName) {
   const teammateWord = isAdcSheet() ? "support" : "ADC";
   const measure = model.unit === "pp"
     ? "your team's chance of winning, in win-rate points"
-    : model.unit === "CS"
-      ? "your ADC's lane-minion lead at 10:00"
-      : "your bot duo's combined gold lead at 14:00";
+    : "your bot duo's combined gold lead at 14:00";
   const heldFixed = "The other eight champions, side, region and patch are held fixed, for a player in their main role with typical experience on the champion.";
   const single = singlePickTables();
   const focus = laneFocus();
@@ -2154,7 +2149,8 @@ async function boot() {
   data = championData;
   groupData = buildGroupData(championData);
   restoreFilters();
-  if (!data.models[state.metric]) state.metric = "win";
+  // A visit saved on a measure that is gone (CS@10, removed 2026-12-28) opens on win rate.
+  if (!data.models[state.metric] || !document.querySelector(`#metric-options input[value="${state.metric}"]`)) state.metric = "win";
   // Saved picks are champions; a visit saved with grouping on maps them onto groups now.
   const savedDetail = state.detail;
   state.detail = "champions";
@@ -2167,5 +2163,5 @@ boot();
 <script src="item-wpa.js?v=2026-12-27h"></script>
 <script src="ehp.js?v=2026-12-27e"></script>
 <script src="calculator.js?v=2026-12-27e"></script>
-<script src="loadouts.js?v=2026-12-24a"></script>
-<script src="lane-counters.js?v=2026-12-26a"></script>
+<script src="loadouts.js?v=2026-12-28a"></script>
+<script src="lane-counters.js?v=2026-12-28a"></script>

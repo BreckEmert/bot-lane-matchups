@@ -6,6 +6,7 @@
 // Shares the counter sheet's helpers (plotSvg, axisSvg, formatSigned, ...) from index.html.
 (() => {
   const DATA_VERSION = "2026-12-26a";
+  const METRIC_LABELS = { win: "Win rate", gold_at_14: "Gold at 14" };
   const ANY_ENEMY = "any";
   const VIEW_COUNTERS = "counters";
   const VIEW_POOL = "pool";
@@ -67,6 +68,7 @@
       try {
         const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
         if (saved) Object.assign(laneState, saved, { search: "" });
+        if (!METRIC_LABELS[laneState.metric]) laneState.metric = "win";   // saved on CS@10, removed 2026-12-28
       } catch (error) { /* unreadable saved state: start from the defaults */ }
     }
     function saveState() {
@@ -252,7 +254,7 @@
       }
       const plan = poolPlan(model, poolChampionIds);
       const unitSuffix = model.unit === "pp" ? " pp" : ` ${model.unit}`;
-      const unitName = model.unit === "pp" ? "win-rate points" : model.unit === "CS" ? "lane CS at 10:00" : `${lane} gold at 14:00`;
+      const unitName = model.unit === "pp" ? "win-rate points" : `${lane} gold at 14:00`;
       const worstPercent = Math.round(WORST_LANES_SHARE * 100);
       const formatValue = (value) => formatSigned(value, decimals);
       const valueClass = (value) => (value < 0 ? "value-bad" : "value-good");
@@ -318,8 +320,8 @@
       const poolView = laneState.view === VIEW_POOL;
       laneElement(`view-${laneState.view}`).checked = true;
       laneElement("grid-label").textContent = poolView ? `Your ${lane} pool` : `Enemy ${lane}`;
-      laneElement("metrics").innerHTML = Object.entries(laneData.models).map(([metric, model]) =>
-        `<input type="radio" name="${lane}-metric" id="${lane}-metric-${metric}" value="${metric}"${metric === laneState.metric ? " checked" : ""}><label for="${lane}-metric-${metric}">${escapeHtml(model.label)}</label>`).join("");
+      laneElement("metrics").innerHTML = Object.entries(METRIC_LABELS).map(([metric, label]) =>
+        `<input type="radio" name="${lane}-metric" id="${lane}-metric-${metric}" value="${metric}"${metric === laneState.metric ? " checked" : ""}><label for="${lane}-metric-${metric}">${label}</label>`).join("");
       const searchText = laneState.search.trim().toLowerCase();
       const shownLaners = laneData.laners.filter((championId) => championNameOf(championId).toLowerCase().includes(searchText))
         .sort((first, second) => championNameOf(first).localeCompare(championNameOf(second)));

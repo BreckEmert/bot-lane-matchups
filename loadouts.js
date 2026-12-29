@@ -117,7 +117,7 @@
         <th>${optionHeader}</th>
         <th class="axis-head" aria-label="Adjusted effect chart">${axisSvg(limit, isGold() ? 0 : 1)}</th>
         <th class="numeric">Adjusted<br>(${isGold() ? "gold" : "pp"})</th>
-        <th class="numeric optional">${isGold() ? "Raw gold<br>diff @14" : "Raw<br>WR"}</th>
+        <th class="numeric optional">${isGold() ? "Raw gold<br>diff at 14" : "Raw<br>WR"}</th>
         <th class="numeric optional">Pick<br>share</th>
         <th class="numeric">Games</th>
       </tr></thead>
