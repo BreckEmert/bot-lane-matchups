@@ -417,6 +417,10 @@ tbody tr { outline: none; }
 .threat-list { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
 .threat-list .support-cell img { width: 22px; height: 22px; }
 .threat-share { color: var(--ink-2); font-size: 0.92em; }
+.matchup-cell { padding-left: 18px; }
+.matchup-chips { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.matchup-chips > span { display: inline-flex; align-items: center; gap: 4px; }
+.matchup-chips img { border-radius: 4px; }
 
 .tooltip { position: fixed; z-index: 20; pointer-events: none; background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14); padding: 10px 12px; font-size: 12px; min-width: 220px; max-width: 280px; }
 .tooltip h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
@@ -489,6 +493,7 @@ footer p { max-width: 95ch; }
         <input type="radio" name="perspective" id="perspective-duo" value="duo" checked><label for="perspective-duo">2v2 lane</label>
         <input type="radio" name="perspective" id="perspective-duoban" value="duoban"><label for="perspective-duoban">Duo</label>
         <input type="radio" name="perspective" id="perspective-blind" value="blind"><label for="perspective-blind">Blind &amp; ban</label>
+        <input type="radio" name="perspective" id="perspective-best" value="best"><label for="perspective-best">Best picks</label>
       </div>
     </fieldset>
     <fieldset class="filter-group">
@@ -811,7 +816,7 @@ function restoreFilters() {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
     for (const key of ["sheet", "perspective", "region", "metric", "detail"]) if (saved[key]) state[key] = saved[key];
     // Older visits may have saved a view that is now part of the 2v2 lane.
-    if (!["duo", "duoban", "blind"].includes(state.perspective)) state.perspective = "duo";
+    if (!["duo", "duoban", "blind", "best"].includes(state.perspective)) state.perspective = "duo";
     const savedDuo = JSON.parse(localStorage.getItem(DUO_STORAGE_KEY) || "null");
     if (savedDuo) { state.duoBanBot = Number(savedDuo.bot); state.duoBanSupport = Number(savedDuo.support); }
     const savedPool = JSON.parse(localStorage.getItem(POOL_STORAGE_KEY) || "null");
@@ -1190,7 +1195,7 @@ function buildBlindAnalysis(poolIds, partnerChoice, poolRole) {
     return { pickId, lanes, ...describeLanes(lanes, fixedPartnerIndex < 0) };
   });
   const banCandidates = [...new Set([...botIds, ...supportIds])].filter((championId) => championId !== Number(partnerChoice));
-  return { laneSets, banCandidates };
+  return { laneSets, banCandidates, pickIds, partnerIds, partnerIndices, partnerWeight, ownLaneTotal, allDistinct, toMeasure };
 }
 
 // Average, conditional averages (who hurts this pick most) and the post-style blindability spreads.
@@ -1334,7 +1339,7 @@ function renderPicker() {
   const isDuoBan = state.perspective === "duoban";
   const isBlind = state.perspective === "blind";
   elements.singlePicker.hidden = !isBlind;
-  elements.blindOptions.hidden = !isBlind;
+  elements.blindOptions.hidden = !isBlind && state.perspective !== "best";
   elements.duoPickers.hidden = !isDuo;
   elements.duoBanPickers.hidden = !isDuoBan;
   if (isDuo) renderDuoPickers();
@@ -1439,6 +1444,7 @@ function renderSheet() {
   if (!view) { elements.sheet.innerHTML = `<p class="loading">No data for this region and elo yet.</p>`; return; }
   if (state.perspective === "blind") { renderBlindSheet(); return; }
   if (state.perspective === "duoban") { renderDuoBanSheet(); return; }
+  if (state.perspective === "best") { renderBestPicksSheet(); return; }
   // A champion already in the lane can't be picked again, so it isn't a row (e.g. Swain as a support into a Swain bot).
   const rows = rowsForLane().filter((row) => !duoPickedIds().includes(row.rowId));
   const rowsRole = rowRole();
@@ -1614,6 +1620,83 @@ function renderBlindSheet() {
       <tbody>${banBody}</tbody>
     </table></div>
     <p class="sheet-foot">Units: ${model.unit === "pp" ? "win-rate points" : model.unit}, for your side, relative to the average bot lane in this view. These are the model's point estimates without intervals, so picks or bans a few tenths apart are effectively tied. Pick order isn't in the data, so a lane counts the same whether the enemy counterpicked you or drew it by chance; the worst-${tailPercent}% average is what an unlucky (or counterpicking) draft costs you.${groupMode() ? " Grouping is on: every champion here is a Champion Group, fitted as if all its members were one champion (hover an icon for the members)." : ""}</p>`;
+}
+
+// ---------------------------------------------------------------- best picks
+// Shared with the Top and Mid pages (lane-counters.js). matchups: [{value, weight}], a pick's result in
+// each matchup and how often that matchup comes up. The score squares each matchup, keeps its sign,
+// averages by weight and takes the root back, so it is in the page's own units but strong matchups
+// count for more than several mild ones, in both directions.
+function matchupScore(matchups) {
+  const totalWeight = matchups.reduce((total, matchup) => total + matchup.weight, 0);
+  const weightedMean = (valueOf) => matchups.reduce((total, matchup) => total + matchup.weight * valueOf(matchup.value), 0) / totalWeight;
+  const meanSignedSquare = weightedMean((value) => value * Math.abs(value));
+  return { score: Math.sign(meanSignedSquare) * Math.sqrt(Math.abs(meanSignedSquare)), average: weightedMean((value) => value),
+    winningShare: weightedMean((value) => (value > 0 ? 1 : 0)) };
+}
+// rows: [{championId, score, average, winningShare, opponents: [{championId, value}]}]; sorted here.
+function bestPicksTable(rows, { pickTitle, opponentTitle, unit, decimals, nameOf, iconOf }) {
+  const formatValue = (value) => `<span class="${value < 0 ? "value-bad" : "value-good"}">${formatSigned(value, decimals)}</span>`;
+  const chips = (opponents) => `<span class="matchup-chips">${opponents.map((opponent) =>
+    `<span title="${escapeHtml(nameOf(opponent.championId))}">${iconOf(opponent.championId, 22)}${formatValue(opponent.value)}</span>`).join("")}</span>`;
+  const body = [...rows].sort((first, second) => second.score - first.score).map((row, rowIndex) => {
+    const bestFirst = [...row.opponents].sort((first, second) => second.value - first.value);
+    return `<tr>
+      <td class="rank">${rowIndex + 1}</td>
+      <td><span class="support-cell">${iconOf(row.championId, 28)}${escapeHtml(nameOf(row.championId))}</span></td>
+      <td class="numeric"><strong>${formatValue(row.score)}</strong></td>
+      <td class="numeric">${formatValue(row.average)}</td>
+      <td class="numeric">${formatPercent(row.winningShare, 0)}</td>
+      <td class="optional matchup-cell">${chips(bestFirst.slice(0, 2))}</td>
+      <td class="optional matchup-cell">${chips(bestFirst.slice(-2).reverse())}</td>
+    </tr>`;
+  }).join("");
+  return `<div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>${pickTitle}</th>
+      <th class="numeric">Matchup<br>score (${unit})</th><th class="numeric">Plain<br>average</th><th class="numeric">Winning<br>matchups</th>
+      <th class="optional matchup-cell">Best into<br>(${opponentTitle})</th><th class="optional matchup-cell">Worst into<br>(${opponentTitle})</th></tr></thead>
+    <tbody>${body}</tbody></table></div>`;
+}
+const BEST_PICKS_NOTE = "The score squares each matchup, keeps its sign, averages them by how often each comes up, then takes the root to get back to normal units. Big winning matchups lift a pick more than several small ones, and big losing ones drag it down more. Winning matchups is the share of lanes above zero, by how often each comes up. These are point estimates without intervals, so picks a few tenths apart are effectively tied.";
+
+// Every support (or ADC): a matchup is one enemy ADC + support pair, averaged over your partner.
+function renderBestPicksSheet() {
+  const model = currentModel();
+  const view = currentView();
+  const role = rowRole();
+  const partnerChoice = isAdcSheet() ? state.blindMySupport : state.blindMyBot;
+  const analysis = buildBlindAnalysis([], partnerChoice, role);
+  const { pickIds, partnerIds, partnerIndices, partnerWeight, ownLaneTotal, allDistinct, toMeasure } = analysis;
+  const rows = pickIds.map((pickId, pickIndex) => {
+    const matchups = [];
+    const opponents = [];
+    data.bots.forEach((enemyBotId, enemyBotIndex) => {
+      let botSum = 0;
+      let botWeight = 0;
+      data.supports.forEach((enemySupportId, enemySupportIndex) => {
+        let laneSum = 0;
+        let laneWeight = 0;
+        for (const partnerIndex of partnerIndices) {
+          if (!allDistinct(pickId, partnerIds[partnerIndex], enemyBotId, enemySupportId)) continue;
+          laneSum += partnerWeight(partnerIndex) * toMeasure(ownLaneTotal(pickIndex, partnerIndex, enemyBotIndex, enemySupportIndex));
+          laneWeight += partnerWeight(partnerIndex);
+        }
+        if (!laneWeight) return;
+        const weight = laneWeight * view.bot_weights[enemyBotIndex] * view.support_weights[enemySupportIndex];
+        matchups.push({ value: laneSum / laneWeight, weight });
+        botSum += weight * laneSum / laneWeight;
+        botWeight += weight;
+      });
+      if (botWeight) opponents.push({ championId: enemyBotId, value: botSum / botWeight });
+    });
+    return matchups.length ? { championId: pickId, opponents, ...matchupScore(matchups) } : null;
+  }).filter(Boolean);
+  const partnerWord = isAdcSheet() ? "support" : "ADC";
+  const partnerText = partnerChoice === "any" ? `any ${partnerWord}` : escapeHtml(championName(Number(partnerChoice)));
+  elements.sheet.innerHTML = `<div class="sheet-head"><div><h2>Best ${roleWord(role)} picks</h2>
+      <p class="sheet-meta">Every ${roleWord(role)} with ${partnerText} beside it, ranked by how strong its matchups are. A matchup is one enemy ADC and support pair, in ${model.unit === "pp" ? "win-rate points" : "bot-duo gold at 14:00"} relative to the average lane.</p></div></div>
+    ${bestPicksTable(rows, { pickTitle: isAdcSheet() ? "ADC" : "Support", opponentTitle: "enemy ADC", unit: model.unit, decimals: model.unit === "pp" ? 1 : model.decimals, nameOf: championName, iconOf: championIcon })}
+    <p class="sheet-foot">${BEST_PICKS_NOTE} Best and worst into are averaged over the enemy support.</p>`;
 }
 
 // ---------------------------------------------------------------- duo bans
@@ -2164,4 +2247,4 @@ boot();
 <script src="ehp.js?v=2026-12-27e"></script>
 <script src="calculator.js?v=2026-12-27e"></script>
 <script src="loadouts.js?v=2026-12-29a"></script>
-<script src="lane-counters.js?v=2026-12-29a"></script>
+<script src="lane-counters.js?v=2026-12-29b"></script>

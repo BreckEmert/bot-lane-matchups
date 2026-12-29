@@ -10,6 +10,7 @@
   const ANY_ENEMY = "any";
   const VIEW_COUNTERS = "counters";
   const VIEW_POOL = "pool";
+  const VIEW_BEST = "best";
   // Blind & ban reports the average over a pick's worst lanes too: this share of them, by pick rate.
   const WORST_LANES_SHARE = 0.1;
   const BANS_SHOWN = 10;
@@ -44,6 +45,7 @@
             <div class="segmented">
               <input type="radio" name="${lane}-view" id="${lane}-view-${VIEW_COUNTERS}" value="${VIEW_COUNTERS}" checked><label for="${lane}-view-${VIEW_COUNTERS}">Counters</label>
               <input type="radio" name="${lane}-view" id="${lane}-view-${VIEW_POOL}" value="${VIEW_POOL}"><label for="${lane}-view-${VIEW_POOL}">Blind &amp; ban</label>
+              <input type="radio" name="${lane}-view" id="${lane}-view-${VIEW_BEST}" value="${VIEW_BEST}"><label for="${lane}-view-${VIEW_BEST}">Best picks</label>
             </div>
           </fieldset>
           <fieldset class="filter-group">
@@ -51,7 +53,7 @@
             <div class="segmented" id="${lane}-metrics"></div>
           </fieldset>
         </div>
-        <div>
+        <div id="${lane}-picker">
           <div class="rail-head">
             <label class="eyebrow" for="${lane}-search" id="${lane}-grid-label">Enemy ${lane}</label>
             <span class="eyebrow" id="${lane}-count"></span>
@@ -316,8 +318,23 @@
         <p class="sheet-foot">"This lane" is your pick into the banned ${lane}. A ban assumes that player takes another ${lane} at the usual pick rates, so it swaps this lane for your average lane: the gain is about the ban's pick rate times (average lane minus this lane). A strong blind pick therefore gains from banning a common ${lane} it only goes even with, and a rare hard counter can lose to a common, merely strong pick. These are point estimates without intervals: bans a few tenths apart are effectively tied. Only the ${lane} lane matchup is scored; a ban is judged by what it takes from the enemy ${lane}, not from the other four roles. Pick order isn't in the data, so a lane counts the same whether you were counterpicked or drew it by chance. One fit on ${formatInteger(model.game_count)} Diamond+ games (patches ${escapeHtml(laneData.patches.join(", "))}). Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
     }
 
+    // ---------------------------------------------------------------- best picks
+    function renderBestPicksSheet() {
+      const model = currentModel();
+      const rows = laneData.laners.map((championId, pickLanerIndex) => {
+        const lanes = lanesForPick(model, pickLanerIndex);
+        return { championId, opponents: lanes.map((lanePairing) => ({ championId: lanePairing.enemyChampionId, value: lanePairing.value })), ...matchupScore(lanes) };
+      });
+      laneElement("sheet").innerHTML = `<div class="sheet-head"><div><h2>Best ${lane} picks</h2>
+          <p class="sheet-meta">Every ${lane} laner, ranked by how strong its matchups are. Each matchup is the pick's strength minus the enemy's, plus how they fare against each other, in ${model.unit === "pp" ? "win-rate points" : `${lane} gold at 14:00`} relative to a typical lane.</p></div></div>
+        ${bestPicksTable(rows, { pickTitle: laneTitle, opponentTitle: `enemy ${lane}`, unit: escapeHtml(model.unit), decimals: model.decimals, nameOf: championNameOf,
+          iconOf: (championId, size) => `<img src="${iconPath(championId)}" alt="" width="${size}" height="${size}" loading="lazy">` })}
+        <p class="sheet-foot">${BEST_PICKS_NOTE} One fit on ${formatInteger(model.game_count)} Diamond+ games. Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
+    }
+
     function renderRail() {
       const poolView = laneState.view === VIEW_POOL;
+      laneElement("picker").hidden = laneState.view === VIEW_BEST;   // nothing to pick there
       laneElement(`view-${laneState.view}`).checked = true;
       laneElement("grid-label").textContent = poolView ? `Your ${lane} pool` : `Enemy ${lane}`;
       laneElement("metrics").innerHTML = Object.entries(METRIC_LABELS).map(([metric, label]) =>
@@ -343,10 +360,12 @@
 
     function renderPage() {
       if (laneState.enemy !== ANY_ENEMY && enemyIndex() < 0) laneState.enemy = ANY_ENEMY;
-      if (laneState.view !== VIEW_POOL) laneState.view = VIEW_COUNTERS;
+      if (![VIEW_POOL, VIEW_BEST].includes(laneState.view)) laneState.view = VIEW_COUNTERS;
       if (!Array.isArray(laneState.pool)) laneState.pool = [];
       renderRail();
-      if (laneState.view === VIEW_POOL) renderPoolSheet(); else renderSheet();
+      if (laneState.view === VIEW_POOL) renderPoolSheet();
+      else if (laneState.view === VIEW_BEST) renderBestPicksSheet();
+      else renderSheet();
       saveState();
     }
 
