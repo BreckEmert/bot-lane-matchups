@@ -321,15 +321,21 @@
     // ---------------------------------------------------------------- best picks
     function renderBestPicksSheet() {
       const model = currentModel();
+      const winModel = laneData.models.win;   // raw win rates are shown on both measures
+      const isWinRate = model.unit === "pp";
       const rows = laneData.laners.map((championId, pickLanerIndex) => {
         const lanes = lanesForPick(model, pickLanerIndex);
-        return { championId, opponents: lanes.map((lanePairing) => ({ championId: lanePairing.enemyChampionId, value: lanePairing.value })), ...matchupScore(lanes) };
+        const rawByEnemy = laneData.laners.map((enemyChampionId, enemyLanerIndex) => ({
+          value: winModel.raw_mean[enemyLanerIndex][pickLanerIndex], weight: winModel.raw_games[enemyLanerIndex][pickLanerIndex],
+        })).filter((matchup) => matchup.value !== null);
+        return { championId, opponents: lanes.map((lanePairing) => ({ championId: lanePairing.enemyChampionId, value: lanePairing.value })), average: weightedAverage(lanes),
+          rawWinRate: weightedAverage(rawByEnemy), games: rawByEnemy.reduce((total, matchup) => total + matchup.weight, 0) };
       });
       laneElement("sheet").innerHTML = `<div class="sheet-head"><div><h2>Best ${lane} picks</h2>
-          <p class="sheet-meta">Every ${lane} laner, ranked by how strong its matchups are. Each matchup is the pick's strength minus the enemy's, plus how they fare against each other, in ${model.unit === "pp" ? "win-rate points" : `${lane} gold at 14:00`} relative to a typical lane.</p></div></div>
-        ${bestPicksTable(rows, { pickTitle: laneTitle, opponentTitle: `enemy ${lane}`, unit: escapeHtml(model.unit), decimals: model.decimals, nameOf: championNameOf,
+          <p class="sheet-meta">Every ${lane} laner, ranked by its average ${isWinRate ? "win rate" : "gold lead at 14 minutes"} across every enemy ${lane}, weighted by how often each is played.</p></div></div>
+        ${bestPicksTable(rows, { pickTitle: laneTitle, opponentTitle: `enemy ${lane}`, isWinRate, nameOf: championNameOf,
           iconOf: (championId, size) => `<img src="${iconPath(championId)}" alt="" width="${size}" height="${size}" loading="lazy">` })}
-        <p class="sheet-foot">${BEST_PICKS_NOTE} One fit on ${formatInteger(model.game_count)} Diamond+ games. Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
+        <p class="sheet-foot">${bestPicksNote(isWinRate)} One fit on ${formatInteger(model.game_count)} Diamond+ games. Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
     }
 
     function renderRail() {
