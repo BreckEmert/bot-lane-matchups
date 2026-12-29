@@ -82,7 +82,7 @@
         loadPromise = fetch(`${pageId}.json?v=${DATA_VERSION}`).then((response) => {
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           return response.json();
-        }).then((json) => { laneData = json; });
+        }).then(async (json) => { await loadMatchupRates(); laneData = json; });
       }
       return loadPromise;
     }
@@ -180,16 +180,21 @@
       return model.tables.edge.point[enemyLanerIndex][pickLanerIndex] - model.tables.blind.point[enemyLanerIndex];
     }
 
-    // Every lane a blind pick can land in: one per enemy laner, weighted by how often that laner is played.
+    // Every lane a blind pick can land in: one per enemy laner, weighted by how often this pick would meet
+    // that laner if you ban nobody. The weights add up to 1.
     function lanesForPick(model, pickLanerIndex) {
-      return laneData.laners.map((enemyChampionId, enemyLanerIndex) => ({
-        enemyChampionId, weight: laneData.weights[enemyLanerIndex], value: laneValue(model, enemyLanerIndex, pickLanerIndex),
-      })).filter((lanePairing) => lanePairing.enemyChampionId !== laneData.laners[pickLanerIndex]);
+      const pickChampionId = laneData.laners[pickLanerIndex];
+      const lanes = laneData.laners.map((enemyChampionId, enemyLanerIndex) => ({
+        enemyChampionId, value: laneValue(model, enemyLanerIndex, pickLanerIndex),
+        weight: laneData.weights[enemyLanerIndex] * matchupRate("exposure", position, position, pickChampionId, enemyChampionId),
+      })).filter((lanePairing) => lanePairing.enemyChampionId !== pickChampionId);
+      const weights = normalizeWeights(lanes.map((lanePairing) => lanePairing.weight));
+      return lanes.map((lanePairing, laneIndex) => ({ ...lanePairing, weight: weights[laneIndex] }));
     }
 
-    // The pick's lane into one enemy: the lane a ban on that enemy takes away.
+    // The pick's lane into one enemy, { value, weight }: the lane a ban on that enemy takes away.
     function laneAgainst(lanes, enemyChampionId) {
-      return lanes.find((lanePairing) => lanePairing.enemyChampionId === enemyChampionId).value;
+      return lanes.find((lanePairing) => lanePairing.enemyChampionId === enemyChampionId);
     }
 
     // The pick's average lane and the average of its worst WORST_LANES_SHARE of lanes (by pick rate),
@@ -228,7 +233,9 @@
       const noBan = bestPickWithBan(null);
       const bans = laneData.laners.map((bannedChampionId) => {
         const bestPick = bestPickWithBan(bannedChampionId);
-        return bestPick ? { bannedChampionId, ...bestPick, banLane: laneAgainst(bestPick.lanes, bannedChampionId) } : null;
+        if (!bestPick) return null;
+        const bannedLane = laneAgainst(bestPick.lanes, bannedChampionId);
+        return { bannedChampionId, ...bestPick, banLane: bannedLane.value, facedShare: bannedLane.weight };
       }).filter(Boolean).sort((first, second) => second.average - first.average);
       const rows = picks.map((pick) => {
         const withoutBan = outcomeWithBan(pick.pickChampionId, pick.lanes, null);
@@ -237,7 +244,7 @@
           const outcome = outcomeWithBan(pick.pickChampionId, pick.lanes, bannedChampionId);
           if (outcome && (!bestBan || outcome.average > bestBan.average)) bestBan = { bannedChampionId, ...outcome };
         }
-        bestBan.banLane = laneAgainst(pick.lanes, bestBan.bannedChampionId);
+        bestBan.banLane = laneAgainst(pick.lanes, bestBan.bannedChampionId).value;
         const threats = pick.lanes.slice().sort((first, second) => first.value - second.value).slice(0, 3);
         return { pickChampionId: pick.pickChampionId, ...withoutBan, bestBan, threats };
       }).sort((first, second) => second.bestBan.average - first.bestBan.average);
@@ -283,7 +290,8 @@
           <td class="rank">${banIndex + 1}</td>
           <td>${championCell(ban.bannedChampionId)}</td>
           <td>${championCell(ban.pickChampionId)}</td>
-          <td class="numeric">${(100 * laneData.weights[laneData.laners.indexOf(ban.bannedChampionId)]).toFixed(1)}%</td>
+          <td class="numeric">${formatPercent(ban.facedShare)}</td>
+          <td class="numeric">${banRateText(ban.bannedChampionId)}</td>
           <td class="numeric"><span class="${valueClass(ban.banLane)}">${formatValue(ban.banLane)}</span></td>
           <td class="numeric"><span class="${valueClass(ban.average)}">${formatValue(ban.average)}</span></td>
           <td class="numeric">${formatSigned(ban.average - plan.noBan.average, decimals + 1)}</td>
@@ -292,7 +300,7 @@
         </tr>`).join("");
 
       sheet.innerHTML = `<div class="sheet-head"><div><h2>Blind &amp; ban for your ${lane} pool</h2>
-          <p class="sheet-meta">Every lane a blind pick can land in, with the enemy ${lane} drawn by how often each is played. Each lane is your pick's strength minus the enemy's, plus their matchup, in ${unitName}, relative to a typical lane. The plan maximizes your average lane; your worst ${worstPercent}% of lanes are shown alongside.</p></div></div>
+          <p class="sheet-meta">Every lane a blind pick can land in, with the enemy ${lane} drawn by how often that pick really meets them. Each lane is your pick's strength minus the enemy's, plus their matchup, in ${unitName}, relative to a typical lane. The plan maximizes your average lane; your worst ${worstPercent}% of lanes are shown alongside.</p></div></div>
         ${callHtml}
         <h3 class="blind-section-title">Your pool's blind-pick stats <span class="sheet-meta">(values in ${unitName}, relative to a typical lane)</span></h3>
         <div class="table-wrap"><table>
@@ -309,14 +317,14 @@
         <div class="table-wrap"><table style="min-width: 0">
           <thead><tr>
             <th>#</th><th>Ban</th><th>Then blind</th>
-            <th class="numeric">Ban's<br>pick rate</th><th class="numeric">This<br>lane</th>
+            <th class="numeric">You'd<br>face it</th><th class="numeric">Ban<br>rate</th><th class="numeric">This<br>lane</th>
             <th class="numeric">Average<br>lane</th><th class="numeric">Gain vs<br>no ban</th>
             <th class="numeric">Worst ${worstPercent}%</th><th class="numeric">Worst ${worstPercent}%<br>gain</th>
           </tr></thead>
           <tbody>${banBody}</tbody>
         </table></div>
         <div class="out-of-lane-bans"></div>
-        <p class="sheet-foot">"This lane" is your pick into the banned ${lane}. A ban assumes that player takes another ${lane} at the usual pick rates, so it swaps this lane for your average lane: the gain is about the ban's pick rate times (average lane minus this lane). A strong blind pick therefore gains from banning a common ${lane} it only goes even with, and a rare hard counter can lose to a common, merely strong pick. These are point estimates without intervals: bans a few tenths apart are effectively tied. Only the ${lane} lane matchup is scored; a ban is judged by what it takes from the enemy ${lane}, not from the other four roles. Pick order isn't in the data, so a lane counts the same whether you were counterpicked or drew it by chance. One fit on ${formatInteger(model.game_count)} Diamond+ games (patches ${escapeHtml(laneData.patches.join(", "))}). Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
+        <p class="sheet-foot">"This lane" is your pick into the banned ${lane}. "You'd face it" is how often that pick meets the champion when you don't ban it yourself: it counts people picking it into you on purpose, and the games your own bans kept it out of. "Ban rate" is the share of all games where either team bans it. A ban assumes that player takes one of your other usual opponents, so it swaps this lane for your average lane: the gain is about how often you'd face it times (average lane minus this lane). A strong blind pick therefore gains from banning a common ${lane} it only goes even with, and a rare hard counter can lose to a common, merely strong pick. These are point estimates without intervals: bans a few tenths apart are effectively tied. Only the ${lane} lane matchup is scored; a ban is judged by what it takes from the enemy ${lane}, not from the other four roles. Pick order isn't in the data, so how often you meet each enemy mixes games where you picked first with games where you countered them. One fit on ${formatInteger(model.game_count)} Diamond+ games (patches ${escapeHtml(laneData.patches.join(", "))}). Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
       fillOutOfLaneBans(sheet.querySelector(".out-of-lane-bans"), [position], poolChampionIds);
     }
 
@@ -336,7 +344,7 @@
           winRate: weightedAverage(winLanes), gold: weightedAverage(goldLanes), rawWinRate: weightedAverage(rawByEnemy), games: rawByEnemy.reduce((total, matchup) => total + matchup.weight, 0) };
       });
       laneElement("sheet").innerHTML = `<div class="sheet-head"><div><h2>Best ${lane} picks</h2>
-          <p class="sheet-meta">Every ${lane} laner, averaged across every enemy ${lane} by how often each is played. Click a column to sort by it.</p></div></div>
+          <p class="sheet-meta">Every ${lane} laner, averaged across every enemy ${lane} by how often that pick meets it. Click a column to sort by it.</p></div></div>
         ${bestPicksTable(rows, { pickTitle: laneTitle, opponentTitle: `enemy ${lane}`, isWinRate, sortKey: laneState.bestSortKey, nameOf: championNameOf,
           iconOf: (championId, size) => `<img src="${iconPath(championId)}" alt="" width="${size}" height="${size}" loading="lazy">` })}
         <p class="sheet-foot">${BEST_PICKS_NOTE} One fit on ${formatInteger(winModel.game_count)} Diamond+ games. Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
