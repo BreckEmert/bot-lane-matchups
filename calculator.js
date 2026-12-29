@@ -25,7 +25,12 @@
     "Caitlyn": { ability: "P", requiresPrecedingAbility: true, triggeringAbilities: ["W", "E"] },
     // Ricochet's bounce (B) rides on every attack typed anywhere after W.
     "Sivir": { ability: "B", requiresEarlierAbility: "W" },
+    // Illumination: every ability leaves a mark (one at a time) that the next attack sets off, or her R (below).
+    "Lux": { ability: "P", requiresPrecedingAbility: true },
   };
+  // Abilities that set off the champion's on-hit passive like an attack does. Lux's R uses up the mark from
+  // the ability before it, then leaves a fresh one for the next attack.
+  const ABILITIES_TRIGGERING_ON_HIT = new Set(["Lux|R"]);
   // Whether the attack at this combo position carries the champion's on-hit passive.
   function onHitApplies(onHit, combo, position) {
     if (!onHit) return false;
@@ -64,6 +69,7 @@
     "Fizz|U": "Q physical (100% AD)", "Fizz|V": "W empowered attack", "Fizz|O": "W on-hit",
     "Zaahen|Q": "Q: Darkin Glaive attack (2 strikes)", "Zaahen|K": "Q recast: knock-up attack",
     "Zaahen|E": "E outer edge", "Zaahen|N": "E inner circle",
+    "Lux|P": "Passive: Illumination mark",
   };
   const RANK_ALIASES = {
     "Mel": { S: "R", F: "E" },
@@ -393,6 +399,7 @@
   const ACTION_SECONDS = {   // "champ|ability": [seconds the action takes, seconds until its first damage]
     "Karthus|R": [3.25, 3.25], "Miss Fortune|R": [3, 0.25], "Lucian|R": [3, 0.1], "Morgana|R": [3.35, 0.35],
     "Caitlyn|R": [1.375, 1.375], "Mel|R": [0.75, 0.75], "Mel|Q": [0.85, 0.5], "Veigar|R": [0.4, 0.4],
+    "Lux|R": [1, 1],
   };
   // Comet recharges in 20-6.59 s by level, not shortened by haste; ability hits no longer cut it (V26.09).
   const COMET_COOLDOWN_AT_LEVEL_1 = 20;
@@ -891,6 +898,13 @@
         yield hitRow(`${ABILITY_DISPLAY_NAMES[`${champ}|${companionAbility}`] || companionAbility} (rank ${rank})`,
           companionRow.damageType, abilityDamage(companionRow, apTotal, hitTotalAd, hitBonusAd) * amp, 1, true);
       }
+      if (ABILITIES_TRIGGERING_ON_HIT.has(`${champ}|${token}`) && onHitApplies(onHit, combo, position)) {
+        const passiveRow = getAbilityRow(champ, onHit.ability, rankFor(onHit.ability, ranks, championLevel));
+        if (passiveRow) {
+          yield hitRow(ABILITY_DISPLAY_NAMES[`${champ}|${onHit.ability}`] || `Passive (${onHit.ability})`,
+            passiveRow.damageType, abilityDamage(passiveRow, apTotal, hitTotalAd, hitBonusAd) * amp, 1, true);
+        }
+      }
       if (charge?.stackingAbilities.includes(token)) {
         const detonation = stackCharge();
         if (detonation) yield detonation;
@@ -1079,6 +1093,9 @@
       add(getAbilityRow(champ, token, rank), abilityCount(champ, token, setup.abilityMultipliers, build, cast));
       const companionAbility = COMPANION_HITS[`${champ}|${token}`];
       if (companionAbility) add(getAbilityRow(champ, companionAbility, rank), 1);
+      if (ABILITIES_TRIGGERING_ON_HIT.has(`${champ}|${token}`) && onHitApplies(onHit, combo, position)) {
+        add(getAbilityRow(champ, onHit.ability, rankFor(onHit.ability, ranks, championLevel)), 1);
+      }
     });
     for (const [, , , row, count, spec] of extraHits(champ, ranks, championLevel, build, setup.extraHitSpecs)) {
       if (row) add(row, count);
