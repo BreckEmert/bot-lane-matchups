@@ -424,6 +424,7 @@ tbody tr { outline: none; }
 .best-picks table { width: auto; min-width: 0; }
 .best-picks th, .best-picks td { padding-inline: 6px; }
 .best-picks .matchup-cell { padding-left: 12px; }
+.out-of-lane-bans { display: flex; flex-direction: column; gap: 8px; }
 .matchup-chips { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .matchup-chips > span { display: inline-flex; align-items: center; gap: 4px; }
 .matchup-chips img { border-radius: 4px; }
@@ -1625,7 +1626,68 @@ function renderBlindSheet() {
       </tr></thead>
       <tbody>${banBody}</tbody>
     </table></div>
-    <p class="sheet-foot">Units: ${model.unit === "pp" ? "win-rate points" : model.unit}, for your side, relative to the average bot lane in this view. These are the model's point estimates without intervals, so picks or bans a few tenths apart are effectively tied. Pick order isn't in the data, so a lane counts the same whether the enemy counterpicked you or drew it by chance; the worst-${tailPercent}% average is what an unlucky (or counterpicking) draft costs you.${groupMode() ? " Grouping is on: every champion here is a Champion Group, fitted as if all its members were one champion (hover an icon for the members)." : ""}</p>`;
+    <div class="out-of-lane-bans"></div>
+    <p class="sheet-foot">Units:${model.unit === "pp" ? "win-rate points" : model.unit}, for your side, relative to the average bot lane in this view. These are the model's point estimates without intervals, so picks or bans a few tenths apart are effectively tied. Pick order isn't in the data, so a lane counts the same whether the enemy counterpicked you or drew it by chance; the worst-${tailPercent}% average is what an unlucky (or counterpicking) draft costs you.${groupMode() ? " Grouping is on: every champion here is a Champion Group, fitted as if all its members were one champion (hover an icon for the members)." : ""}</p>`;
+  fillOutOfLaneBans(elements.sheet.querySelector(".out-of-lane-bans"), ["BOTTOM", "UTILITY"], poolInData);
+}
+
+// ---------------------------------------------------------------- out-of-lane bans
+// Shared with the Top and Mid pages (lane-counters.js). Not a fit: role-stats.json
+// (pipeline/export_role_stats.py) has each champion's plain games and wins per role.
+const ROLE_NAMES = { TOP: "Top", JUNGLE: "Jungle", MIDDLE: "Mid", BOTTOM: "ADC", UTILITY: "Support" };
+const OUT_OF_LANE_BANS_SHOWN = 3;
+const OUT_OF_LANE_ROLE_SHARE = 0.15;   // a role is named when it has this much of the champion's out-of-lane games
+let roleStatsPromise = null;
+function loadRoleStats() {
+  if (!roleStatsPromise) {
+    roleStatsPromise = fetch("role-stats.json?v=2026-12-29a").then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    }).catch((error) => { roleStatsPromise = null; throw error; });
+  }
+  return roleStatsPromise;
+}
+// Every champion outside laneRoles, best ban first. The gain is on the same scale as the lane bans': the
+// share of games the enemy has it, times what it costs you against your average game, over the games left.
+function outOfLaneBans(roleStats, laneRoles, excludedChampionIds) {
+  const byChampion = new Map();
+  for (const [role, entries] of Object.entries(roleStats.roles)) {
+    if (laneRoles.includes(role)) continue;
+    for (const [championId, games, wins] of entries) {
+      if (excludedChampionIds.includes(championId)) continue;
+      const totals = byChampion.get(championId) || { championId, games: 0, wins: 0, roles: [] };
+      totals.games += games;
+      totals.wins += wins;
+      totals.roles.push({ role, games });
+      byChampion.set(championId, totals);
+    }
+  }
+  return [...byChampion.values()].map((totals) => {
+    const facedShare = totals.games / (2 * roleStats.games);
+    const winRate = totals.wins / totals.games;
+    return { ...totals, facedShare, winRate, gain: 100 * facedShare * (winRate - 0.5) / (1 - facedShare),
+      roleText: totals.roles.filter((entry) => entry.games >= OUT_OF_LANE_ROLE_SHARE * totals.games)
+        .sort((first, second) => second.games - first.games).map((entry) => ROLE_NAMES[entry.role]).join(", ") };
+  }).sort((first, second) => second.gain - first.gain);
+}
+// Fills the page's empty <div class="out-of-lane-bans"> once the stats are there.
+async function fillOutOfLaneBans(container, laneRoles, excludedChampionIds) {
+  let roleStats;
+  try { roleStats = await loadRoleStats(); } catch (error) { container.innerHTML = `<p class="sheet-meta">Couldn't load the out-of-lane bans (${escapeHtml(error.message)}).</p>`; return; }
+  const body = outOfLaneBans(roleStats, laneRoles, excludedChampionIds).slice(0, OUT_OF_LANE_BANS_SHOWN).map((ban, banIndex) => `<tr>
+      <td class="rank">${banIndex + 1}</td>
+      <td><span class="support-cell"><img src="${iconPath(ban.championId)}" alt="" width="28" height="28" loading="lazy">${escapeHtml(roleStats.names[ban.championId])}</span></td>
+      <td>${ban.roleText}</td>
+      <td class="numeric">${formatPercent(ban.facedShare)}</td>
+      <td class="numeric">${formatPercent(ban.winRate)}</td>
+      <td class="numeric">${formatSigned(ban.gain, 2)}</td>
+    </tr>`).join("");
+  container.innerHTML = `<h3 class="blind-section-title">Best out-of-lane bans <span class="sheet-meta">(win-rate pp, the same for every pool)</span></h3>
+    <div class="table-wrap best-picks"><table>
+      <thead><tr><th>#</th><th>Ban</th><th>Role</th><th class="numeric">Ban's<br>pick rate</th><th class="numeric">Its raw<br>WR</th><th class="numeric">Gain vs<br>no ban</th></tr></thead>
+      <tbody>${body}</tbody>
+    </table></div>
+    <p class="sheet-foot">Plain stats from ${formatInteger(roleStats.games)} Diamond+ games on patch 26.${escapeHtml(roleStats.patch.split(".")[1])}, all regions, not a fit: how often the enemy has the champion outside your lane, times how far above 50% it wins. On the Win rate measure the gain compares directly with the lane bans above. Champions in your pool are left out.</p>`;
 }
 
 // ---------------------------------------------------------------- best picks
@@ -2282,4 +2344,4 @@ boot();
 <script src="ehp.js?v=2026-12-27e"></script>
 <script src="calculator.js?v=2026-12-27e"></script>
 <script src="loadouts.js?v=2026-12-29d"></script>
-<script src="lane-counters.js?v=2026-12-29d"></script>
+<script src="lane-counters.js?v=2026-12-29e"></script>

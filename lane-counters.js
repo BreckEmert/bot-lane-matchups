@@ -16,13 +16,13 @@
   const BANS_SHOWN = 10;
 
   const LANE_PAGES = [
-    { lane: "top", laneTitle: "Top" },
-    { lane: "mid", laneTitle: "Mid" },
+    { lane: "top", laneTitle: "Top", position: "TOP" },
+    { lane: "mid", laneTitle: "Mid", position: "MIDDLE" },
   ];
 
   const counterSections = () => ["filters", "app", "method", "status-line"].map((id) => document.getElementById(id));
 
-  function createLanePage({ lane, laneTitle }) {
+  function createLanePage({ lane, laneTitle, position }) {
     const pageId = `${lane}-counters`;
     const pageHash = `#${lane}`;
     const storageKey = `${lane}-counters-state-v1`;
@@ -315,7 +315,9 @@
           </tr></thead>
           <tbody>${banBody}</tbody>
         </table></div>
+        <div class="out-of-lane-bans"></div>
         <p class="sheet-foot">"This lane" is your pick into the banned ${lane}. A ban assumes that player takes another ${lane} at the usual pick rates, so it swaps this lane for your average lane: the gain is about the ban's pick rate times (average lane minus this lane). A strong blind pick therefore gains from banning a common ${lane} it only goes even with, and a rare hard counter can lose to a common, merely strong pick. These are point estimates without intervals: bans a few tenths apart are effectively tied. Only the ${lane} lane matchup is scored; a ban is judged by what it takes from the enemy ${lane}, not from the other four roles. Pick order isn't in the data, so a lane counts the same whether you were counterpicked or drew it by chance. One fit on ${formatInteger(model.game_count)} Diamond+ games (patches ${escapeHtml(laneData.patches.join(", "))}). Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
+      fillOutOfLaneBans(sheet.querySelector(".out-of-lane-bans"), [position], poolChampionIds);
     }
 
     // ---------------------------------------------------------------- best picks
