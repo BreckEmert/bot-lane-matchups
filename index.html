@@ -109,6 +109,8 @@ a { color: inherit; }
 /* ---------- runes + starting items page ---------- */
 .loadout-rail-controls { display: flex; flex-direction: column; gap: 12px; }
 .loadout-rail-controls .segmented { align-self: flex-start; }
+.segmented.lane-views { flex-wrap: nowrap; }
+.segmented.lane-views label { padding-inline: 9px; }   /* three views on one row of the rail */
 .loadout-rail-controls select { padding: 8px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; width: 100%; }
 /* Role picker: Top / Jungle / Mid on the first row, ADC / Support on the second. */
 .segmented.loadout-roles { display: grid; grid-template-columns: repeat(6, auto); }
@@ -417,7 +419,11 @@ tbody tr { outline: none; }
 .threat-list { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
 .threat-list .support-cell img { width: 22px; height: 22px; }
 .threat-share { color: var(--ink-2); font-size: 0.92em; }
-.matchup-cell { padding-left: 18px; }
+/* Only as wide as its columns need, so they sit close together. */
+.table-wrap.best-picks { width: fit-content; max-width: 100%; }
+.best-picks table { width: auto; min-width: 0; }
+.best-picks th, .best-picks td { padding-inline: 6px; }
+.best-picks .matchup-cell { padding-left: 12px; }
 .matchup-chips { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .matchup-chips > span { display: inline-flex; align-items: center; gap: 4px; }
 .matchup-chips img { border-radius: 4px; }
@@ -500,7 +506,7 @@ footer p { max-width: 95ch; }
       <legend class="eyebrow">Measure</legend>
       <div class="segmented" id="metric-options">
         <input type="radio" name="metric" id="metric-win" value="win" checked><label for="metric-win">Win rate</label>
-        <input type="radio" name="metric" id="metric-gold" value="lane_gold_at_14"><label for="metric-gold">Gold at 14</label>
+        <input type="radio" name="metric" id="metric-gold" value="lane_gold_at_14"><label for="metric-gold">Gold@14</label>
       </div>
     </fieldset>
     <fieldset class="filter-group">
@@ -622,7 +628,7 @@ footer p { max-width: 95ch; }
         <legend class="eyebrow">Measure</legend>
         <div class="segmented">
           <input type="radio" name="loadout-metric" id="loadout-metric-win" value="win" checked><label for="loadout-metric-win">Win rate</label>
-          <input type="radio" name="loadout-metric" id="loadout-metric-gold" value="gold"><label for="loadout-metric-gold">Gold at 14</label>
+          <input type="radio" name="loadout-metric" id="loadout-metric-gold" value="gold"><label for="loadout-metric-gold">Gold@14</label>
         </div>
       </fieldset>
       <label class="calc-field"><span class="eyebrow">Versus</span><select id="loadout-versus"></select></label>
@@ -649,7 +655,7 @@ footer p { max-width: 95ch; }
   <div>
     <h2 id="method-title">How these numbers are made</h2>
     <p class="method-intro">Raw "win rate vs X" tables mostly measure how strong each champion is overall, mixed with who they tend to lane with and who tends to play them. This sheet fits one Bayesian logistic regression on every game, so each effect is estimated holding the others fixed, then shrinks noisy cells toward zero by an amount the data itself chooses.</p>
-    <p class="method-intro">Checked against simulated games with known, planted effects: the 90% intervals contained the true counter 89% of the time and the true edge 90% of the time. The same test shows why gold at 14 is here. A single support-vs-ADC counter is small next to win/loss noise, while gold at 14 minutes carries far more signal per game.</p>
+    <p class="method-intro">Checked against simulated games with known, planted effects: the 90% intervals contained the true counter 89% of the time and the true edge 90% of the time. The same test shows why Gold@14 is here. A single support-vs-ADC counter is small next to win/loss noise, while Gold@14 carries far more signal per game.</p>
   </div>
   <div class="stat-row" id="method-stats"></div>
   <div>
@@ -715,6 +721,7 @@ const state = {
   duoEnemySupport: "any",
   search: "",
   sortKey: "edge",
+  bestSortKey: null,            // Best picks' clicked column; null = the picked measure's own
   blindPool: [201, 267, 53, 25],  // Braum, Nami, Blitzcrank, Morgana
   blindMyBot: "any",
   blindTail: 0.1,
@@ -1107,9 +1114,8 @@ function averageOverPickable(rawTotals, weights, rowIds, pickedIds) {
 // (strengths, synergies, both supports' matchups into the enemy ADC, support vs support and ADC
 // vs ADC), measured against the average lane and shown in the page's measure.
 // poolRole "support": the pool is supports and the partner is your ADC; "bot": the reverse (ADC sheet).
-function buildBlindAnalysis(poolIds, partnerChoice, poolRole) {
-  const view = currentView();
-  const model = currentModel();
+function buildBlindAnalysis(poolIds, partnerChoice, poolRole, model = currentModel()) {
+  const view = model.views[`${state.region}|${state.bracket}`];
   const components = view.components;
   const botIds = data.bots;
   const supportIds = data.supports;
@@ -1554,7 +1560,7 @@ function renderBlindSheet() {
   const best = plan.bans[0];
   const partnerChoice = isAdcSheet() ? state.blindMySupport : state.blindMyBot;
   const partnerText = partnerChoice === "any" ? `any ${partnerWord} (drawn by pick rate)` : escapeHtml(championName(Number(partnerChoice)));
-  const measureText = model.unit === "pp" ? "win-rate points" : "bot-duo gold at 14:00";
+  const measureText = model.unit === "pp" ? "win-rate points" : "bot-duo Gold@14";
 
   const callHtml = `<div class="blind-call" role="note">
       <div class="blind-call-item" data-column="call-ban"><img src="${iconPath(best.bannedId)}" alt=""><div><span class="eyebrow">Ban</span><strong>${escapeHtml(championName(best.bannedId))}</strong></div></div>
@@ -1564,7 +1570,7 @@ function renderBlindSheet() {
 
   // Own-partner columns only mean something when your partner isn't fixed.
   const partnerVaries = partnerChoice === "any";
-  const unitName = model.unit === "pp" ? "win-rate pp" : "gold at 14:00";
+  const unitName = model.unit === "pp" ? "win-rate pp" : "Gold@14";
   const poolRows = plan.rows.slice().sort((first, second) => (second.bestBan ? second.bestBan.average : -Infinity) - (first.bestBan ? first.bestBan.average : -Infinity));
   const poolBody = poolRows.map((row) => `<tr>
       <td data-column="blind-support">${championCell(row.pickId)}</td>
@@ -1629,47 +1635,49 @@ function weightedAverage(items) {
   const totalWeight = items.reduce((total, item) => total + item.weight, 0);
   return totalWeight ? items.reduce((total, item) => total + item.weight * item.value, 0) / totalWeight : null;
 }
-// rows: [{championId, average, rawWinRate, games, opponents: [{championId, value}]}]; sorted here.
-// Values are win-rate points from 50% on the win measure (shown as win rates), gold on the other.
-function bestPicksTable(rows, { pickTitle, opponentTitle, isWinRate, nameOf, iconOf }) {
-  const formatValue = (value) => `<span class="${value < 0 ? "value-bad" : "value-good"}">${isWinRate ? formatPercent(0.5 + value / 100) : formatSigned(value, 0)}</span>`;
+// rows: [{championId, gold, winRate, rawWinRate, games, opponents: [{championId, value}]}]; sorted here by
+// sortKey, highest first. gold and winRate are averages over matchups (winRate in points from 50%); the
+// opponents' values are in the page's measure. isWinRate: that measure is win rate, not gold.
+function bestPicksTable(rows, { pickTitle, opponentTitle, isWinRate, sortKey, nameOf, iconOf }) {
+  const colored = (value, text) => (value === null ? "—" : `<span class="${value < 0 ? "value-bad" : "value-good"}">${text}</span>`);
+  const goldText = (value) => colored(value, formatSigned(value ?? 0, 0));
+  const winRateText = (value) => colored(value, formatPercent(0.5 + value / 100));
   const chips = (opponents) => `<span class="matchup-chips">${opponents.map((opponent) =>
-    `<span title="${escapeHtml(nameOf(opponent.championId))}">${iconOf(opponent.championId, 22)}${formatValue(opponent.value)}</span>`).join("")}</span>`;
-  const body = [...rows].sort((first, second) => second.average - first.average).map((row, rowIndex) => {
+    `<span title="${escapeHtml(nameOf(opponent.championId))}">${iconOf(opponent.championId, 22)}${(isWinRate ? winRateText : goldText)(opponent.value)}</span>`).join("")}</span>`;
+  const opponentValues = (row) => row.opponents.map((opponent) => opponent.value);
+  const sortValues = { gold: (row) => row.gold, winRate: (row) => row.winRate, rawWinRate: (row) => row.rawWinRate, games: (row) => row.games,
+    best: (row) => Math.max(...opponentValues(row)), worst: (row) => Math.min(...opponentValues(row)) };
+  const activeKey = sortValues[sortKey] ? sortKey : isWinRate ? "winRate" : "gold";
+  const sortValue = (row) => sortValues[activeKey](row) ?? -Infinity;
+  const sortButton = (key, label) => `<button type="button" data-best-sort="${key}" class="${activeKey === key ? "sorted" : ""}">${label}</button>`;
+  const body = [...rows].sort((first, second) => sortValue(second) - sortValue(first)).map((row, rowIndex) => {
     const bestFirst = [...row.opponents].sort((first, second) => second.value - first.value);
     return `<tr>
       <td class="rank">${rowIndex + 1}</td>
       <td><span class="support-cell">${iconOf(row.championId, 28)}${escapeHtml(nameOf(row.championId))}</span></td>
-      <td class="numeric"><strong>${formatValue(row.average)}</strong></td>
+      <td class="numeric">${goldText(row.gold)}</td>
+      <td class="numeric">${winRateText(row.winRate)}</td>
       <td class="numeric">${row.rawWinRate === null ? "—" : formatPercent(row.rawWinRate)}</td>
       <td class="numeric">${formatInteger(row.games)}</td>
       <td class="optional matchup-cell">${chips(bestFirst.slice(0, 2))}</td>
       <td class="optional matchup-cell">${chips(bestFirst.slice(-2).reverse())}</td>
     </tr>`;
   }).join("");
-  return `<div class="table-wrap"><table>
+  return `<div class="table-wrap best-picks"><table>
     <thead><tr><th>#</th><th>${pickTitle}</th>
-      <th class="numeric">Average<br>${isWinRate ? "WR" : "gold lead"}</th><th class="numeric">Raw<br>WR</th><th class="numeric">Games</th>
-      <th class="optional matchup-cell">Best into<br>(${opponentTitle})</th><th class="optional matchup-cell">Worst into<br>(${opponentTitle})</th></tr></thead>
+      <th class="numeric">${sortButton("gold", "Gold@14")}</th><th class="numeric">${sortButton("winRate", "Average<br>WR")}</th>
+      <th class="numeric">${sortButton("rawWinRate", "Raw<br>WR")}</th><th class="numeric">${sortButton("games", "Games")}</th>
+      <th class="optional matchup-cell">${sortButton("best", `Best into<br>(${opponentTitle})`)}</th><th class="optional matchup-cell">${sortButton("worst", `Worst into<br>(${opponentTitle})`)}</th></tr></thead>
     <tbody>${body}</tbody></table></div>`;
 }
-function bestPicksNote(isWinRate) {
-  return `${isWinRate ? "Average WR is the chance of facing each matchup times the win rate in it, added up." : "Average gold lead is the chance of facing each matchup times the gold lead at 14 minutes in it, added up. A gold lead is not a win: check Raw WR beside it."} Matchups are adjusted for the other champions in the game, role, experience and side, and rare ones lean on both champions' overall strength. Raw WR is the plain win rate over all the Games, with no adjustment. Picks a few tenths apart are effectively tied.`;
-}
+const BEST_PICKS_NOTE = "Average WR and Gold@14 are the chance of facing each matchup times the win rate (or gold lead at 14 minutes) in it, added up. Matchups are adjusted for the other champions in the game, role, experience and side, and rare ones lean on both champions' overall strength. Raw WR is the plain win rate over all the Games, with no adjustment. Best and worst into follow the measure you picked. Picks a few tenths of a percent apart are effectively tied.";
 
-// Every support (or ADC): a matchup is one enemy ADC + support pair, averaged over your partner.
-function renderBestPicksSheet() {
-  const model = currentModel();
-  const view = currentView();
-  const role = rowRole();
-  const partnerChoice = isAdcSheet() ? state.blindMySupport : state.blindMyBot;
-  const analysis = buildBlindAnalysis([], partnerChoice, role);
-  const { pickIds, partnerIds, partnerIndices, partnerWeight, ownLaneTotal, allDistinct, toMeasure } = analysis;
-  const isWinRate = model.unit === "pp";
-  // Raw win rates come from the win model's games on both measures, with the chosen partner if one is set.
-  const raw = withAdcRaw(data.models.win.views[`${state.region}|${state.bracket}`].raw);
-  const [rawGames, rawWinRates] = isAdcSheet() ? [raw.bot_with_games, raw.bot_with_win_rate] : [raw.with_games, raw.with_win_rate];
-  const rows = pickIds.map((pickId, pickIndex) => {
+// Every support's (or ADC's) average on one model's measure, in pick order: {average, opponents}, or null
+// when it has no lane. A matchup is one enemy ADC + support pair, averaged over your partner.
+function bestPickAverages(model, partnerChoice, role) {
+  const view = model.views[`${state.region}|${state.bracket}`];
+  const { pickIds, partnerIds, partnerIndices, partnerWeight, ownLaneTotal, allDistinct, toMeasure } = buildBlindAnalysis([], partnerChoice, role, model);
+  return pickIds.map((pickId, pickIndex) => {
     const matchups = [];
     const opponents = [];
     data.bots.forEach((enemyBotId, enemyBotIndex) => {
@@ -1691,17 +1699,38 @@ function renderBestPicksSheet() {
       });
       if (botWeight) opponents.push({ championId: enemyBotId, value: botSum / botWeight });
     });
-    const rawByPartner = partnerIndices.map((partnerIndex) => ({ value: rawWinRates[pickIndex][partnerIndex], weight: rawGames[pickIndex][partnerIndex] }))
-      .filter((pair) => pair.value !== null && pair.weight > 0);
-    return matchups.length ? { championId: pickId, opponents, average: weightedAverage(matchups), rawWinRate: weightedAverage(rawByPartner),
-      games: rawByPartner.reduce((total, pair) => total + pair.weight, 0) } : null;
+    return matchups.length ? { average: weightedAverage(matchups), opponents } : null;
+  });
+}
+
+function renderBestPicksSheet() {
+  const role = rowRole();
+  const partnerChoice = isAdcSheet() ? state.blindMySupport : state.blindMyBot;
+  const isWinRate = currentModel().unit === "pp";
+  const goldModel = data.models.lane_gold_at_14;
+  const winAverages = bestPickAverages(data.models.win, partnerChoice, role);
+  const goldAverages = goldModel && goldModel.views[`${state.region}|${state.bracket}`] ? bestPickAverages(goldModel, partnerChoice, role) : null;
+  // Raw win rates come from the win model's games on both measures, with the chosen partner if one is set.
+  const raw = withAdcRaw(data.models.win.views[`${state.region}|${state.bracket}`].raw);
+  const [rawGames, rawWinRates] = isAdcSheet() ? [raw.bot_with_games, raw.bot_with_win_rate] : [raw.with_games, raw.with_win_rate];
+  const partnerIds = isAdcSheet() ? data.supports : data.bots;
+  const rows = idsForRole(data, role).map((pickId, pickIndex) => {
+    const winAverage = winAverages[pickIndex];
+    if (!winAverage) return null;
+    const goldAverage = goldAverages ? goldAverages[pickIndex] : null;
+    const rawByPartner = partnerIds.map((partnerId, partnerIndex) => ({ partnerId, value: rawWinRates[pickIndex][partnerIndex], weight: rawGames[pickIndex][partnerIndex] }))
+      .filter((pair) => pair.value !== null && pair.weight > 0 && (partnerChoice === "any" || pair.partnerId === Number(partnerChoice)));
+    return { championId: pickId, winRate: winAverage.average, gold: goldAverage ? goldAverage.average : null,
+      opponents: (isWinRate || !goldAverage ? winAverage : goldAverage).opponents, rawWinRate: weightedAverage(rawByPartner),
+      games: rawByPartner.reduce((total, pair) => total + pair.weight, 0) };
   }).filter(Boolean);
   const partnerWord = isAdcSheet() ? "support" : "ADC";
   const partnerText = partnerChoice === "any" ? `any ${partnerWord}` : escapeHtml(championName(Number(partnerChoice)));
   elements.sheet.innerHTML = `<div class="sheet-head"><div><h2>Best ${roleWord(role)} picks</h2>
-      <p class="sheet-meta">Every ${roleWord(role)} with ${partnerText} beside it, ranked by its average ${isWinRate ? "win rate" : "bot-duo gold lead at 14 minutes"} across every enemy bot lane, weighted by how often each is played.</p></div></div>
-    ${bestPicksTable(rows, { pickTitle: isAdcSheet() ? "ADC" : "Support", opponentTitle: "enemy ADC", isWinRate, nameOf: championName, iconOf: championIcon })}
-    <p class="sheet-foot">${bestPicksNote(isWinRate)} Raw WR and Games are this region's. Best and worst into are averaged over the enemy support.</p>`;
+      <p class="sheet-meta">Every ${roleWord(role)} with ${partnerText} beside it, averaged across every enemy bot lane by how often each is played. Click a column to sort by it.</p></div></div>
+    ${bestPicksTable(rows, { pickTitle: isAdcSheet() ? "ADC" : "Support", opponentTitle: "enemy ADC", isWinRate, sortKey: state.bestSortKey, nameOf: championName, iconOf: championIcon })}
+    <p class="sheet-foot">${BEST_PICKS_NOTE} Gold@14 is your bot duo's. Raw WR and Games are this region's. Best and worst into are averaged over the enemy support.</p>`;
+  elements.sheet.querySelectorAll("button[data-best-sort]").forEach((button) => button.addEventListener("click", () => { state.bestSortKey = button.dataset.bestSort; renderSheet(); }));
 }
 
 // ---------------------------------------------------------------- duo bans
@@ -1741,7 +1770,7 @@ function renderDuoBanSheet() {
   const plan = duoBanPlan();
   const decimals = model.unit === "pp" ? 1 : model.decimals;
   const unit = model.unit === "pp" ? " pp" : unitLabel(model);
-  const unitName = model.unit === "pp" ? "win-rate pp" : "gold at 14:00";
+  const unitName = model.unit === "pp" ? "win-rate pp" : "Gold@14";
   const formatValue = (value) => (value === null || value === undefined ? "—" : formatSigned(value, decimals));
   const valueClass = (value) => (value < 0 ? "value-bad" : "value-good");
   const beforeAfter = (before, after) => `<span class="${valueClass(before)}">${formatValue(before)}</span> → <span class="${valueClass(after)}">${formatValue(after)}</span>`;
@@ -1850,7 +1879,7 @@ function sheetFootnote(model) {
   const averageOption = `the average ${roleWord(rowRole())} option`;
   const measure = model.unit === "pp"
     ? `Edge is the change in win probability against ${averageOption} (weighted by pick rate), for a primary-role player of median experience.`
-    : `Edge is your bot duo's combined gold lead at 14:00 relative to ${averageOption} (from match timelines, on the games that have one).`;
+    : `Edge is your bot duo's combined Gold@14 (its gold lead at 14 minutes) relative to ${averageOption} (from match timelines, on the games that have one).`;
   const single = singlePickTables();
   const counter = !single ? " Pick exactly one champion to also see Counter only (or Synergy only) and the expected result."
     : single.slot === "teammateIndex" ? " Synergy only removes both champions' overall strength, leaving what the pair adds together."
@@ -1867,7 +1896,7 @@ function columnExplanation(columnName) {
   const teammateWord = isAdcSheet() ? "support" : "ADC";
   const measure = model.unit === "pp"
     ? "your team's chance of winning, in win-rate points"
-    : "your bot duo's combined gold lead at 14:00";
+    : "your bot duo's combined Gold@14";
   const heldFixed = "The other eight champions, side, region and patch are held fixed, for a player in their main role with typical experience on the champion.";
   const single = singlePickTables();
   const focus = laneFocus();
@@ -2009,6 +2038,7 @@ document.getElementById("filters").addEventListener("change", (event) => {
   if (!input.name || !(input.name in state)) return;
   state[input.name] = input.value;
   if (input.name === "perspective") state.sortKey = "edge";
+  if (input.name === "metric") state.bestSortKey = null;
   saveFilters();
   render();
 });
@@ -2251,5 +2281,5 @@ boot();
 <script src="item-wpa.js?v=2026-12-29a"></script>
 <script src="ehp.js?v=2026-12-27e"></script>
 <script src="calculator.js?v=2026-12-27e"></script>
-<script src="loadouts.js?v=2026-12-29a"></script>
-<script src="lane-counters.js?v=2026-12-29c"></script>
+<script src="loadouts.js?v=2026-12-29d"></script>
+<script src="lane-counters.js?v=2026-12-29d"></script>

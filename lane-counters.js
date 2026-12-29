@@ -6,7 +6,7 @@
 // Shares the counter sheet's helpers (plotSvg, axisSvg, formatSigned, ...) from index.html.
 (() => {
   const DATA_VERSION = "2026-12-29a";
-  const METRIC_LABELS = { win: "Win rate", gold_at_14: "Gold at 14" };
+  const METRIC_LABELS = { win: "Win rate", gold_at_14: "Gold@14" };
   const ANY_ENEMY = "any";
   const VIEW_COUNTERS = "counters";
   const VIEW_POOL = "pool";
@@ -29,7 +29,7 @@
     const pageTitle = `${laneTitle} Counters`;
     const pageDek = `Which ${lane} laner to pick into an enemy ${lane}. Every number is adjusted for all ten champions' strength, autofill, champion experience and side, and comes with an honest interval.`;
 
-    const laneState = { metric: "win", enemy: ANY_ENEMY, sortKey: "edge", search: "", view: VIEW_COUNTERS, pool: [] };
+    const laneState = { metric: "win", enemy: ANY_ENEMY, sortKey: "edge", bestSortKey: null, search: "", view: VIEW_COUNTERS, pool: [] };
     let laneData = null;
     let loadPromise = null;
 
@@ -42,7 +42,7 @@
         <div class="loadout-rail-controls">
           <fieldset class="filter-group">
             <legend class="eyebrow">View</legend>
-            <div class="segmented">
+            <div class="segmented lane-views">
               <input type="radio" name="${lane}-view" id="${lane}-view-${VIEW_COUNTERS}" value="${VIEW_COUNTERS}" checked><label for="${lane}-view-${VIEW_COUNTERS}">Counters</label>
               <input type="radio" name="${lane}-view" id="${lane}-view-${VIEW_POOL}" value="${VIEW_POOL}"><label for="${lane}-view-${VIEW_POOL}">Blind &amp; ban</label>
               <input type="radio" name="${lane}-view" id="${lane}-view-${VIEW_BEST}" value="${VIEW_BEST}"><label for="${lane}-view-${VIEW_BEST}">Best picks</label>
@@ -256,7 +256,7 @@
       }
       const plan = poolPlan(model, poolChampionIds);
       const unitSuffix = model.unit === "pp" ? " pp" : ` ${model.unit}`;
-      const unitName = model.unit === "pp" ? "win-rate points" : `${lane} gold at 14:00`;
+      const unitName = model.unit === "pp" ? "win-rate points" : `${lane} Gold@14`;
       const worstPercent = Math.round(WORST_LANES_SHARE * 100);
       const formatValue = (value) => formatSigned(value, decimals);
       const valueClass = (value) => (value < 0 ? "value-bad" : "value-good");
@@ -321,21 +321,23 @@
     // ---------------------------------------------------------------- best picks
     function renderBestPicksSheet() {
       const model = currentModel();
-      const winModel = laneData.models.win;   // raw win rates are shown on both measures
+      const winModel = laneData.models.win;   // both measures' averages and the raw win rate always show
       const isWinRate = model.unit === "pp";
       const rows = laneData.laners.map((championId, pickLanerIndex) => {
-        const lanes = lanesForPick(model, pickLanerIndex);
+        const winLanes = lanesForPick(winModel, pickLanerIndex);
+        const goldLanes = lanesForPick(laneData.models.gold_at_14, pickLanerIndex);
+        const lanes = isWinRate ? winLanes : goldLanes;
         const rawByEnemy = laneData.laners.map((enemyChampionId, enemyLanerIndex) => ({
           value: winModel.raw_mean[enemyLanerIndex][pickLanerIndex], weight: winModel.raw_games[enemyLanerIndex][pickLanerIndex],
         })).filter((matchup) => matchup.value !== null);
-        return { championId, opponents: lanes.map((lanePairing) => ({ championId: lanePairing.enemyChampionId, value: lanePairing.value })), average: weightedAverage(lanes),
-          rawWinRate: weightedAverage(rawByEnemy), games: rawByEnemy.reduce((total, matchup) => total + matchup.weight, 0) };
+        return { championId, opponents: lanes.map((lanePairing) => ({ championId: lanePairing.enemyChampionId, value: lanePairing.value })),
+          winRate: weightedAverage(winLanes), gold: weightedAverage(goldLanes), rawWinRate: weightedAverage(rawByEnemy), games: rawByEnemy.reduce((total, matchup) => total + matchup.weight, 0) };
       });
       laneElement("sheet").innerHTML = `<div class="sheet-head"><div><h2>Best ${lane} picks</h2>
-          <p class="sheet-meta">Every ${lane} laner, ranked by its average ${isWinRate ? "win rate" : "gold lead at 14 minutes"} across every enemy ${lane}, weighted by how often each is played.</p></div></div>
-        ${bestPicksTable(rows, { pickTitle: laneTitle, opponentTitle: `enemy ${lane}`, isWinRate, nameOf: championNameOf,
+          <p class="sheet-meta">Every ${lane} laner, averaged across every enemy ${lane} by how often each is played. Click a column to sort by it.</p></div></div>
+        ${bestPicksTable(rows, { pickTitle: laneTitle, opponentTitle: `enemy ${lane}`, isWinRate, sortKey: laneState.bestSortKey, nameOf: championNameOf,
           iconOf: (championId, size) => `<img src="${iconPath(championId)}" alt="" width="${size}" height="${size}" loading="lazy">` })}
-        <p class="sheet-foot">${bestPicksNote(isWinRate)} One fit on ${formatInteger(model.game_count)} Diamond+ games. Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
+        <p class="sheet-foot">${BEST_PICKS_NOTE} One fit on ${formatInteger(winModel.game_count)} Diamond+ games. Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
     }
 
     function renderRail() {
@@ -379,7 +381,7 @@
     function wireEvents() {
       const root = pageRoot();
       root.addEventListener("change", (event) => {
-        if (event.target.name === `${lane}-metric`) laneState.metric = event.target.value;
+        if (event.target.name === `${lane}-metric`) { laneState.metric = event.target.value; laneState.bestSortKey = null; }
         else if (event.target.name === `${lane}-view`) laneState.view = event.target.value;
         else return;
         if (laneData) renderPage();
@@ -395,6 +397,7 @@
             ? laneState.pool.filter((poolChampionId) => poolChampionId !== championId)
             : [...laneState.pool, championId];
         } else if (sortControl) laneState.sortKey = sortControl.dataset.sort;
+        else if (event.target.closest("button[data-best-sort]")) laneState.bestSortKey = event.target.closest("button[data-best-sort]").dataset.bestSort;
         else return;
         renderPage();
       });

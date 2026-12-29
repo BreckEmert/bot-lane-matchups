@@ -117,7 +117,7 @@
         <th>${optionHeader}</th>
         <th class="axis-head" aria-label="Adjusted effect chart">${axisSvg(limit, isGold() ? 0 : 1)}</th>
         <th class="numeric">Adjusted<br>(${isGold() ? "gold" : "pp"})</th>
-        <th class="numeric optional">${isGold() ? "Raw gold<br>diff at 14" : "Raw<br>WR"}</th>
+        <th class="numeric optional">${isGold() ? "Raw<br>Gold@14" : "Raw<br>WR"}</th>
         <th class="numeric optional">Pick<br>share</th>
         <th class="numeric">Games</th>
       </tr></thead>
@@ -148,7 +148,7 @@
     const versusIcon = versusEntry ? `<img src="${iconPath(loadoutState.versus)}" alt="" width="60" height="60">` : "";
     const timelineNote = `Starting items and lane gold come from the ${formatInteger(page.timeline_games)} of this champion's games with a timeline.`;
     const measureNote = isGold()
-      ? "Gold lead over the lane opponent at 14 minutes, against the average choice."
+      ? "Gold@14 is the gold lead over the lane opponent at 14 minutes, against the average choice."
       : "Win-rate points against the average choice.";
 
     const keystoneRows = versusEntry ? versusEntry.keystone : page.keystone;
