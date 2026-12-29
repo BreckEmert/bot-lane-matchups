@@ -5,7 +5,7 @@
 // calculator.js owns the page and the mode buttons, and calls window.itemWpa.follow(championName, usualRole), show() and hide().
 // Shares the counter sheet's helpers (plotSvg, axisSvg, formatSigned, ...) from index.html.
 (() => {
-  const DATA_VERSION = "2026-12-27f";
+  const DATA_VERSION = "2026-12-29a";
   const ROLE_LABELS = { TOP: "Top", JUNGLE: "Jungle", MIDDLE: "Mid", BOTTOM: "ADC", UTILITY: "Support" };
   const STORAGE_KEY = "item-wpa-state-v1";
   const SLOT_LABELS = { 1: "1st", 2: "2nd", 3: "3rd", 4: "4th", 5: "5th", 6: "6th" };

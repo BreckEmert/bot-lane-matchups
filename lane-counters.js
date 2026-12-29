@@ -5,7 +5,7 @@
 // what to ban and which of them to blind.
 // Shares the counter sheet's helpers (plotSvg, axisSvg, formatSigned, ...) from index.html.
 (() => {
-  const DATA_VERSION = "2026-12-26a";
+  const DATA_VERSION = "2026-12-29a";
   const METRIC_LABELS = { win: "Win rate", gold_at_14: "Gold at 14" };
   const ANY_ENEMY = "any";
   const VIEW_COUNTERS = "counters";
