@@ -34,10 +34,10 @@
 
   function loadData() {
     if (!loadPromise) {
-      loadPromise = fetch("loadouts.json?v=2026-12-29a").then((response) => {
+      loadPromise = fetch("loadouts.json?v=2026-12-30a").then((response) => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return response.json();
-      }).then((json) => { loadoutData = json; });
+      }).then(async (json) => { await window.skillOrders.load(); loadoutData = json; });
     }
     return loadPromise;
   }
@@ -81,17 +81,18 @@
   const gamesOf = (row) => (isGold() ? row[COLUMN.goldGames] : row[COLUMN.games]);
 
   // One table of options. `groups` is [{ title, rows }]; each group is its own comparison set, so
-  // pick share is within the group. `optionCell(row)` returns the icon + name cell's inner HTML.
+  // pick share is within the group, unless the groups only sort one set (runes by tree): those give
+  // `shareOf`, the games pick share is out of. `optionCell(row)` returns the icon + name cell's inner HTML.
   function optionTable(groups, optionCell, optionHeader) {
     const decimals = isGold() ? 0 : 1;
     const shownGroups = groups.map((group) => {
       const fittedRows = group.rows.filter((row) => edgeOf(row).edge !== null);
-      const groupGames = fittedRows.reduce((total, row) => total + gamesOf(row), 0);
+      const groupGames = group.shareOf || fittedRows.reduce((total, row) => total + gamesOf(row), 0);
       // Fringe options (under 1% of the group's picks) are left out: their rows are all interval.
       const rows = fittedRows.filter((row) => gamesOf(row) / groupGames >= MIN_SHOWN_PICK_SHARE)
         .sort((first, second) => edgeOf(second).edge - edgeOf(first).edge);
-      return { title: group.title, rows, groupGames };
-    }).filter((group) => group.rows.length >= 2);
+      return { title: group.title, rows, groupGames, minRows: group.shareOf ? 1 : 2 };
+    }).filter((group) => group.rows.length >= group.minRows);
     const shownRows = shownGroups.flatMap((group) => group.rows);
     if (!shownRows.length) return `<p class="loadout-section-note">Only one choice has enough games to compare.</p>`;
     const largest = Math.max(...shownRows.map((row) => Math.max(Math.abs(edgeOf(row).edgeLow), Math.abs(edgeOf(row).edgeHigh))));
@@ -180,18 +181,14 @@
       startRows ? optionTable([{ title: "", rows: startRows }], startCell, "Starting items") : `<p class="loadout-section-note">Not enough timeline games ${versusEntry ? "in this matchup " : ""}to compare starting items.</p>`));
 
     if (!versusEntry) {
-      // Trees in order of how often the champion takes them as primary, rows in tree order.
-      const gamesByTree = {};
-      for (const group of page.primary) gamesByTree[group.tree] = Math.max(gamesByTree[group.tree] || 0, groupGamesOf({ rows: group.options }));
-      const primaryGroups = [...page.primary]
-        .sort((first, second) => gamesByTree[second.tree] - gamesByTree[first.tree] || first.row - second.row)
-        .map((group) => ({ title: `${treeNameOf(group.tree)} · row ${group.row}`, rows: group.options }));
-      parts.push(section("Primary tree runes", "Each row of a tree is its own choice: a rune is compared with the others in its row.",
-        optionTable(primaryGroups, runeCell, "Rune")));
-      const secondaryGroups = [...page.secondary].sort((first, second) => groupGamesOf({ rows: second.options }) - groupGamesOf({ rows: first.options }))
-        .map((group) => ({ title: `${treeNameOf(group.tree)} as secondary`, rows: group.options }));
-      parts.push(section("Secondary tree runes", "The runes taken from one secondary tree, compared with each other.",
-        optionTable(secondaryGroups, runeCell, "Rune")));
+      parts.push(window.skillOrders.sectionHtml(loadoutState.role, page.id));
+      // One comparison set, listed by tree, the champion's most used tree first.
+      const treeOf = (row) => loadoutData.runes[row[COLUMN.id]].tree;
+      const runeGroups = [...new Set(page.runes.map(treeOf))]
+        .map((tree) => ({ title: treeNameOf(tree), rows: page.runes.filter((row) => treeOf(row) === tree), shareOf: isGold() ? page.timeline_games : page.games }))
+        .sort((first, second) => groupGamesOf(second) - groupGamesOf(first));
+      parts.push(section("Runes", "Primary and secondary picks count together. Every rune is compared with the average rune, so you can compare across trees too.",
+        optionTable(runeGroups, runeCell, "Rune")));
       const shardGroups = page.shards.map((group) => ({ title: SHARD_SLOT_LABELS[group.slot] || group.slot, rows: group.options }));
       parts.push(section("Stat shards", "Each shard row is its own choice.", optionTable(shardGroups, shardCell, "Shard")));
     }
@@ -234,6 +231,7 @@
       renderPage();
     });
     root.addEventListener("click", (event) => {
+      if (window.skillOrders.handleClick(event.target)) { renderSheet(); return; }
       const button = event.target.closest("button[data-champion]");
       if (!button) return;
       loadoutState.championByRole[loadoutState.role] = Number(button.dataset.champion);

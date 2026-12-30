@@ -118,6 +118,28 @@ a { color: inherit; }
 .loadout-roles label[for="loadout-role-BOTTOM"], .loadout-roles label[for="loadout-role-UTILITY"] { grid-column: span 3; }
 .loadout-section-title { font-size: 22px; margin-top: 8px; }
 .loadout-section-note { color: var(--muted); font-size: 12px; margin-top: 2px; max-width: 90ch; }
+.skill-order { background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius); padding: 10px 12px; }
+.skill-order-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 13px; margin-bottom: 8px; }
+.skill-order-summary b { white-space: nowrap; }
+.skill-reset { padding: 3px 10px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; }
+.skill-reset:hover { border-color: var(--accent); }
+.skill-scroll { overflow-x: auto; }
+.skill-chart { position: relative; min-width: 590px; }
+.skill-chart svg { display: block; }
+.skill-track { fill: var(--grid); }
+.skill-letter { fill: var(--ink); font: 700 14px var(--font-body); text-anchor: middle; }
+.skill-level { fill: var(--muted); font: 500 11px var(--font-body); text-anchor: middle; }
+.skill-ribbon { fill: none; stroke: #e0a93a; stroke-opacity: 0.38; stroke-width: 25; stroke-linecap: round; stroke-linejoin: round; }
+.skill-usual { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 4; stroke-opacity: 0.8; }
+.skill-cell { position: absolute; width: calc(100% * 35 / 656); height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: none;
+  color: var(--muted); font: 500 11.5px var(--font-body); font-variant-numeric: tabular-nums; }
+button.skill-cell { cursor: pointer; }
+button.skill-cell:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+.skill-cell:not(.is-chosen) span { padding: 1px 2px; border-radius: 4px; background: var(--grid); }   /* over the dashed line */
+.skill-cell.is-chosen { color: var(--ink); font-weight: 700; }
+.skill-cell.is-better { color: var(--good); }
+.skill-cell.is-worse { color: var(--bad); }
+.skill-cell i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .loadout-group-row td { background: var(--grid); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding-block: 4px; }
 .loadout-option { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .loadout-option img { width: 26px; height: 26px; border-radius: 4px; flex: none; }
@@ -2499,5 +2521,6 @@ boot();
 <script src="ehp.js?v=2026-12-27e"></script>
 <script src="champion-kits.js?v=2026-12-29a"></script>
 <script src="calculator.js?v=2026-12-29c"></script>
-<script src="loadouts.js?v=2026-12-29d"></script>
+<script src="skill-orders.js?v=2026-12-30a"></script>
+<script src="loadouts.js?v=2026-12-30a"></script>
 <script src="lane-counters.js?v=2026-12-29i"></script>
