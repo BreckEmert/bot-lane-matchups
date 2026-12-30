@@ -1,0 +1,14 @@
+{
+  "champion": "Leona",
+  "rows": {
+    "Q": { "type": "magic", "label": "Q bonus", "base": "10/35/60/85/110", "ap": 30 },
+    "H": { "type": "physical", "label": "Q attack", "rank": "Q", "attack": true, "crits": true, "ad": 100 },
+    "W": { "type": "magic", "base": "55/85/115/145/175", "ap": 40 },
+    "E": { "type": "magic", "base": "50/90/130/170/210", "ap": 40 },
+    "R": { "type": "magic", "base": "150/225/300", "ap": 80 }
+  },
+  "triggers": [{ "row": "H", "with": "Q" }],
+  "checked": ["{[by level 1-18: 32/39/46/53/60/67/74/81/88/95/102/109/116/123/130/137/144/151]}: Sunlight is consumed by allies only"],
+  "comboHint": "(Q is the attack, no A needed)",
+  "notes": "Sunlight only adds damage when an ally consumes it, so it is left out."
+}

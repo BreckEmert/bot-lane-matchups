@@ -1,0 +1,15 @@
+{
+  "champion": "Zac",
+  "rows": {
+    "Q": { "type": "magic", "base": "60/90/120/150/180", "ap": 30, "ownBonusHp": 3 },
+    "B": { "type": "magic", "label": "Q follow-up attack / collision", "rank": "Q", "base": "60/90/120/150/180", "ap": 30, "ownBonusHp": 3 },
+    "W": { "type": "magic", "base": "40/50/60/70/80", "targetMax": "4/5/6/7/8", "targetMaxPerAp": 3 },
+    "E": { "type": "magic", "base": "60/105/150/195/240", "ap": 80 },
+    "R": { "type": "magic", "base": "120/190/260", "ap": 40, "amp": { "by": "bounces", "each": 50, "less": 1 } }
+  },
+  "triggers": [{ "row": "B", "with": "A", "after": "Q" }],
+  "options": [{ "id": "bounces", "label": "R bounces that hit", "choices": [1, 2, 3, 4], "default": 4 }],
+  "checked": ["3: 0.03% per AP is 3% per 100 AP, and 3% bonus health"],
+  "comboHint": "(type A after Q for the second hit)",
+  "notes": "The A after Q adds the second Q hit on top of the basic attack (as if on the same target or after the collision)."
+}

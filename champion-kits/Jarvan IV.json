@@ -1,0 +1,13 @@
+{
+  "champion": "Jarvan IV",
+  "rows": {
+    "P": { "type": "physical", "label": "Martial Cadence", "rank": "level", "targetCurrent": 8 },
+    "Q": { "type": "physical", "base": "90/130/170/210/250", "bonusAd": 145 },
+    "E": { "type": "magic", "base": "80/120/160/200/240", "ap": 80 },
+    "R": { "type": "physical", "base": "200/325/450", "bonusAd": 180 }
+  },
+  "triggers": [{ "row": "P", "with": "A", "first": 1 }],
+  "buffs": [{ "label": "Q armor reduction", "from": "Q", "armorShred": "10/14/18/22/26" }],
+  "checked": ["8: tooltipcurrenthealthdamage 0.08"],
+  "notes": "The passive hits once per combo (cooldown of 3 to 6 s per target) on current health from the health setting. Not modelled: E's attack speed. W deals no damage."
+}

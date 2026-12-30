@@ -1,0 +1,15 @@
+{
+  "champion": "Yasuo",
+  "rows": {
+    "Q": { "type": "physical", "label": "Q attack", "attack": true, "crits": true, "ad": 100 },
+    "B": { "type": "physical", "label": "Q bonus damage", "rank": "Q", "base": "20/45/70/95/120" },
+    "E": { "type": "magic", "base": "70/85/100/115/130", "bonusAd": 20, "ap": 60, "amp": { "by": "sweepStacks", "each": 25 } },
+    "R": { "type": "physical", "base": "200/350/500", "bonusAd": 150 }
+  },
+  "triggers": [{ "row": "B", "with": "Q" }],
+  "attack": { "critChanceTimes": 2, "critDamageTimes": 0.95 },
+  "options": [{ "id": "sweepStacks", "label": "E stacks from earlier dashes", "choices": [0, 1, 2, 3, 4], "default": 0 }],
+  "checked": ["2: passive increases crit chance by 100%", "0.95: critdamagemod"],
+  "comboHint": "(Q is an attack)",
+  "notes": "E can only hit the same target once every 6 to 10 s: type it once. Not modelled: bonus AD from crit chance above 100%, R's armor penetration on crits."
+}

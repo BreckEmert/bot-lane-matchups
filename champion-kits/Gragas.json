@@ -1,0 +1,14 @@
+{
+  "champion": "Gragas",
+  "rows": {
+    "Q": { "type": "magic", "base": "80/120/160/200/240", "ap": 80, "amp": { "by": "cooked", "each": 50 } },
+    "K": { "type": "magic", "label": "W empowered attack", "rank": "W", "base": "20/50/80/110/140", "ap": 70, "targetMax": 7 },
+    "E": { "type": "magic", "base": "80/125/170/215/260", "ap": 60 },
+    "R": { "type": "magic", "base": "200/300/400", "ap": 80 }
+  },
+  "triggers": [{ "row": "K", "with": "A", "after": "W" }],
+  "options": [{ "id": "cooked", "label": "Q fully fermented (x1.5)", "toggle": true }],
+  "checked": ["1.5: fully fermented Q is +50%"],
+  "comboHint": "(A after W carries the empowered hit)",
+  "notes": "W's bonus lands on the next attack. Q is detonated early unless fermented."
+}

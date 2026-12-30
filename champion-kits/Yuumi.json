@@ -1,0 +1,17 @@
+{
+  "champion": "Yuumi",
+  "rows": {
+    "Q": { "type": "magic", "label": "Q (accelerated, attached)", "base": "80/135/190/245/300/355", "ap": 30, "unless": "detached" },
+    "U": { "type": "magic", "label": "Q (not attached)", "rank": "Q", "base": "60/95/130/165/200/235", "ap": 20 },
+    "W": { "type": "magic", "label": "You and Me!" },
+    "E": { "type": "magic", "label": "Zoomies" },
+    "R": { "type": "magic", "label": "R waves", "base": "75/125/175", "ap": 25, "amp": { "by": "waves", "each": 25, "less": 1 } }
+  },
+  "triggers": [{ "row": "U", "with": "Q", "if": "detached" }],
+  "checked": ["10/12/14/16/18/20: Best Friend on-hit for the ally, not modelled"],
+  "options": [
+    { "id": "detached", "label": "Q while not attached", "toggle": true },
+    { "id": "waves", "label": "R waves that hit", "choices": [1, 2, 3, 4, 5], "default": 5 }
+  ],
+  "notes": "Best Friend on-hit damage belongs to the ally and is left out."
+}

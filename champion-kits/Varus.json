@@ -1,0 +1,22 @@
+{
+  "champion": "Varus",
+  "rows": {
+    "Q": { "type": "physical", "base": "50/100/150/200/250", "bonusAd": 80, "amp": { "by": "charged", "each": 70 } },
+    "N": { "type": "magic", "label": "W active (missing health)", "rank": "W", "targetMissing": "6/7/8/9/10", "amp": { "by": "charged", "each": 70 } },
+    "B": { "type": "magic", "label": "Blighted Quiver on hit", "rank": "W", "base": "4/10/16/22/28", "ap": 30, "bonusAd": 20 },
+    "D": { "type": "magic", "label": "Blight detonation", "rank": "W", "targetMax": "2.5/3/3.5/4/4.5", "targetMaxPerAp": 1.4, "times": "blight" },
+    "G": { "type": "magic", "label": "Blight detonation (Q)", "rank": "W", "targetMax": "2.5/3/3.5/4/4.5", "targetMaxPerAp": 1.4, "times": "blight", "amp": { "by": "charged", "each": 70 } },
+    "E": { "type": "physical", "base": "60/90/120/150/180", "bonusAd": 90 },
+    "R": { "type": "magic", "base": "150/250/350", "ap": 100 }
+  },
+  "counters": { "blight": { "on": ["A", "R"], "gain": { "R": 3 }, "max": 3, "spentBy": ["Q", "E", "R"] } },
+  "triggers": [
+    { "row": "B", "with": "A" },
+    { "row": "G", "with": "Q" },
+    { "row": "D", "with": ["E", "R"] },
+    { "row": "N", "with": "Q", "after": "W" }
+  ],
+  "options": [{ "id": "charged", "label": "Q fully charged", "toggle": true, "default": true }],
+  "comboHint": "(W then Q adds the missing-health damage)",
+  "notes": "Blight from attacks and R is detonated by the next Q, E or R. R's three stacks are counted at once. The passive's takedown bonuses are left out."
+}

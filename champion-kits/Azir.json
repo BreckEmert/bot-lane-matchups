@@ -1,0 +1,15 @@
+{
+  "champion": "Azir",
+  "rows": {
+    "Q": { "type": "magic", "base": "75/95/115/135/155", "ap": "35/40/45/50/55" },
+    "W": { "type": "magic", "label": "Arise (summon)" },
+    "S": { "type": "magic", "label": "Sand Soldier stab", "rank": "W", "base": "50/65/80/95/110", "level": "0/0/0/0/0/0/0/0/0/8/16/24/32/40/48/56/64/72", "ap": "35/42.5/50/57.5/65", "attack": 0.67, "amp": { "by": "soldiers", "each": 25, "less": 1 } },
+    "E": { "type": "magic", "base": "70/110/150/190/230", "ap": 60 },
+    "R": { "type": "magic", "base": "200/400/600", "ap": 75 }
+  },
+  "checked": ["230/230/230/230/230/230/245/260/275/290/305/320/335/350/365/380/395/410: Sun Disc turret damage, not modelled"],
+  "swaps": [{ "from": "A", "to": "S", "if": "soldiers" }],
+  "options": [{ "id": "soldiers", "label": "Sand Soldiers stabbing per attack", "choices": [0, 1, 2, 3], "default": 1 }],
+  "comboHint": "(A = a soldier stab; set soldiers to 0 for Azir's own attacks)",
+  "notes": "Attacks become soldier stabs, with soldiers after the first at 25% each. Stabs apply on-hit at 67%. Soldiers are assumed up whatever the combo order, and only the attack target is hit. Not modelled: Sun Disc."
+}

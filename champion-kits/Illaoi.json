@@ -1,0 +1,16 @@
+{
+  "champion": "Illaoi",
+  "rows": {
+    "Q": { "type": "physical", "label": "Q slam", "level": "9 to 180", "ad": 110, "ap": 40 },
+    "W": { "type": "physical", "label": "W attack", "attack": true, "crits": true, "ad": 100, "targetMax": "3/3.5/4/4.5/5", "targetMaxPerAd": 3.5 },
+    "T": { "type": "physical", "label": "Tentacle slams on W", "rank": "level", "level": "9 to 180", "ad": 110, "ap": 40, "if": "tentacles", "amp": { "by": "tentacles", "each": 50, "less": 1 } },
+    "E": { "type": "magic", "label": "Test of Spirit" },
+    "R": { "type": "physical", "base": "150/250/350", "bonusAd": 50 }
+  },
+  "triggers": [{ "row": "T", "with": "W" }],
+  "buffs": [{ "label": "Q passive: slam damage", "from": "start", "rank": "Q", "damage": "10/15/20/25/30", "only": ["Q", "T"] }],
+  "options": [{ "id": "tentacles", "label": "Tentacles slamming on W", "choices": [0, 1, 2], "default": 1 }],
+  "checked": ["20: minimum W health damage, not modelled", "300: monster cap, not modelled", "1: (1 + 0.1) is the rank 1 Q passive, applied by the buff"],
+  "comboHint": "(W is the attack, no A needed)",
+  "notes": "Q is one slam; W adds slams from nearby tentacles (the second at 50%). Not modelled: E's echo of damage done to the spirit, and the spirit's automatic slams."
+}

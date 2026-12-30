@@ -1,0 +1,42 @@
+{
+  "champion": "Gwen",
+  "rows": {
+    "P": { "type": "magic", "label": "A Thousand Cuts", "rank": "level", "targetMax": 1, "targetMaxPerAp": 0.6 },
+    "Q": { "type": "magic", "label": "Q first + final snip (magic half)", "base": "35/49.5/64/78.5/93", "ap": 20 },
+    "T": { "type": "true", "label": "Q first + final snip (true half)", "rank": "Q", "base": "35/49.5/64/78.5/93", "ap": 20 },
+    "M": { "type": "magic", "label": "Q extra snips (magic half)", "rank": "Q", "base": "5/7/9/11/13", "ap": 2.5, "times": "stacks" },
+    "N": { "type": "true", "label": "Q extra snips (true half)", "rank": "Q", "base": "5/7/9/11/13", "ap": 2.5, "times": "stacks" },
+    "U": { "type": "magic", "label": "A Thousand Cuts (2 snips)", "rank": "level", "targetMax": 1, "targetMaxPerAp": 0.6, "times": 2 },
+    "V": { "type": "magic", "label": "A Thousand Cuts (extra snips)", "rank": "level", "targetMax": 1, "targetMaxPerAp": 0.6, "times": "stacks" },
+    "H": { "type": "magic", "label": "E on-hit", "rank": "E", "base": 15, "ap": 20 },
+    "R": { "type": "magic", "label": "R first needle", "base": "30/50/70", "ap": 10 },
+    "Y": { "type": "magic", "label": "R second cast (3 needles)", "rank": "R", "base": "90/150/210", "ap": 30 },
+    "Z": { "type": "magic", "label": "R third cast (5 needles)", "rank": "R", "base": "150/250/350", "ap": 50 },
+    "J": { "type": "magic", "label": "A Thousand Cuts (other 2 needles)", "rank": "level", "targetMax": 1, "targetMaxPerAp": 0.6, "times": 2 },
+    "L": { "type": "magic", "label": "A Thousand Cuts (other 4 needles)", "rank": "level", "targetMax": 1, "targetMaxPerAp": 0.6, "times": 4 }
+  },
+  "recasts": { "R": ["R", "Y", "Z"] },
+  "counters": { "stacks": { "on": ["A"], "spentBy": ["Q"], "start": "stackStart", "max": 4 } },
+  "triggers": [
+    { "row": "P", "with": "A" },
+    { "row": "H", "with": "A", "after": "E", "uses": "all" },
+    { "row": "T", "with": "Q" },
+    { "row": "M", "with": "Q" },
+    { "row": "N", "with": "Q" },
+    { "row": "U", "with": "Q" },
+    { "row": "V", "with": "Q" },
+    { "row": "P", "with": "R" },
+    { "row": "J", "with": "Y" },
+    { "row": "L", "with": "Z" }
+  ],
+  "usefulCasts": ["E"],
+  "checked": [
+    "60/85/110/135/160 + 35% AP: the final snip and first mini snip are summed, then split half magic and half true (35/49.5/64/78.5/93)",
+    "10/14/18/22/26 + 5% AP: each extra mini snip is split the same way (5/7/9/11/13, 2.5% AP)",
+    "(30/50/70 + 10% AP) x 3: 90/150/210 + 30% AP",
+    "(30/50/70 + 10% AP) x 5: 150/250/350 + 50% AP"
+  ],
+  "options": [{ "id": "stackStart", "label": "Q stacks at combo start", "choices": [0, 1, 2, 3, 4], "default": 0 }],
+  "comboHint": "(R up to three times: 1, 3, then 5 needles)",
+  "notes": "Every Q snip hits with its center (half true damage, applies A Thousand Cuts). E's on-hit stays on for all later attacks."
+}

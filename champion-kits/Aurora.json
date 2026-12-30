@@ -1,0 +1,16 @@
+{
+  "champion": "Aurora",
+  "rows": {
+    "Q": { "type": "magic", "label": "Q out", "base": "45/70/95/120/145", "ap": 40 },
+    "K": { "type": "magic", "label": "Q return", "rank": "Q", "base": "45/70/95/120/145", "ap": 40, "missingAmp": { "max": 50 } },
+    "E": { "type": "magic", "base": "80/120/160/200/240", "ap": 70 },
+    "R": { "type": "magic", "base": "175/275/375", "ap": 70 },
+    "P": { "type": "magic", "label": "Passive (3rd hit)", "rank": "level", "targetMax": 1, "targetMaxPerAp": 2.7 }
+  },
+  "recasts": { "Q": ["Q", "K"] },
+  "triggers": [{ "row": "P", "with": ["A", "Q", "E", "R"], "every": 3, "head": "spiritStacks" }],
+  "options": [{ "id": "spiritStacks", "label": "Passive hits already on target", "choices": [0, 1, 2], "default": 0 }],
+  "checked": ["50: the return deals up to x1.5 based on missing health", "70/105/140/175/210: auroraqreturnmissile is an unused duplicate"],
+  "comboHint": "(press Q twice for the return)",
+  "notes": "The return is assumed to scale linearly with missing health up to x1.5 at 100% missing. Every third attack or damaging ability procs the passive. Missing health is the fixed setting, not updated during the combo."
+}

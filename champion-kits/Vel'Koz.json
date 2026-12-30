@@ -1,0 +1,22 @@
+{
+  "champion": "Vel'Koz",
+  "rows": {
+    "Q": { "type": "magic", "base": "80/120/160/200/240", "ap": 90 },
+    "W": { "type": "magic", "label": "W rift", "base": "30/50/70/90/110", "ap": 20 },
+    "X": { "type": "magic", "label": "W eruption", "rank": "W", "base": "45/75/105/135/165", "ap": 25 },
+    "E": { "type": "magic", "base": "70/100/130/160/190", "ap": 30 },
+    "R": { "type": "magic", "label": "Life Form Disintegration Ray" },
+    "M": { "type": "magic", "label": "R beam", "rank": "R", "base": "450/700/950", "ap": 125 },
+    "T": { "type": "true", "label": "R beam (researched)", "rank": "R", "base": "450/700/950", "ap": 125 },
+    "P": { "type": "true", "label": "Deconstruction", "rank": "level", "level": "35 to 205", "ap": 65 }
+  },
+  "counters": { "researched": { "on": ["Q", "W", "E"], "start": -2, "max": 1 } },
+  "triggers": [
+    { "row": "X", "with": "W" },
+    { "row": "M", "with": "R", "unless": "researched" },
+    { "row": "T", "with": "R", "if": "researched" },
+    { "row": "P", "with": ["Q", "W", "E"], "every": 3 },
+    { "row": "P", "with": "R" }
+  ],
+  "notes": "Every third Q, W or E procs the passive, and R's beam procs it once more. R is true damage only if the passive already proced before it. W counts as one stack."
+}

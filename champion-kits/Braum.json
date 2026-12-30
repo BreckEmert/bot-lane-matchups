@@ -1,0 +1,19 @@
+{
+  "champion": "Braum",
+  "rows": {
+    "P": { "type": "magic", "label": "Concussive Blows (4th stack)", "rank": "level", "level": "26/36/46/56/66/76/86/96/106/116/126/136/146/156/166/176/186/196", "unless": "stunned" },
+    "B": { "type": "magic", "label": "Passive bonus on a stunned target", "rank": "level", "level": "26/36/46/56/66/76/86/96/106/116/126/136/146/156/166/176/186/196", "times": 0.4, "if": "stunned" },
+    "Q": { "type": "magic", "base": "75/120/165/210/255", "ownMax": 2.5 },
+    "R": { "type": "magic", "base": "150/250/350", "ap": 60 }
+  },
+  "triggers": [
+    { "row": "P", "with": ["A", "Q"], "every": 4, "head": "stacks", "first": 4 },
+    { "row": "B", "with": "A" }
+  ],
+  "options": [
+    { "id": "stacks", "label": "Passive stacks already on target", "choices": [0, 1, 2, 3], "default": 0 },
+    { "id": "stunned", "label": "Target already proc'd (attacks deal +40% of passive)", "toggle": true }
+  ],
+  "checked": ["0.4: a proc'd target takes 40% of the passive damage from each attack"],
+  "notes": "The passive procs once per combo, on the 4th attack or Q (allies' attacks are not counted). The bonus on later attacks only applies with the switch on, not after an in-combo proc. W and E deal no damage."
+}

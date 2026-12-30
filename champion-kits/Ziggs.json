@@ -1,0 +1,17 @@
+{
+  "champion": "Ziggs",
+  "rows": {
+    "P": { "type": "magic", "label": "Short Fuse", "rank": "level", "level": "20/24/28/32/36/40/48/56/64/72/80/88/100/112/124/136/148/160", "ap": 50 },
+    "Q": { "type": "magic", "base": "80/130/180/230/280", "ap": "60/65/70/75/80" },
+    "W": { "type": "magic", "base": "70/115/160/205/250", "ap": 50 },
+    "E": { "type": "magic", "base": "30/70/110/150/190", "ap": "25/30/35/40/45", "amp": { "by": "mines", "each": 40, "less": 1 } },
+    "R": { "type": "magic", "base": "300/500/700", "ap": 100, "amp": { "by": "ultEdge", "each": -35 } }
+  },
+  "triggers": [{ "row": "P", "with": "A", "first": 1 }],
+  "options": [
+    { "id": "mines", "label": "E mines that hit", "choices": [1, 2, 3, 4, 5], "default": 2 },
+    { "id": "ultEdge", "label": "R hits with the edge", "toggle": true }
+  ],
+  "checked": ["-35: the edge does 0.65 of the centre"],
+  "notes": "Short Fuse is ready for the first attack only (cooldown reduction from abilities is not tracked)."
+}

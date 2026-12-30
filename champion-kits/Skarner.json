@@ -1,0 +1,25 @@
+{
+  "champion": "Skarner",
+  "rows": {
+    "P": { "type": "magic", "label": "Quaking (3 stacks), full duration", "rank": "level", "targetMax": "5 to 9" },
+    "J": { "type": "physical", "label": "Q pick up", "rank": "Q" },
+    "T": { "type": "physical", "label": "Upheaval throw", "rank": "Q", "base": "10/20/30/40/50", "bonusAd": 90, "ownBonusHp": 3, "targetMax": 11 },
+    "X": { "type": "physical", "label": "Shattered Earth attack", "rank": "Q", "base": "10/20/30/40/50", "bonusAd": 90, "ownBonusHp": 3 },
+    "Y": { "type": "physical", "label": "Third Q attack (max health)", "rank": "Q", "targetMax": 11 },
+    "W": { "type": "magic", "base": "50/70/90/110/130", "ap": 80 },
+    "E": { "type": "physical", "label": "E wall slam", "base": "30/60/90/120/150", "bonusAd": 120, "ownMax": 6, "if": "wall" },
+    "R": { "type": "magic", "base": "150/250/350", "ap": 100 }
+  },
+  "recasts": { "Q": ["J", "T"] },
+  "triggers": [
+    { "row": "X", "with": "A", "after": "J", "uses": 3 },
+    { "row": "Y", "with": "A", "after": "J", "uses": 3, "every": 3 },
+    { "row": "P", "with": ["A", "T", "R"], "every": 3, "head": "quaking", "first": 3 }
+  ],
+  "options": [
+    { "id": "wall", "label": "E slams into a wall", "toggle": true, "default": true },
+    { "id": "quaking", "label": "Quaking stacks already on target", "choices": [0, 1, 2], "default": 0 }
+  ],
+  "comboHint": "(Q AAA for the empowered attacks, or Q Q to throw the boulder)",
+  "notes": "The max-health hit lands on the combo's third attack, which is wrong if attacks came before Q. Quaking procs once. R does not auto-throw the boulder."
+}

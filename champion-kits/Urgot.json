@@ -1,0 +1,16 @@
+{
+  "champion": "Urgot",
+  "rows": {
+    "P": { "type": "physical", "label": "Leg cannons", "rank": "level", "ad": "40/40/40/40/40/52/52/52/64/64/76/76/88/88/100/100/100/100", "targetMax": "2/2/2/2/2/3/3/3/4/4/5/5/6/6/6/6/6/6", "times": "legs" },
+    "Q": { "type": "physical", "base": "25/70/115/160/205", "ad": 70 },
+    "W": { "type": "physical", "label": "W shots", "base": 12, "ad": "20/23.5/27/30.5/34", "times": "shots" },
+    "E": { "type": "physical", "base": "90/120/150/180/210", "bonusAd": 100 },
+    "R": { "type": "physical", "base": "100/225/350", "bonusAd": 50 }
+  },
+  "triggers": [{ "row": "P", "with": ["A", "W"], "first": 1 }],
+  "options": [
+    { "id": "shots", "label": "W shots (3 per second)", "min": 1, "max": 30, "tickStep": 1, "default": 9 },
+    { "id": "legs", "label": "Different leg cannons fired", "choices": [0, 1, 2, 3, 4, 5, 6], "default": 1 }
+  ],
+  "notes": "Leg cannons fire on the first attack or W, once per leg chosen. W's half-strength on-hit item effects are not modelled. R's execute is not modelled."
+}

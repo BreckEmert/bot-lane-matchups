@@ -1,0 +1,22 @@
+{
+  "champion": "Yone",
+  "rows": {
+    "Q": { "type": "physical", "attack": true, "crits": true, "base": "25/50/75/100/125", "ad": 105 },
+    "W": { "type": "physical", "label": "W physical", "base": "5/10/15/20/25", "targetMax": "4/4.5/5/5.5/6" },
+    "V": { "type": "magic", "label": "W magic", "rank": "W", "base": "5/10/15/20/25", "targetMax": "4/4.5/5/5.5/6" },
+    "R": { "type": "physical", "label": "R physical", "base": "100/200/300", "bonusAd": 40 },
+    "M": { "type": "magic", "label": "R magic", "rank": "R", "base": "100/200/300", "bonusAd": 40 }
+  },
+  "triggers": [
+    { "row": "V", "with": "W" },
+    { "row": "M", "with": "R" }
+  ],
+  "buffs": [{ "label": "E repeats damage", "from": "E", "damage": "25/27.5/30/32.5/35" }],
+  "attack": { "magicPercent": 25, "critChanceTimes": 2, "critDamageTimes": 0.95 },
+  "checked": [
+    "100/200/300: half of R's 200/400/600",
+    "40: half of R's 80% bonus AD"
+  ],
+  "comboHint": "(Q is an attack, no A needed)",
+  "notes": "Every second attack being half magic is averaged to 25% magic on each. E's repeat is applied as a bonus on each hit after E. The bonus AD from crit chance above 100% is not modelled."
+}

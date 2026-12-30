@@ -1,0 +1,15 @@
+{
+  "champion": "Teemo",
+  "rows": {
+    "Q": { "type": "magic", "base": "80/125/170/215/260", "ap": 70 },
+    "B": { "type": "magic", "label": "Toxic Shot on hit", "rank": "E", "base": "9/23/37/51/65", "ap": 30, "bonusAd": 5 },
+    "P": { "type": "magic", "label": "Toxic Shot poison, 4 s", "rank": "E", "base": "6/12/18/24/30", "ap": 10, "bonusAd": 2.5, "times": 4 },
+    "R": { "type": "magic", "label": "Mushroom", "base": "200/325/450", "ap": 50 }
+  },
+  "triggers": [
+    { "row": "B", "with": "A" },
+    { "row": "P", "at": "end", "needs": "A" }
+  ],
+  "checked": ["4: the poison ticks for 4 seconds"],
+  "notes": "The poison lands once for its full 4 s (refreshes are not counted). Each R is one mushroom. W and the passive deal no damage."
+}

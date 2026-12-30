@@ -1,0 +1,29 @@
+{
+  "champion": "Shaco",
+  "rows": {
+    "P": { "type": "physical", "label": "Backstab attack bonus", "rank": "level", "level": "20 to 35", "bonusAd": 20, "crits": true, "if": "behind" },
+    "S": { "type": "magic", "label": "Backstab shiv bonus", "rank": "level", "level": "15 to 30", "bonusAd": 10, "ap": 10, "if": "behind", "amp": { "by": "execute", "each": 50 } },
+    "H": { "type": "physical", "label": "Deceive attack bonus", "rank": "Q", "base": "25/35/45/55/65", "bonusAd": 60, "crits": true },
+    "B": { "type": "physical", "label": "Deceive backstab crit (160%)", "rank": "Q", "ad": 60, "if": "behind" },
+    "Q": { "type": "physical", "label": "Q Deceive" },
+    "W": { "type": "magic", "label": "Box shots", "base": "25/40/55/70/85", "ap": 15, "times": "boxShots" },
+    "E": { "type": "magic", "base": "70/95/120/145/170", "bonusAd": 80, "ap": 60, "amp": { "by": "execute", "each": 50 } },
+    "R": { "type": "magic", "label": "Clone explosion", "base": "150/225/300", "ap": 70 },
+    "M": { "type": "magic", "label": "Mini box shots", "rank": "R", "base": "25/50/75", "ap": 15, "times": "miniShots" }
+  },
+  "triggers": [
+    { "row": "P", "with": "A" },
+    { "row": "H", "with": "A", "after": "Q" },
+    { "row": "B", "with": "A", "after": "Q" },
+    { "row": "S", "with": "E" },
+    { "row": "M", "with": "R" }
+  ],
+  "options": [
+    { "id": "behind", "label": "Striking from behind", "toggle": true, "default": true },
+    { "id": "execute", "label": "Target below 30% health", "toggle": true },
+    { "id": "boxShots", "label": "Box shots that hit", "choices": [0, 2, 4, 6, 8, 10], "default": 6 },
+    { "id": "miniShots", "label": "Mini box shots that hit", "choices": [0, 3, 6, 9, 12], "default": 3 }
+  ],
+  "checked": ["{10/15/20/25/30 + 10% AP} and {10/20/30 + 10% AP}: box damage when hitting several targets"],
+  "notes": "Box shot counts are settings. Not modelled: the clone's own attacks, random crits on the Deceive backstab beyond its 160%."
+}

@@ -1,0 +1,39 @@
+{
+  "champion": "Naafiri",
+  "rows": {
+    "P": { "type": "physical", "label": "Packmate attacks", "rank": "level", "level": "10 to 20", "bonusAd": 4, "times": "packHits" },
+    "Q": { "type": "physical", "base": "35/40/45/50/55", "bonusAd": 20 },
+    "B": { "type": "physical", "label": "Q bleed", "rank": "Q", "base": "35/60/85/110/135", "bonusAd": 80 },
+    "K": { "type": "physical", "label": "Q recast", "rank": "Q", "base": "30/42.5/55/67.5/80", "missingAmp": { "max": 100 } },
+    "L": { "type": "physical", "label": "Q recast AD part", "rank": "Q", "bonusAd": 40, "missingAmp": { "max": 250 } },
+    "E": { "type": "physical", "label": "E dash", "base": "15/25/35/45/55", "bonusAd": 40 },
+    "F": { "type": "physical", "label": "E blades", "rank": "E", "base": "60/85/110/135/160", "bonusAd": 80 },
+    "R": { "type": "physical", "base": "125/200/275", "bonusAd": 100 },
+    "S": { "type": "physical", "label": "R packmates", "rank": "R", "base": "12.5/20/27.5", "bonusAd": 10, "times": "packmates" }
+  },
+  "recasts": { "Q": ["Q", "K"] },
+  "triggers": [
+    { "row": "B", "with": "Q", "first": 1 },
+    { "row": "L", "with": "K" },
+    { "row": "F", "with": "E" },
+    { "row": "S", "with": "R" },
+    { "row": "P", "at": "end" }
+  ],
+  "buffs": [
+    { "label": "W attack damage", "from": "W", "bonusAd": { "ad": 22 } },
+    { "label": "Packmate frenzy", "from": "ability", "damage": 30, "only": ["P"] }
+  ],
+  "options": [
+    { "id": "packHits", "label": "Packmate attacks landed (all dogs)", "min": 0, "max": 20, "tickStep": 1, "default": 6 },
+    { "id": "packmates", "label": "Packmates joining R", "choices": [0, 1, 2, 3, 4, 5, 6, 7], "default": 3 }
+  ],
+  "checked": [
+    "250: recast AD part goes from 40% to 70% x 2 = 140% bonus AD",
+    "100: recast flat part doubles at full missing health",
+    "12.5/20/27.5: each packmate does 0.1 of R",
+    "10: 0.1 of R's 100% bonus AD",
+    "30/42.5/55/67.5/80: flat part of the recast"
+  ],
+  "comboHint": "(press Q twice for the recast)",
+  "notes": "Q's full bleed lands with the first cast. The recast scales linearly with the fixed missing-health setting. Packmate attacks are counted once at the end. R's armor shred is left out."
+}

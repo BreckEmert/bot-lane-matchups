@@ -1,0 +1,26 @@
+{
+  "champion": "Gnar",
+  "rows": {
+    "Q": { "type": "physical", "label": "Boomerang", "base": "5/45/85/125/165", "ad": 135 },
+    "M": { "type": "physical", "label": "Mega boulder", "rank": "Q", "base": "45/90/135/180/225", "ad": 150 },
+    "P": { "type": "magic", "label": "Hyper (3rd hit)", "rank": "W", "base": "0/10/20/30/40", "ap": 100, "targetMax": "6/8/10/12/14", "unless": "mega" },
+    "W": { "type": "physical", "label": "Wallop (Mega)", "base": "45/75/105/135/165", "ad": 100, "if": "mega" },
+    "E": { "type": "physical", "label": "Hop bounce", "base": "50/85/120/155/190", "ownMax": 6 },
+    "N": { "type": "physical", "label": "Crunch", "rank": "E", "base": "80/115/150/185/220", "ownMax": 6 },
+    "R": { "type": "physical", "label": "GNAR!", "base": "200/300/400", "ap": 100, "bonusAd": 50, "amp": { "by": "wall", "each": 50 }, "if": "mega" }
+  },
+  "swaps": [
+    { "from": "Q", "to": "M", "if": "mega" },
+    { "from": "E", "to": "N", "if": "mega" }
+  ],
+  "triggers": [{ "row": "P", "with": ["A", "Q", "E"], "every": 3, "head": "stacks" }],
+  "buffs": [{ "label": "Mega Gnar AD", "from": "start", "if": "mega", "bonusAd": "6 to 48.5" }],
+  "options": [
+    { "id": "mega", "label": "Mega Gnar", "toggle": true },
+    { "id": "stacks", "label": "Hyper hits already on target (Mini)", "choices": [0, 1, 2], "default": 0 },
+    { "id": "wall", "label": "R hits a wall", "toggle": true, "default": true }
+  ],
+  "checked": ["50: a wall hit does x1.5 (rwallhitdamagemultiplier 150)"],
+  "comboHint": "(Mega switch changes Q, E and enables W and R; one form per combo)",
+  "notes": "One form for the whole combo; transforming mid-combo is not modelled. Mini W is the passive every third hit; R only deals damage as Mega. Mega's bonus health is not added to E."
+}

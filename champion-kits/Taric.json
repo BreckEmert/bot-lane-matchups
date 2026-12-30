@@ -1,0 +1,11 @@
+{
+  "champion": "Taric",
+  "rows": {
+    "P": { "type": "magic", "label": "Bravado attack", "rank": "level", "level": "25 to 93", "ownBonusArmor": 15 },
+    "E": { "type": "magic", "base": "90/130/170/210/250", "ap": 50, "ownBonusArmor": 50 }
+  },
+  "triggers": [{ "row": "P", "with": "A", "after": "ability", "uses": 2 }],
+  "buffs": [{ "label": "Bastion", "from": "start", "rank": "W", "bonusArmor": { "ownArmor": "6/7/8/9/10" } }],
+  "usefulCasts": ["Q", "W", "R"],
+  "notes": "Each ability empowers the next 2 attacks. Q, W and R deal no damage."
+}

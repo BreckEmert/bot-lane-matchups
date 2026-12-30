@@ -1,0 +1,26 @@
+{
+  "champion": "Briar",
+  "rows": {
+    "P": { "type": "physical", "label": "Passive bleed, full 5 s", "rank": "level", "level": "10 to 50", "bonusAd": 50, "amp": { "by": "bleed", "each": 25, "less": 1 }, "if": "bleed" },
+    "Q": { "type": "physical", "base": "60/85/110/135/160", "ap": 60, "bonusAd": 60 },
+    "W": { "type": "physical", "label": "W Blood Frenzy" },
+    "B": { "type": "physical", "label": "W recast bite", "rank": "W", "attack": true, "base": "5/20/35/50/65", "ad": 105, "targetMissing": 9, "targetMissingPerBonusAd": 2.5 },
+    "E": { "type": "magic", "label": "E scream (full charge)", "base": "80/115/150/185/220", "bonusAd": 100, "ap": 100 },
+    "V": { "type": "magic", "label": "E wall slam", "rank": "E", "base": "120/185/250/315/380", "bonusAd": 200, "ap": 240 },
+    "R": { "type": "magic", "base": "150/250/350", "ap": 130 }
+  },
+  "recasts": { "W": ["W", "B"] },
+  "counters": { "bleed": { "on": ["A", "Q", "B", "E", "R"], "start": "bleedStart", "max": 5 } },
+  "triggers": [
+    { "row": "V", "with": "E", "if": "wall" },
+    { "row": "P", "at": "end" }
+  ],
+  "buffs": [{ "label": "Q shred", "from": "Q", "rank": "Q", "armorShred": "10/12.5/15/17.5/20", "mrShred": "10/12.5/15/17.5/20" }],
+  "options": [
+    { "id": "wall", "label": "E knocks into a wall", "toggle": true },
+    { "id": "bleedStart", "label": "Bleed stacks at combo start", "choices": [0, 1, 2, 3, 4, 5], "default": 0 }
+  ],
+  "checked": ["10 to 50: the bleed formula is ([2 to 10] + 10% bonus AD) x 5", "x (5 x 2): each bleed stack after the first adds 25%, so 5 stacks = x2", "60/70/80/90/100% AD: the frenzy splash hits only other enemies"],
+  "comboHint": "(W twice: frenzy, then the bite; the bite is the attack)",
+  "notes": "The bleed lands once at the end at its final stacks, for the full 5 s. E is fully charged. Frenzy attack speed and its splash (other enemies only) are left out."
+}

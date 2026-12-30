@@ -1,0 +1,23 @@
+{
+  "champion": "Akshan",
+  "rows": {
+    "P": { "type": "magic", "label": "Passive (every 3rd hit)", "rank": "level","level": "15/15/15/15/15/40/40/40/40/40/80/80/80/80/80/150/150/150", "ap": 60 },
+    "S": { "type": "physical", "label": "Second shot", "rank": "level", "ad": 50, "crits": true },
+    "Q": { "type": "physical", "label": "Q boomerang", "base": "45/75/105/135/165", "bonusAd": 70, "times": "qHits" },
+    "E": { "type": "physical", "label": "E swing shots", "base": "12/21/30/39/48", "ad": 25, "attackSpeed": "3.6/6.3/9/11.7/14.4", "crits": 0.5, "times": "eShots" },
+    "R": { "type": "physical", "label": "R bullets", "base": "25/35/45", "ad": 15, "crits": 0.3, "missingAmp": { "max": 200, "fullAt": 100 }, "times": "rBullets" }
+  },
+  "triggers": [
+    { "row": "S", "with": "A", "if": "secondShot" },
+    { "row": "P", "with": ["A", "Q", "E", "R"], "every": 3, "head": "passiveStacks" }
+  ],
+  "options": [
+    { "id": "secondShot", "label": "Fire the second shot", "toggle": true, "default": true },
+    { "id": "passiveStacks", "label": "Passive hits already stacked", "choices": [0, 1, 2], "default": 0 },
+    { "id": "qHits", "label": "Q hits (out and back)", "choices": [1, 2], "default": 2 },
+    { "id": "eShots", "label": "E shots that hit", "min": 1, "max": 12, "tickStep": 1, "default": 5 },
+    { "id": "rBullets", "label": "R bullets (max 5/6/7 by rank)", "choices": [1, 2, 3, 4, 5, 6, 7], "default": 6 }
+  ],
+  "checked": ["3.6/6.3/9/11.7/14.4: 30% of E's base per 100% bonus attack speed", "30: E's x1.3 per 100% bonus attack speed is applied to the base damage only", "0.5: E shots crit at half the bonus (crits 0.5)"],
+  "notes": "The passive's 3-hit proc counts each attack, Q, E or R once (in game the second shot and each E shot also stack it). E's attack speed scaling covers the base damage only, not the AD part. R's missing-health bonus uses the target's health slider for every bullet. On-hit effects and shield are left out."
+}

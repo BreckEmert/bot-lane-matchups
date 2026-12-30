@@ -1,0 +1,17 @@
+{
+  "champion": "Wukong",
+  "rows": {
+    "B": { "type": "physical", "label": "Q attack bonus", "rank": "Q", "base": "20/45/70/95/120", "bonusAd": 50 },
+    "E": { "type": "magic", "base": "80/120/160/200/240", "ap": 100 },
+    "R": { "type": "physical", "base": 0, "ad": 137.5, "targetMax": "4/6/8", "times": 2 }
+  },
+  "triggers": [{ "row": "B", "with": "A", "after": "Q" }],
+  "buffs": [
+    { "label": "Q armor shred", "from": "Q", "armorShred": "10/15/20/25/30" },
+    { "label": "Clone mimics R", "from": "W", "if": "clone", "damage": "35/40/45/50/55", "only": ["R"] }
+  ],
+  "options": [{ "id": "clone", "label": "W clone joins R", "toggle": true, "default": true }],
+  "checked": ["4/6/8: 0.04/0.06/0.08 max health, twice (times 2)", "0: no flat damage"],
+  "comboHint": "(type QA for Q; each R press is one spin)",
+  "notes": "The clone is only counted through its copy of R (after a W); its basic attacks are left out. The passive is armor only."
+}

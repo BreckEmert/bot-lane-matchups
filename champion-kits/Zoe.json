@@ -1,0 +1,22 @@
+{
+  "champion": "Zoe",
+  "rows": {
+    "P": { "type": "magic", "label": "More Sparkles attack", "rank": "level", "level": "16/20/24/28/32/36/42/48/54/60/66/74/82/90/100/110/120/130", "ap": 20 },
+    "Q": { "type": "magic", "base": "50/80/110/140/170", "level": "2/4/6/8/10/12/14/16/18/21/24/27/30/34/38/42/46/50", "ap": 60, "amp": { "by": "longQ", "each": 150 } },
+    "W": { "type": "magic", "label": "W three missiles", "base": "15/25/35/45/55", "ap": 10, "times": 3 },
+    "E": { "type": "magic", "base": "70/110/150/190/230", "ap": 45 },
+    "T": { "type": "true", "label": "Sleep wake-up bonus (full)", "rank": "E", "base": "70/110/150/190/230", "ap": 45 }
+  },
+  "triggers": [
+    { "row": "P", "with": "A", "after": "ability" },
+    { "row": "T", "with": ["A", "Q", "W"], "after": "E" }
+  ],
+  "buffs": [{ "label": "E magic resist reduction", "from": "E", "mrShred": 30 }],
+  "usefulCasts": ["R"],
+  "options": [{ "id": "longQ", "label": "Q at full distance (x2.5)", "toggle": true, "default": true }],
+  "checked": [
+    "150: full distance is x2.5"
+  ],
+  "comboHint": "(EQ: the hit after E wakes the target)",
+  "notes": "The wake-up true damage is taken at its cap. Spell shards and missile-applied sparkles are left out."
+}

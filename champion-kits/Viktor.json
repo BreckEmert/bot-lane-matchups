@@ -1,0 +1,23 @@
+{
+  "champion": "Viktor",
+  "rows": {
+    "Q": { "type": "magic", "base": "60/75/90/105/120", "ap": 40 },
+    "B": { "type": "magic", "label": "Q empowered attack", "rank": "Q", "attack": true, "base": "20/45/70/95/120", "ap": 50, "ad": 100 },
+    "E": { "type": "magic", "base": "70/110/150/190/230", "ap": 50 },
+    "F": { "type": "magic", "label": "E aftershock", "rank": "E", "base": "20/50/80/110/140", "ap": 80 },
+    "R": { "type": "magic", "label": "R burst", "base": "100/175/250", "ap": 60 },
+    "S": { "type": "magic", "label": "R storm seconds", "rank": "R", "base": "65/105/145", "ap": 35, "times": "stormSeconds" }
+  },
+  "triggers": [
+    { "row": "B", "with": "Q" },
+    { "row": "F", "with": "E", "if": "eUpgrade" },
+    { "row": "S", "with": "R" }
+  ],
+  "options": [
+    { "id": "eUpgrade", "label": "E upgraded", "toggle": true, "default": true },
+    { "id": "stormSeconds", "label": "Seconds in R storm", "choices": [1, 2, 3, 4, 5, 6], "default": 4 }
+  ],
+  "checked": ["400: the {40cdc0c2} entry is not part of the kit"],
+  "comboHint": "(Q includes its empowered attack, don't type A for it)",
+  "notes": "The empowered attack lands with Q. Upgrades to Q, W and R add no damage."
+}

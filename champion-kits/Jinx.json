@@ -1,0 +1,12 @@
+{
+  "champion": "Jinx",
+  "rows": {
+    "W": { "type": "physical", "base": "10/60/110/160/210", "ad": 140 },
+    "E": { "type": "magic", "base": "90/140/190/240/290", "ap": 100 },
+    "R": { "type": "physical", "label": "R, full travel", "base": "200/350/500", "bonusAd": 120, "targetMissing": "25/30/35" }
+  },
+  "buffs": [{ "label": "Fishbones attacks", "from": "start", "if": "rocket", "attackDamage": 10 }],
+  "options": [{ "id": "rocket", "label": "Attacking with rockets (110% AD)", "toggle": true, "default": true }],
+  "checked": ["10: rocket attacks deal 110% AD"],
+  "notes": "R assumes a full second of travel on the main target. The weapon is one switch for the whole combo (Q deals no damage itself). Attack speed effects are not modelled."
+}

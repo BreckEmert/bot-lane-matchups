@@ -1,0 +1,22 @@
+{
+  "champion": "Yorick",
+  "rows": {
+    "Q": { "type": "physical", "label": "Q attack", "attack": true, "base": "30/50/70/90/110", "ad": 150 },
+    "E": { "type": "magic", "targetMax": "6/6.5/7/7.5/8", "targetMaxPerAp": 3 },
+    "R": { "type": "magic", "label": "Maiden attacks", "base": "50/75/100", "bonusAd": 30, "times": "maidenHits" },
+    "M": { "type": "magic", "label": "Maiden mark proc", "rank": "R", "targetMax": "2/2.5/3" },
+    "V": { "type": "physical", "label": "Mist Walker attacks", "rank": "level", "level": "15 to 100", "bonusAd": 20, "times": "walkerHits" }
+  },
+  "triggers": [
+    { "row": "M", "with": ["A", "Q", "E"], "after": "R", "uses": "all" },
+    { "row": "V", "at": "end" }
+  ],
+  "buffs": [{ "label": "E armor shred", "from": "E", "armorShred": "13/16/19/22/25" }],
+  "options": [
+    { "id": "walkerHits", "label": "Mist Walker hits in total", "min": 0, "max": 30, "tickStep": 1, "default": 4 },
+    { "id": "maidenHits", "label": "Maiden of the Mist attacks", "min": 0, "max": 20, "tickStep": 1, "default": 3 }
+  ],
+  "checked": ["3: 3% AP inside the x0.01 percent, so +3% max health per 100 AP", "150: the attack's 100% AD plus 50%"],
+  "comboHint": "(Q is the attack, no A needed)",
+  "notes": "Walker and Maiden hits are set by hand. Maiden's mark damage rides on each of your hits after R. E's armor shred counts for the whole combo."
+}

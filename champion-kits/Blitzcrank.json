@@ -1,0 +1,14 @@
+{
+  "champion": "Blitzcrank",
+  "rows": {
+    "Q": { "type": "magic", "base": "110/160/210/260/310", "ap": 120 },
+    "E": { "type": "physical", "label": "E Power Fist", "attack": true, "crits": true, "ad": 200, "ap": 25 },
+    "R": { "type": "magic", "label": "R active", "base": "275/400/525", "ap": 100 },
+    "P": { "type": "magic", "label": "R passive shock", "rank": "R", "base": "50/100/150", "ap": "30/40/50", "ownMana": 2 }
+  },
+  "counters": { "rUsed": { "on": ["R"], "max": 1 } },
+  "triggers": [{ "row": "P", "with": "A", "unless": "rUsed" }],
+  "usefulCasts": ["W"],
+  "comboHint": "(E is the attack, no A needed)",
+  "notes": "R's passive shock is added to every attack before R is cast (it is off while R is on cooldown). W only gives speed."
+}

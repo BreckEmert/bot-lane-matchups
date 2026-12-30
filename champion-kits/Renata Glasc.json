@@ -1,0 +1,14 @@
+{
+  "champion": "Renata Glasc",
+  "rows": {
+    "P": { "type": "magic", "label": "Leverage mark", "rank": "level", "targetMax": "1/1.12/1.24/1.36/1.48/1.61/1.74/1.87/2/2/2/2/2/2/2/2/2/2", "targetMaxPerAp": 2 },
+    "Q": { "type": "magic", "base": "80/125/170/215/260", "ap": 80 },
+    "E": { "type": "magic", "base": "65/95/125/155/185", "ap": 55 }
+  },
+  "triggers": [{ "row": "P", "with": "A", "first": 1 }],
+  "checked": [
+    "1/1/1/1/1/1.13/1.26/1.39/1.65/1.78/1.91/2.04/2.17/2.3/2.43/2.56/2.69/2.82: brief's 0.01 to 0.0282 shown as a percent",
+    "2: 0.02% per AP is 2% per 100 AP"
+  ],
+  "notes": "The mark is applied by the first attack only; consuming it is for allies. Q's throw damages other enemies only. W and R deal no damage."
+}

@@ -1,0 +1,17 @@
+{
+  "champion": "Ivern",
+  "rows": {
+    "Q": { "type": "magic", "base": "80/125/170/215/260", "ap": 80 },
+    "P": { "type": "magic", "label": "W brush on-hit", "rank": "W", "base": "20/30/40/50/60", "ap": 30, "if": "brush" },
+    "E": { "type": "magic", "base": "70/90/110/130/150", "ap": 80 },
+    "R": { "type": "physical", "label": "Daisy attacks (sets of 3)", "base": "210/300/390", "ap": 45, "times": "daisySets" },
+    "S": { "type": "magic", "label": "Daisy shockwave", "rank": "R", "base": "90/140/190", "ap": 50, "times": "daisySets" }
+  },
+  "triggers": [{ "row": "P", "with": "A" }, { "row": "S", "with": "R" }],
+  "options": [
+    { "id": "brush", "label": "Attacking from brush (W)", "toggle": true, "default": true },
+    { "id": "daisySets", "label": "Daisy: sets of 3 attacks", "choices": [0, 1, 2, 3, 4], "default": 1 }
+  ],
+  "checked": ["210/300/390 and 45: three Daisy attacks of 70/100/130 + 15% AP", "10/15/20/25/30: the ally on-hit, not modelled"],
+  "notes": "R includes Daisy's attacks and her shockwave on every third. Her attacks use your penetration and attack-type handling only as ability damage. Ally on-hit and shields not modelled."
+}

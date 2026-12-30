@@ -1,0 +1,17 @@
+{
+  "champion": "Karma",
+  "rows": {
+    "Q": { "type": "magic", "base": "60/110/160/210/260", "ap": 70 },
+    "M": { "type": "magic", "label": "Mantra Q blast bonus", "rank": "R", "base": "40/100/160/220", "ap": 30 },
+    "N": { "type": "magic", "label": "Mantra Q field explosion", "rank": "R", "base": "40/130/220/310", "ap": 50 },
+    "W": { "type": "magic", "label": "W tether (both hits)", "base": "40/65/90/115/140", "ap": 45, "times": 2 }
+  },
+  "counters": { "mantra": { "on": ["R"], "spentBy": ["Q", "W", "E"], "max": 1 } },
+  "triggers": [
+    { "row": "M", "with": "Q", "if": "mantra" },
+    { "row": "N", "with": "Q", "if": "mantra" }
+  ],
+  "checked": ["40/100/160/220/280 + 30% AP: Mantra follows R's rank, which has four values", "40/130/220/310/400 + 50% AP: same, R ranks only"],
+  "comboHint": "(R before Q for the Mantra Q)",
+  "notes": "The W tether is assumed to hold. Mantra W and E only add healing, root and shield."
+}

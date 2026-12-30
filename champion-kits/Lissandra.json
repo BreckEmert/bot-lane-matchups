@@ -1,0 +1,11 @@
+{
+  "champion": "Lissandra",
+  "rows": {
+    "Q": { "type": "magic", "base": "80/115/150/185/220", "ap": 75 },
+    "W": { "type": "magic", "base": "70/105/140/175/210", "ap": 70 },
+    "E": { "type": "magic", "base": "70/105/140/175/210", "ap": 60 },
+    "R": { "type": "magic", "base": "150/250/350", "ap": 75 }
+  },
+  "checked": ["{[by level 1-18: 120/140/160/180/200/220/240/260/280/300/320/340/370/400/430/460/490/520] + 50% AP}: the passive needs a champion to die, not modelled"],
+  "notes": "The passive zombie (needs a nearby champion death) is left out."
+}

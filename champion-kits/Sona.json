@@ -1,0 +1,22 @@
+{
+  "champion": "Sona",
+  "rows": {
+    "P": { "type": "magic", "label": "Power Chord", "rank": "level", "level": "20/30/40/50/60/70/80/90/105/120/135/150/165/180/195/210/225/240", "ap": 20, "unless": "hymn" },
+    "H": { "type": "magic", "label": "Power Chord (Staccato)", "rank": "level", "level": "30/45/60/75/90/105/120/135/157.5/180/202.5/225/247.5/270/292.5/315/337.5/360", "ap": 30, "if": "hymn" },
+    "Q": { "type": "magic", "base": "50/85/120/155/190", "ap": 40 },
+    "R": { "type": "magic", "base": "150/250/350", "ap": 50 }
+  },
+  "counters": { "hymn": { "on": ["Q"], "spentBy": ["W", "E"], "start": "startHymn", "max": 1 } },
+  "triggers": [
+    { "row": "P", "with": "A", "first": 1, "if": "chordReady" },
+    { "row": "H", "with": "A", "first": 1, "if": "chordReady" }
+  ],
+  "usefulCasts": ["W", "E"],
+  "options": [
+    { "id": "chordReady", "label": "Power Chord ready", "toggle": true, "default": true },
+    { "id": "startHymn", "label": "Last song at start was Q", "toggle": true, "default": true }
+  ],
+  "checked": ["10/15/20/25/30 + 10% AP: Q's aura damage is for the next attack of allied champions"],
+  "comboHint": "(the first attack carries Power Chord)",
+  "notes": "One Power Chord per combo, on the first attack; casts are not counted toward it. Q's aura bonus for allies is left out."
+}

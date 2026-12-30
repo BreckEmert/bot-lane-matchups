@@ -1,0 +1,22 @@
+{
+  "champion": "Samira",
+  "rows": {
+    "P": { "type": "magic", "label": "Passive melee bonus", "rank": "level", "level": "2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19", "ad": "3.5 to 10.5", "missingAmp": { "max": 100 } },
+    "Q": { "type": "physical", "base": "0/5/10/15/20", "ad": 110, "crits": 0.5 },
+    "W": { "type": "physical", "label": "W two slashes", "base": "20/35/50/65/80", "bonusAd": 50, "times": 2 },
+    "E": { "type": "magic", "base": "50/60/70/80/90", "bonusAd": 20 },
+    "R": { "type": "physical", "base": "20/40/60", "ad": 30, "times": "shots", "crits": true },
+    "M": { "type": "magic", "label": "Passive melee bonus on R shots", "rank": "level", "level": "2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19", "ad": "3.5 to 10.5", "times": "shots", "missingAmp": { "max": 100 } }
+  },
+  "triggers": [
+    { "row": "P", "with": ["A", "Q", "W", "E"], "if": "melee" },
+    { "row": "P", "with": "W", "if": "melee" },
+    { "row": "M", "with": "R", "if": "melee" }
+  ],
+  "options": [
+    { "id": "melee", "label": "In melee range", "toggle": true, "default": true },
+    { "id": "shots", "label": "R shots that hit", "min": 1, "max": 10, "tickStep": 1, "default": 10 }
+  ],
+  "checked": ["3.5 to 10.5: the brief's 0.035 to 0.105 x AD", "90/120/150/180/210: older Q copy in the files, not used"],
+  "notes":"Passive melee damage is added to every attack and ability hit, up to x2 with missing health. R needs S style, which is not checked."
+}

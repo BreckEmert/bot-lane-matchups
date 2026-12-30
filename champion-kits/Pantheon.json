@@ -1,0 +1,32 @@
+{
+  "champion": "Pantheon",
+  "rows": {
+    "Q": { "type": "physical", "label": "Q thrown spear", "base": "70/100/130/160/190", "bonusAd": 115, "ap": 50 },
+    "X": { "type": "physical", "label": "Q execute", "rank": "Q", "base": "155/230/305/380/455", "bonusAd": 230 },
+    "M": { "type": "physical", "label": "Mortal Will Q bonus", "rank": "Q", "level": "20 to 240", "bonusAd": 115 },
+    "W": { "type": "physical", "targetMax": "6/6.5/7/7.5/8", "targetMaxPerAp": 1.5, "targetMaxPerOwnBonusHp": 0.4 },
+    "N": { "type": "physical", "label": "Mortal Will W: extra from the triple strike", "rank": "W", "ad": "20 to 65", "crits": true },
+    "E": { "type": "physical", "base": "55/105/155/205/255", "bonusAd": 150, "ad": 100 },
+    "R": { "type": "physical", "label": "R spear", "base": "70/100/130", "bonusAd": 115, "ap": 50 },
+    "G": { "type": "magic", "label": "R meteor", "rank": "R", "base": "300/500/700", "ap": 100 }
+  },
+  "swaps": [{ "from": "Q", "to": "X", "if": "execute" }],
+  "triggers": [
+    { "row": "M", "with": ["Q", "X"], "first": 1, "if": "willOnQ" },
+    { "row": "N", "with": "A", "after": "W", "if": "willOnW" },
+    { "row": "G", "with": "R" }
+  ],
+  "buffs": [{ "label": "R passive", "from": "start", "rank": "R", "armorPen": "10/20/30" }],
+  "options": [
+    { "id": "willOnQ", "label": "Mortal Will on the first Q", "toggle": true, "default": true },
+    { "id": "willOnW", "label": "Mortal Will on W (triple strike)", "toggle": true },
+    { "id": "execute", "label": "Q on a target below 20% health", "toggle": true }
+  ],
+  "checked": [
+    "6/6.5/7/7.5/8: brief's 0.06 to 0.08 shown as a percent",
+    "1.5: 0.015% per AP is 1.5% per 100 AP",
+    "0.4: 0.004% per bonus health is 0.4% per 100",
+    "20 to 65: three strikes of 0.4 to 0.55 x AD, minus the normal attack already counted"
+  ],
+  "notes": "Q is the thrown spear (the tap does not scale with AP). Which ability Mortal Will empowers is a setting, not counted from the combo. R meteor is the centre hit."
+}

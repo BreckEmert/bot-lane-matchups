@@ -1,0 +1,12 @@
+{
+  "champion": "Ryze",
+  "rows": {
+    "Q": { "type": "magic", "base": "75/95/115/135/155", "ap": 60, "ownBonusMana": 2 },
+    "W": { "type": "magic", "base": "60/90/120/150/180", "ap": 70, "ownBonusMana": 3 },
+    "E": { "type": "magic", "base": "60/90/120/150/180", "ap": 60, "ownBonusMana": 2 }
+  },
+  "counters": { "flux": { "on": ["E"], "spentBy": ["Q", "W"], "max": 1 } },
+  "buffs": [{ "label": "Flux Overload bonus", "from": "start", "if": "flux", "rank": "R", "damage": "40/70/100", "only": ["Q"] }],
+  "checked": ["40/70/100/130/160: the Flux bonus follows R's rank (R passive: 40/70/100)"],
+  "notes": "Q on a Fluxed target gets R's bonus; before R is learned no bonus is applied. The passive's extra max mana from AP is not added. R deals no damage."
+}

@@ -1,0 +1,31 @@
+{
+  "champion": "Jayce",
+  "rows": {
+    "Q": { "type": "physical", "label": "Cannon Q", "base": "80/121/162/203/244/285", "bonusAd": 130, "amp": { "by": "gate", "each": 40 } },
+    "W": { "type": "physical", "label": "Cannon W" },
+    "R": { "type": "magic", "label": "To hammer" },
+    "T": { "type": "physical", "label": "Hammer Q", "rank": "Q", "base": "60/110/160/210/260/310", "bonusAd": 135 },
+    "L": { "type": "magic", "label": "Hammer W, full 4 s", "rank": "W", "base": "140/200/260/320/380/440", "ap": 100 },
+    "H": { "type": "magic", "label": "Hammer E", "rank": "E", "bonusAd": 100, "targetMax": "8/10.8/13.6/16.4/19.2/22" },
+    "C": { "type": "magic", "label": "To cannon", "rank": "R" },
+    "B": { "type": "magic", "label": "Hammer form's first attack", "rank": "level", "level": "25/25/25/25/25/60/60/60/60/60/95/95/95/95/95/130/130/130", "bonusAd": 30 }
+  },
+  "swaps": [
+    { "from": "Q", "to": "T", "afterCast": "R", "startsFlipped": "startHammer" },
+    { "from": "W", "to": "L", "afterCast": "R", "startsFlipped": "startHammer" },
+    { "from": "E", "to": "H", "afterCast": "R", "startsFlipped": "startHammer" },
+    { "from": "R", "to": "C", "afterCast": "R", "startsFlipped": "startHammer" }
+  ],
+  "triggers": [{ "row": "B", "with": "A", "after": "R" }],
+  "buffs": [
+    { "label": "Hyper Charge attacks", "from": "W", "attacks": 3, "attackDamage": "-30/-22/-14/-6/2/10" },
+    { "label": "Cannon form's first attack", "from": "C", "rank": "level", "armorShred": "20/20/20/20/20/25/25/25/25/25/30/30/30/30/30/35/35/35", "mrShred": "20/20/20/20/20/25/25/25/25/25/30/30/30/30/30/35/35/35" }
+  ],
+  "options": [
+    { "id": "gate", "label": "Cannon Q through the gate (+40%)", "toggle": true, "default": true },
+    { "id": "startHammer", "label": "Start in hammer form", "toggle": true }
+  ],
+  "comboHint": "(R switches form: QWAAARQWE is cannon, then hammer)",
+  "checked": ["-30/-22/-14/-6/2/10: Hyper Charge attacks deal 70/78/86/94/102/110% AD", "40: through the gate x1.4"],
+  "notes": "Cannon E deals no damage; the gate is an option. The shred from switching to cannon counts for the whole combo once it is cast."
+}

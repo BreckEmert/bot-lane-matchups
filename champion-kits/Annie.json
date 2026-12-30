@@ -1,0 +1,22 @@
+{
+  "champion": "Annie",
+  "rows": {
+    "Q": { "type": "magic", "base": "80/125/170/215/260", "ap": 80 },
+    "W": { "type": "magic", "base": "70/110/150/190/230", "ap": 80 },
+    "E": { "type": "magic", "label": "E shield retaliation", "base": "25/35/45/55/65", "ap": 40, "if": "shieldHit" },
+    "R": { "type": "magic", "label": "R summon", "base": "150/275/400", "ap": 75 },
+    "B": { "type": "magic", "label": "Tibbers burn", "rank": "R", "base": "10/15/20", "ap": 4, "times": "burnSeconds" },
+    "T": { "type": "physical", "label": "Tibbers attacks", "rank": "R", "base": "30/50/70", "ap": 10, "times": "tibbersAttacks" }
+  },
+  "triggers": [
+    { "row": "B", "at": "end", "needs": "R" },
+    { "row": "T", "at": "end", "needs": "R" }
+  ],
+  "buffs": [{ "label": "R passive", "from": "start", "rank": "R", "magicPen": "10/15/20" }],
+  "options": [
+    { "id": "shieldHit", "label": "Enemy hits the E shield", "toggle": true },
+    { "id": "burnSeconds", "label": "Seconds in Tibbers' burn", "min": 0, "max": 15, "tickStep": 1, "default": 3 },
+    { "id": "tibbersAttacks", "label": "Tibbers attacks", "choices": [0, 1, 3, 5, 8], "default": 3 }
+  ],
+  "notes": "Tibbers' burn and attacks are added once after a combo with R. The stun passive deals no damage. Tibbers' enrage is left out."
+}

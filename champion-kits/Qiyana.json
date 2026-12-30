@@ -1,0 +1,30 @@
+{
+  "champion": "Qiyana",
+  "rows": {
+    "P": { "type": "physical", "label": "Royal Privilege", "rank": "level", "level": "15/19/23/27/31/35/39/43/47/51/55/59/63/67/71/75/79/83", "bonusAd": 25, "ap": 30 },
+    "Q": { "type": "physical", "base": "70/100/130/160/190", "bonusAd": 90 },
+    "K": { "type": "physical", "label": "Rock Q bonus", "rank": "Q", "base": "70/100/130/160/190", "bonusAd": 90, "times": 0.6 },
+    "H": { "type": "magic", "label": "Enchanted attack", "rank": "W", "base": "8/16/24/32/40", "ap": 45, "bonusAd": 20 },
+    "E": { "type": "physical", "base": "50/90/130/170/210", "bonusAd": 50 },
+    "R": { "type": "physical", "base": "100/200/300", "bonusAd": 125, "targetMax": 10 }
+  },
+  "counters": {
+    "privilege": { "on": ["W"], "spentBy": ["A", "Q", "E", "R"], "start": 1, "max": 1 },
+    "enchanted": { "on": ["W"], "start": "startEnchanted", "max": 1 }
+  },
+  "triggers": [
+    { "row": "P", "with": ["A", "Q", "E", "R"], "if": "privilege" },
+    { "row": "H", "with": "A", "if": "enchanted" },
+    { "row": "K", "with": "Q", "if": ["enchanted", "rockQ"] }
+  ],
+  "options": [
+    { "id": "startEnchanted", "label": "Weapon already enchanted", "toggle": true },
+    { "id": "rockQ", "label": "Rock enchantment, target below 50% health", "toggle": true }
+  ],
+  "checked": [
+    "10: R's 0.1 shown as a percent of max health",
+    "1: start value of the passive counter"
+  ],
+  "comboHint": "(W enchants and readies the passive again)",
+  "notes": "Royal Privilege hits once, and again after each W. Not modelled: attack speed."
+}

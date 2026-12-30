@@ -1,0 +1,27 @@
+{
+  "champion": "Yunara",
+  "rows": {
+    "P": { "type": "magic", "label": "Passive crit bonus", "rank": "level", "ad": 0.2, "times": "critPercent" },
+    "H": { "type": "magic", "label": "Q passive on-hit", "rank": "Q", "base": "3/8/13/18/23", "ap": 20 },
+    "K": { "type": "magic", "label": "Q active on-hit", "rank": "Q", "base": "3/8/13/18/23", "ap": 20 },
+    "Q": { "type": "magic", "label": "Q activate" },
+    "W": { "type": "magic", "label": "W Arc of Judgment", "base": "55/95/135/175/215", "bonusAd": 85, "ap": 50, "amp": { "by": "beadSeconds", "each": 60 } },
+    "Z": { "type": "magic", "label": "W Arc of Ruin", "rank": "R", "base": "160/320/480", "bonusAd": 120, "ap": 75 },
+    "R": { "type": "magic", "label": "R transcend" }
+  },
+  "swaps": [{ "from": "W", "to": "Z", "afterCast": "R" }],
+  "triggers": [
+    { "row": "H", "with": "A" },
+    { "row": "K", "with": "A", "after": ["Q", "R"], "uses": "all" },
+    { "row": "P", "with": "A" }
+  ],
+  "options": [
+    { "id": "critPercent", "label": "Your crit chance (%), for the passive", "choices": [0, 25, 50, 75, 100], "default": 50 },
+    { "id": "beadSeconds", "label": "Seconds the W bead lingers on them", "choices": [0, 1], "default": 1 }
+  ],
+  "checked": [
+    "0.2: 10% of a 2x crit is 0.2% AD per point of crit chance",
+    "{160/320/480/640/800 + 120% bonus AD + 75% AP}: the laser follows R's three ranks, 160/320/480"
+  ],
+  "notes": "The passive uses the crit setting and leaves out its AP scaling (+0.1% per AP) and item crit damage. The Q active assumes enough Unleash; its spread damage hits other enemies only."
+}

@@ -1,0 +1,17 @@
+{
+  "champion": "Riven",
+  "rows": {
+    "Q": { "type": "physical", "base": "45/75/105/135/165", "bonusAd": "60/65/70/75/80" },
+    "W": { "type": "physical", "base": "65/95/125/155/185", "bonusAd": 100 },
+    "N": { "type": "physical", "label": "R activate", "rank": "R" },
+    "R": { "type": "physical", "label": "R wind slash", "base": "100/150/200", "bonusAd": 55, "missingAmp": { "max": 200, "fullAt": 75 } },
+    "P": { "type": "physical", "label": "Passive on-hit", "rank": "level", "ad": "30/30.88/31.76/32.65/33.53/34.41/35.29/36.18/37.06/37.94/38.82/39.71/40.59/41.47/42.35/43.24/44.12/45", "crits": true }
+  },
+  "recasts": { "R": ["N", "R"] },
+  "triggers": [{ "row": "P", "with": "A", "after": "ability" }],
+  "usefulCasts": ["E"],
+  "buffs": [{ "label": "R attack damage", "from": "R", "bonusAd": { "ad": 20 } }],
+  "checked": ["30/30.88/31.76/32.65/33.53/34.41/35.29/36.18/37.06/37.94/38.82/39.71/40.59/41.47/42.35/43.24/44.12/45: 0.3 to 0.45 by level, of AD", "200 and 300/450/600 + 165% bonus AD: the wind slash maximum is +200% of the minimum"],
+  "comboHint": "(first R activates, second R is the wind slash; weave A after each cast)",
+  "notes": "One passive charge spent per cast, on the next attack (banked charges are not tracked). The wind slash is at its maximum at 75% missing health."
+}

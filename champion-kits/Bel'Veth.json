@@ -1,0 +1,18 @@
+{
+  "champion": "Bel'Veth",
+  "rows": {
+    "Q": { "type": "physical", "label": "Q dash", "base": "12/14/16/18/20", "ad": 105, "attack": 1 },
+    "W": { "type": "magic", "base": "80/140/200/260/320", "ap": 150 },
+    "E": { "type": "physical", "label": "E strikes", "base": "10/12/14/16/18", "ad": 12, "times": "strikes", "missingAmp": { "max": 100 } },
+    "P": { "type": "true", "label": "R passive (per stack on target)", "rank": "R", "base": "2/4/6", "bonusAd": 3, "times": "voidStacks" },
+    "R": { "type": "true", "label": "R explosion", "base": "150/200/250", "ap": 150, "targetMissing": 20 }
+  },
+  "counters": { "voidStacks": { "on": ["A"], "start": "stacksStart", "max": 100 } },
+  "triggers": [{ "row": "P", "with": "A" }],
+  "options": [
+    { "id": "strikes", "label": "E strikes on target", "min": 1, "max": 20, "tickStep": 1, "default": 6 },
+    { "id": "stacksStart", "label": "R passive stacks at combo start", "min": 0, "max": 30, "tickStep": 1, "default": 0 }
+  ],
+  "comboHint": "(each Q is one dash; R is the Void Coral explosion)",
+  "notes": "R passive: each attack or Q adds a stack and later attacks deal 2/4/6 + 3% bonus AD per stack. E strikes go from x1 to x2 with missing health (6 strikes plus more with attack speed, set by hand). E strikes apply no on-hit and add no R stacks. Not modelled: passive attack speed, true form stats."
+}

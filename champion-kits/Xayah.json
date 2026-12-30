@@ -1,0 +1,12 @@
+{
+  "champion": "Xayah",
+  "rows": {
+    "Q": { "type": "physical", "label": "Q both daggers", "base": "45/60/75/90/105", "bonusAd": 50, "times": 2 },
+    "E": { "type": "physical", "label": "E feathers", "base": "50/65/80/95/110", "bonusAd": 40, "crits": 0.5, "times": "feathers", "amp": { "by": "feathers", "each": -2.5, "less": 1 } },
+    "R": { "type": "physical", "base": "200/300/400", "bonusAd": 100 }
+  },
+  "buffs": [{ "label": "W second blade", "from": "W", "attackDamage": 25 }],
+  "options": [{ "id": "feathers", "label": "Feathers that hit with E", "min": 1, "max": 12, "tickStep": 1, "default": 5 }],
+  "checked": ["-2.5: each feather after the first deals 5% less, so n feathers average 2.5% x (n - 1) less"],
+  "notes": "W adds 25% to later attacks. The passive only hits other targets."
+}

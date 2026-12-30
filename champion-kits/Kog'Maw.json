@@ -1,0 +1,20 @@
+{
+  "champion": "Kog'Maw",
+  "rows": {
+    "Q": { "type": "magic", "base": "80/125/170/215/260", "ap": 90 },
+    "W": { "type": "magic", "label": "Bio-Arcane Barrage (activate)" },
+    "O": { "type": "magic", "label": "W on-hit", "rank": "W", "targetMax": "3/3.75/4.5/5.25/6", "targetMaxPerAp": 1.5 },
+    "E": { "type": "magic", "base": "70/110/150/190/230", "ap": 65 },
+    "R": { "type": "magic", "base": "100/140/180", "ap": "35/40/45", "bonusAd": 75, "missingAmp": { "max": 50, "fullAt": 60 }, "unless": "low" },
+    "D": { "type": "magic", "label": "R on a low target", "rank": "R", "base": "100/140/180", "ap": "35/40/45", "bonusAd": 75, "amp": { "by": "low", "each": 100 } }
+  },
+  "triggers": [
+    { "row": "O", "with": "A", "after": "W", "uses": "all" },
+    { "row": "D", "with": "R", "if": "low" }
+  ],
+  "buffs": [{ "label": "Q shred", "from": "Q", "armorShred": "16/20/24/28/32", "mrShred": "16/20/24/28/32" }],
+  "options": [{ "id": "low", "label": "Target below 40% health (R x2)", "toggle": true }],
+  "checked": ["50: R reaches +50% at 60% missing health (0.8333 per 1%)", "60: 40% health is 60% missing", "100: monster cap, not modelled", "140 to 650: death explosion, not modelled", "125 to 550: older copy of the death explosion"],
+  "comboHint": "(W first, then A for the on-hit)",
+  "notes": "Turn on the low-health switch for R's doubled damage; with it off R scales with missing health up to +50%. Not modelled: the passive explosion after death, Q's attack speed."
+}

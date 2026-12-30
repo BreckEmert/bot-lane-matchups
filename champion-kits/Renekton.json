@@ -1,0 +1,29 @@
+{
+  "champion": "Renekton",
+  "rows": {
+    "Q": { "type": "physical", "base": "60/90/120/150/180", "bonusAd": 100 },
+    "K": { "type": "physical", "label": "Fury Q", "rank": "Q", "base": "90/135/180/225/270", "bonusAd": 140 },
+    "W": { "type": "physical", "label": "W, two strikes", "attack": 2, "base": "5/20/35/50/65", "ad": 75, "times": 2 },
+    "N": { "type": "physical", "label": "Fury W, three strikes", "rank": "W", "attack": 3, "base": "5/20/35/50/65", "ad": 75, "times": 3 },
+    "E": { "type": "physical", "label": "E dash", "base": "40/70/100/130/160", "bonusAd": 90 },
+    "D": { "type": "physical", "label": "E recast", "rank": "E", "base": "40/70/100/130/160", "bonusAd": 90, "unless": "furyE" },
+    "G": { "type": "physical", "label": "Fury E recast", "rank": "E", "base": "70/115/160/205/250", "bonusAd": 135, "if": "furyE" },
+    "R": { "type": "magic", "label": "Dominus aura", "base": "60/150/240", "ap": 10, "bonusAd": 10, "times": "auraSeconds" }
+  },
+  "swaps": [
+    { "from": "Q", "to": "K", "if": "furyQ" },
+    { "from": "W", "to": "N", "if": "furyW" }
+  ],
+  "recasts": { "E": ["E", "D"] },
+  "triggers": [{ "row": "G", "with": "D" }],
+  "buffs": [{ "label": "Fury E armor shred", "from": "D", "including": true, "rank": "E", "if": "furyE", "armorShred": "25/27.5/30/32.5/35" }],
+  "options": [
+    { "id": "furyQ", "label": "Q is Fury empowered", "toggle": true },
+    { "id": "furyW", "label": "W is Fury empowered", "toggle": true, "default": true },
+    { "id": "furyE", "label": "E recast is Fury empowered", "toggle": true },
+    { "id": "auraSeconds", "label": "Seconds in R aura", "choices": [1, 2, 3, 5, 8, 10, 15], "default": 3 }
+  ],
+  "checked": ["2: W strikes twice", "3: Fury W strikes three times"],
+  "comboHint": "(W is the attack; E twice for the recast; pick which ability has Fury)",
+  "notes": "Fury is chosen by switch, not tracked. On-hit effects per W strike are left to the items. A switch applies to every cast of that key."
+}

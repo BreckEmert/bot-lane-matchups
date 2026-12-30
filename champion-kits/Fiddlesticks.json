@@ -1,0 +1,22 @@
+{
+  "champion": "Fiddlesticks",
+  "rows": {
+    "Q": { "type": "magic", "targetCurrent": "4/4.5/5/5.5/6", "targetCurrentPerAp": 3, "atLeast": "40/60/80/100/120", "amp": { "by": "feared", "each": 100 } },
+    "W": { "type": "magic", "label": "W drain, 2 s", "base": "60/90/120/150/180", "ap": 45, "times": 2 },
+    "H": { "type": "magic", "label": "W final missing health", "rank": "W", "targetMissing": "12/14.5/17/19.5/22" },
+    "E": { "type": "magic", "base": "70/105/140/175/210", "ap": 50 },
+    "R": { "type": "magic", "label": "Crowstorm", "base": "150/250/350", "ap": 50, "times": "crowSeconds" }
+  },
+  "triggers": [{ "row": "H", "with": "W" }],
+  "options": [
+    { "id": "feared", "label": "Q on a recently feared target", "toggle": true },
+    { "id": "crowSeconds", "label": "Seconds inside Crowstorm", "choices": [1, 2, 3, 4, 5], "default": 5 }
+  ],
+  "castSeconds": { "W": [2, 0.5], "R": [1.5, 1.5] },
+  "checked": [
+    "4/4.5/5/5.5/6: brief's 0.04 to 0.06 shown as a percent",
+    "3: 0.03% per AP is 3% per 100 AP",
+    "2: W lasts 2 seconds"
+  ],
+  "notes": "Q is percent current health from the health setting. The missing-health finish of W uses the health setting, not the damage dealt earlier in the combo."
+}

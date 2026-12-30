@@ -1,0 +1,31 @@
+{
+  "champion": "K'Sante",
+  "rows": {
+    "Q": { "type": "physical", "base": "70/100/130/160/190", "ownBonusArmor": 40, "ownBonusMr": 40 },
+    "W": { "type": "physical", "base": "45/85/125/165/205", "targetMax": 8, "targetMaxPerOwnBonusArmor": 2, "targetMaxPerOwnBonusMr": 2 },
+    "T": { "type": "true", "label": "W All Out true damage", "rank": "W", "base": "33.75/63.75/93.75/123.75/153.75", "targetMax": 6, "targetMaxPerOwnBonusArmor": 1.5, "targetMaxPerOwnBonusMr": 1.5 },
+    "R": { "type": "physical", "base": "80/115/150" },
+    "V": { "type": "physical", "label": "R through a wall", "rank": "R", "base": "80/115/150", "ownBonusHp": 5, "if": "wall" },
+    "M": { "type": "physical", "label": "Passive mark", "rank": "level", "base": 12, "targetMax": "1 to 2" },
+    "O": { "type": "physical", "label": "All Out health damage", "rank": "level", "targetMax": 1, "targetMaxPerOwnBonusArmor": 1, "targetMaxPerOwnBonusMr": 1 }
+  },
+  "counters": { "allOut": { "on": ["R"], "max": 1 } },
+  "triggers": [
+    { "row": "T", "with": "W", "if": "allOut" },
+    { "row": "V", "with": "R" },
+    { "row": "M", "with": "A", "after": ["Q", "W", "R"] },
+    { "row": "O", "with": ["A", "Q", "W"], "if": "allOut" }
+  ],
+  "buffs": [{ "label": "All Out loses resistances", "from": "R", "bonusArmor": { "ownBonusArmor": -85 }, "bonusMr": { "ownBonusMr": -85 } }],
+  "options": [{ "id": "wall", "label": "R knocks through a wall", "toggle": true }],
+  "castSeconds": { "W": [1, 1] },
+  "checked": [
+    "1 to 2: mark health damage, markdamagepercentmin 0.01 to max 0.02 (the tooltip value is blank)",
+    "2: W gains 0.02% max health per bonus resist, 2% per 100",
+    "1: All Out gains 0.01% max health per bonus resist, 1% per 100",
+    "33.75/63.75/93.75/123.75/153.75, 6 and 1.5: full-charge W true damage is 75% of the W hit",
+    "-85: All Out loses 85% of bonus armor and MR"
+  ],
+  "comboHint": "(R starts All Out for the rest of the combo)",
+  "notes": "W is fully charged. Not modelled: All Out's 50% bonus armor penetration and attack speed."
+}

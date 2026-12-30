@@ -1,0 +1,31 @@
+{
+  "champion": "Heimerdinger",
+  "rows": {
+    "Q": { "type": "magic", "label": "Turret shots", "base": "7/11/15/19/23", "ap": 35, "times": "turretShots", "unless": "upgraded" },
+    "B": { "type": "magic", "label": "Turret charged shots", "rank": "Q", "base": "40/60/80/100/120", "ap": 55, "times": "turrets" },
+    "W": { "type": "magic", "label": "W all 5 rockets", "base": "90/135/180/225/270", "ap": 103, "unless": "upgraded" },
+    "E": { "type": "magic", "base": "60/100/140/180/220", "ap": 60, "unless": "upgraded" },
+    "S": { "type": "magic", "label": "Apex turret shots", "rank": "R", "base": "80/100/120", "ap": 35, "times": "turretShots" },
+    "T": { "type": "magic", "label": "Apex turret charged shot", "rank": "R", "base": "100/140/180", "ap": 70 },
+    "V": { "type": "magic", "label": "Upgraded W, all waves", "rank": "R", "base": "503/697.5/892", "ap": 183 },
+    "Y": { "type": "magic", "label": "Upgraded E", "rank": "R", "base": "100/200/300", "ap": 60 }
+  },
+  "counters": {
+    "upgraded": { "on": ["R"], "spentBy": ["Q", "W", "E"], "max": 1 },
+    "turrets": { "on": ["Q"], "start": "turretsStart", "max": 3 }
+  },
+  "triggers": [
+    { "row": "B", "with": "E" },
+    { "row": "S", "with": "Q", "if": "upgraded" },
+    { "row": "T", "with": "Q", "if": "upgraded" },
+    { "row": "V", "with": "W", "if": "upgraded" },
+    { "row": "Y", "with": "E", "if": "upgraded" }
+  ],
+  "options": [
+    { "id": "turretShots", "label": "Regular shots per turret placed", "min": 0, "max": 15, "tickStep": 1, "default": 3 },
+    { "id": "turretsStart", "label": "Turrets already up", "choices": [0, 1, 2, 3], "default": 0 }
+  ],
+  "checked": ["50/75/100/125/150 and 10/15/20/25/30: all 5 rockets = the max damage 90/135/180/225/270 + 103% AP"],
+  "comboHint": "(R upgrades the next Q, W or E)",
+  "notes": "E makes each turret up fire its charged shot once; turrets already up add only that. The apex turret includes one charged shot of its own (an E after it also adds a regular turret's). Upgraded E hits once. Charged shots from turret build-up and W are not added."
+}

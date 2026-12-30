@@ -1,0 +1,15 @@
+{
+  "champion": "Shen",
+  "rows": {
+    "B": { "type": "magic", "label": "Q empowered attack (blade hit)", "rank": "Q", "level": "10/10/10/16/16/16/22/22/22/28/28/28/34/34/34/40/40/40", "targetMax": "5/5.5/6/6.5/7", "targetMaxPerAp": 2, "if": "blade" },
+    "C": { "type": "magic", "label": "Q empowered attack", "rank": "Q", "level": "10/10/10/16/16/16/22/22/22/28/28/28/34/34/34/40/40/40", "targetMax": "2/2.5/3/3.5/4", "targetMaxPerAp": 1.5, "unless": "blade" },
+    "E": { "type": "physical", "base": "60/85/110/135/160", "ownBonusHp": 11 }
+  },
+  "triggers": [
+    { "row": "B", "with": "A", "after": "Q", "uses": 3 },
+    { "row": "C", "with": "A", "after": "Q", "uses": 3 }
+  ],
+  "options": [{ "id": "blade", "label": "Spirit Blade passed through the target", "toggle": true, "default": true }],
+  "comboHint": "(Q then A: the next three attacks are empowered)",
+  "notes": "W and R deal no damage; the passive only shields."
+}

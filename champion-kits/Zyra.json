@@ -1,0 +1,14 @@
+{
+  "champion": "Zyra",
+  "rows": {
+    "Q": { "type": "magic", "base": "60/100/140/180/220", "ap": 65 },
+    "E": { "type": "magic", "base": "60/95/130/165/200", "ap": 60 },
+    "R": { "type": "magic", "base": "200/300/400", "ap": 70 },
+    "P": { "type": "magic", "label": "Plant attacks", "rank": "level", "level": "15 to 75", "ap": 20, "times": "plantHits", "amp": { "by": "enraged", "each": 50 } }
+  },
+  "counters": { "enraged": { "on": ["R"], "max": 1 } },
+  "triggers": [{ "row": "P", "at": "end" }],
+  "options": [{ "id": "plantHits", "label": "Plant attacks that hit", "min": 0, "max": 16, "tickStep": 1, "default": 4 }],
+  "usefulCasts": ["W"],
+  "notes": "Plant attacks are added once at the end (x1.5 if R was cast)."
+}

@@ -1,0 +1,20 @@
+{
+  "champion": "Aatrox",
+  "rows": {
+    "Q": { "type": "physical", "label": "Q first cast", "base": "10/25/40/55/70", "ad": "60/67.5/75/82.5/90", "amp": { "by": "edge", "each": 75 } },
+    "K": { "type": "physical", "label": "Q second cast", "rank": "Q", "base": "10/25/40/55/70", "ad": "60/67.5/75/82.5/90", "amp": [ { "by": 1, "each": 25 }, { "by": "edge", "each": 75 } ] },
+    "L": { "type": "physical", "label": "Q third cast", "rank": "Q", "base": "10/25/40/55/70", "ad": "60/67.5/75/82.5/90", "amp": [ { "by": 2, "each": 25 }, { "by": "edge", "each": 75 } ] },
+    "W": { "type": "physical", "label": "W hit and pull", "base": "30/40/50/60/70", "ad": 40, "times": "chainHits" },
+    "P": { "type": "magic", "label": "Passive attack", "rank": "level", "targetMax": "4 to 10" }
+  },
+  "recasts": { "Q": ["Q", "K", "L"] },
+  "triggers": [{ "row": "P", "with": "A", "first": 1, "if": "passiveReady" }],
+  "buffs": [{ "label": "R attack damage", "from": "R", "bonusAd": { "ad": "20/30/40" } }],
+  "options": [
+    { "id": "edge", "label": "Q hits with the edge", "toggle": true, "default": true },
+    { "id": "passiveReady", "label": "Passive ready", "toggle": true, "default": true },
+    { "id": "chainHits", "label": "W hits (2 = pulled back)", "choices": [1, 2], "default": 2 }
+  ],
+  "checked": ["4 to 10: passive is 0.04 to 0.1 of max health by level"],
+  "notes": "Type Q up to three times. The passive is on the first attack only; its cooldown refunds are not modelled. R adds AD for what comes after it. E deals no damage."
+}

@@ -1,0 +1,15 @@
+{
+  "champion": "Warwick",
+  "rows": {
+    "P": { "type": "magic", "label": "Passive on-hit", "rank": "level", "level": "6 to 55", "bonusAd": 15, "ap": 10 },
+    "S": { "type": "magic", "label": "Passive on-hit, R's other two", "rank": "level", "level": "6 to 55", "bonusAd": 15, "ap": 10, "times": 2 },
+    "Q": { "type": "magic", "attack": true, "ad": 120, "ap": 100, "targetMax": "6/7/8/9/10" },
+    "R": { "type": "magic", "attack": 3, "base": "175/350/525", "bonusAd": 167 }
+  },
+  "triggers": [
+    { "row": "P", "with": "A" },
+    { "row": "S", "with": "R" }
+  ],
+  "comboHint": "(Q and R apply on-hit on their own)",
+  "notes": "Q applies the passive once, R three times. W and E deal no damage."
+}

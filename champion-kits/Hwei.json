@@ -1,0 +1,34 @@
+{
+  "champion": "Hwei",
+  "rows": {
+    "Q": { "type": "magic", "label": "QQ fireball", "base": "50/80/110/140/170", "ap": 80, "targetMax": "3/4/5/6/7" },
+    "T": { "type": "magic", "label": "QW bolt", "rank": "Q", "base": "60/85/110/135/160", "ap": 30, "missingAmp": { "max": "100/137.5/175/212.5/250" } },
+    "U": { "type": "magic", "label": "QE eruption", "rank": "Q", "base": "20/35/50/65/80", "ap": 30 },
+    "L": { "type": "magic", "label": "QE lava, 2.5 s", "rank": "Q", "base": "20/35/50/65/80", "ap": 24, "times": 2.5 },
+    "E": { "type": "magic", "base": "70/110/150/190/230", "ap": 65 },
+    "R": { "type": "magic", "label": "R shatter", "base": "200/325/450", "ap": 80 },
+    "D": { "type": "magic", "label": "R damage over 3 s", "rank": "R", "base": "10/20/30", "ap": 5, "times": 3 },
+    "Y": { "type": "magic", "label": "WE light", "rank": "W", "base": "20/30/40/50/60", "ap": 15 },
+    "P": { "type": "magic", "label": "Passive explosion", "rank": "level", "level": "40 to 285", "ap": 35 }
+  },
+  "swaps": [
+    { "from": "Q", "to": "T", "if": "bolt" },
+    { "from": "Q", "to": "U", "if": "fissure" }
+  ],
+  "triggers": [
+    { "row": "L", "with": "U" },
+    { "row": "D", "with": "R" },
+    { "row": "Y", "with": ["A", "ability"], "after": "W", "uses": 3 },
+    { "row": "P", "with": ["Q", "T", "U", "E", "R"], "every": 2 }
+  ],
+  "options": [
+    { "id": "bolt", "label": "Q is QW (bolt on isolated or immobile)", "toggle": true },
+    { "id": "fissure", "label": "Q is QE (fissure); leave bolt off", "toggle": true }
+  ],
+  "checked": [
+    "100/137.5/175/212.5/250: the bolt deals up to x2/2.375/2.75/3.125/3.5",
+    "230/360/490: maxdamagehelper is R's shatter plus 3 s of damage, built here as two parts"
+  ],
+  "comboHint": "(Q is QQ unless switched; E is any E; W is WE, the lights)",
+  "notes": "The bolt assumes an isolated or immobilized target, scaling linearly to its maximum at 100% missing health. Every second damaging ability sets off the passive; the 4 s mark window and the once-per-ability limit are not modelled. WW and WQ deal no damage."
+}

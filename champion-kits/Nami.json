@@ -1,0 +1,13 @@
+{
+  "champion": "Nami",
+  "rows": {
+    "Q": { "type": "magic", "base": "90/145/200/255/310", "ap": 50 },
+    "W": { "type": "magic", "base": "60/95/130/165/200", "ap": 50, "amp": { "by": "bounces", "each": { "base": -20, "ap": 15 } } },
+    "P": { "type": "magic", "label": "E empowered hit", "rank": "E", "base": "20/35/50/65/80", "ap": 20 },
+    "R": { "type": "magic", "base": "150/250/350", "ap": 60 }
+  },
+  "triggers": [{ "row": "P", "with": ["A", "Q", "W", "R"], "after": "E", "uses": 3 }],
+  "options": [{ "id": "bounces", "label": "W bounces before hitting the enemy", "choices": [0, 1, 2], "default": 0 }],
+  "comboHint": "(E empowers Nami's own next 3 hits)",
+  "notes": "E is assumed cast on Nami herself. The passive is move speed only. W's change per bounce compounds linearly."
+}

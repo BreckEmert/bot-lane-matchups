@@ -1,0 +1,20 @@
+{
+  "champion": "Viego",
+  "rows": {
+    "Q": { "type": "physical", "base": "25/40/55/70/85", "ad": 70, "crits": 0.6 },
+    "H": { "type": "physical", "label": "Q passive on-hit (current health)", "rank": "Q", "targetCurrent": "2/3/4/5/6" },
+    "D": { "type": "physical", "label": "Double strike after an ability", "rank": "Q", "ad": 20, "ap": 15, "crits": true },
+    "W": { "type": "magic", "base": "80/135/190/245/300", "ap": 100 },
+    "E": { "type": "magic", "label": "Harrowed Path" },
+    "R": { "type": "physical", "label": "R strike", "ad": 120, "attack": 1, "crits": 0.7 },
+    "X": { "type": "physical", "label": "R missing health", "rank": "R", "targetMissing": "12/16/20", "targetMissingPerBonusAd": 5 }
+  },
+  "triggers": [
+    { "row": "H", "with": "A" },
+    { "row": "D", "with": "A", "after": "ability" },
+    { "row": "X", "with": "R" }
+  ],
+  "usefulCasts": ["E"],
+  "checked": ["10/15/20/25/30: minimum on-hit damage, not modelled", "80: monster cap, not modelled"],
+  "notes": "Current health damage uses the missing health setting, not the damage dealt during the combo. Possession abilities are not modelled."
+}

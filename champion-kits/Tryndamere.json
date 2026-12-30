@@ -1,0 +1,15 @@
+{
+  "champion": "Tryndamere",
+  "rows": {
+    "E": { "type": "physical", "base": "80/120/160/200/240", "bonusAd": 100, "ap": 80 }
+  },
+  "buffs": [
+    { "label": "Fury crit chance", "from": "start", "critChance": 0.5, "times": "fury" },
+    { "label": "Bloodlust AD", "from": "start", "rank": "Q", "if": "lowHealth", "bonusAd": "20/35/50/65/80" }
+  ],
+  "options": [
+    { "id": "fury", "label": "Fury", "choices": [0, 25, 50, 75, 100], "default": 50 },
+    { "id": "lowHealth", "label": "Tryndamere at low health (full Q AD)", "toggle": true }
+  ],
+  "notes": "Only E and attacks deal damage. Fury is fixed for the whole combo. Q's active only heals (and spending Fury is not modelled)."
+}

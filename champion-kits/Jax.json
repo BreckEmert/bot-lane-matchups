@@ -1,0 +1,22 @@
+{
+  "champion": "Jax",
+  "rows": {
+    "Q": { "type": "physical", "base": "65/105/145/185/225", "bonusAd": 100 },
+    "K": { "type": "magic", "label": "W bonus", "rank": "W", "base": "50/85/120/155/190", "ap": 60 },
+    "E": { "type": "magic", "base": "40/70/100/130/160", "ap": 70, "targetMax": 4, "amp": { "by": "dodged", "each": 20 } },
+    "R": { "type": "magic", "label": "R slam", "base": "100/175/250", "ap": 100 },
+    "P": { "type": "magic", "label": "R passive hit", "rank": "R", "base": "75/130/185", "ap": 60 }
+  },
+  "counters": { "rUsed": { "on": ["R"], "max": 1 } },
+  "triggers": [
+    { "row": "K", "with": ["A", "Q"], "after": "W" },
+    { "row": "P", "with": "A", "every": 3, "head": "lanternStacks", "unless": "rUsed" },
+    { "row": "P", "with": "A", "every": 2, "head": "lanternStacks", "if": "rUsed" }
+  ],
+  "usefulCasts": ["W"],
+  "options": [
+    { "id": "dodged", "label": "Attacks dodged with E", "choices": [0, 1, 2, 3, 4, 5], "default": 0 },
+    { "id": "lanternStacks", "label": "R passive: attacks already stacked", "choices": [0, 1, 2], "default": 0 }
+  ],
+  "notes": "Passive attack speed and R's resistances are left out. The every-2nd-attack count after R keeps counting from the combo's start."
+}

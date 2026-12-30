@@ -1,0 +1,16 @@
+{
+  "champion": "Ahri",
+  "rows": {
+    "Q": { "type": "magic", "label": "Q out", "base": "35/60/85/110/135", "ap": 50 },
+    "T": { "type": "true", "label": "Q return", "rank": "Q", "base": "35/60/85/110/135", "ap": 50 },
+    "W": { "type": "magic", "label": "W first fox-fire", "base": "40/60/80/100/120", "ap": 40 },
+    "X": { "type": "magic", "label": "W other two fox-fires", "rank": "W", "base": "16/24/32/40/48", "ap": 16, "times": 2 },
+    "E": { "type": "magic", "base": "80/120/160/200/240", "ap": 85 },
+    "R": { "type": "magic", "label": "R dash bolts", "base": "75/125/175", "ap": 35, "times": "bolts" }
+  },
+  "triggers": [{ "row": "T", "with": "Q" }, { "row": "X", "with": "W" }],
+  "options": [{ "id": "bolts", "label": "R bolts on target per dash", "choices": [1, 2, 3], "default": 3 }],
+  "checked": ["16/24/32/40/48 and 16: repeat fox-fires deal x0.4 of 40/60/80/100/120 + 40% AP"],
+  "comboHint": "(type R once per dash)",
+  "notes": "Both halves of Q and all three fox-fires hit. Each R is one dash; up to 3 R casts, more with resets."
+}

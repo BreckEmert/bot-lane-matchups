@@ -1,0 +1,32 @@
+{
+  "champion": "LeBlanc",
+  "rows": {
+    "Q": { "type": "magic", "base": "65/90/115/140/165", "ap": 35 },
+    "D": { "type": "magic", "label": "Q mark detonation", "rank": "Q", "base": "65/90/115/140/165", "ap": 35 },
+    "W": { "type": "magic", "base": "75/115/155/195/235", "ap": 90 },
+    "E": { "type": "magic", "base": "50/70/90/110/130", "ap": 40 },
+    "F": { "type": "magic", "label": "E root", "rank": "E", "base": "80/120/160/200/240", "ap": 85 },
+    "R": { "type": "magic", "label": "R mimic W", "base": "150/315/480", "ap": 90 },
+    "T": { "type": "magic", "label": "R mimic Q", "rank": "R", "base": "70/150/230", "ap": 40 },
+    "U": { "type": "magic", "label": "R mimic Q detonation", "rank": "R", "base": "140/300/460", "ap": 80 },
+    "M": { "type": "magic", "label": "R mimic E", "rank": "R", "base": "70/150/230", "ap": 40 },
+    "N": { "type": "magic", "label": "R mimic E root", "rank": "R", "base": "140/300/460", "ap": 85 }
+  },
+  "swaps": [
+    { "from": "R", "to": "T", "if": "mimicQ" },
+    { "from": "R", "to": "M", "if": "mimicE" }
+  ],
+  "triggers": [
+    { "row": "D", "with": ["W", "E", "R", "T", "M"], "after": "Q" },
+    { "row": "F", "with": "E", "if": "rooted" },
+    { "row": "U", "with": ["Q", "W", "E", "R", "M"], "after": "T" },
+    { "row": "N", "with": "M", "if": "rooted" }
+  ],
+  "options": [
+    { "id": "mimicQ", "label": "R mimics Q (both R switches off = W)", "toggle": true },
+    { "id": "mimicE", "label": "R mimics E", "toggle": true },
+    { "id": "rooted", "label": "Chains hold to the root", "toggle": true, "default": true }
+  ],
+  "comboHint": "(set what R mimics with the switches)",
+  "notes": "What R copies is chosen by switch, not read from the combo. A mark is detonated by the next damaging ability; the 3.5 s window is not timed, and the root lands with E itself."
+}

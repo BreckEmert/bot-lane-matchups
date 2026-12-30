@@ -1,0 +1,20 @@
+{
+  "champion": "Mordekaiser",
+  "rows": {
+    "P": { "type": "magic", "label": "Passive on-hit", "rank": "level", "ap": 40 },
+    "D": { "type": "magic", "label": "Darkness Rise aura", "rank": "level", "base": 5, "ap": 30, "targetMax": "1 to 5", "times": "auraSeconds", "if": "cloak" },
+    "Q": { "type": "magic", "base": "80/115/150/185/220", "level": "0/0/0/0/0/0/0/0/0/7/14/21/28/35/42/49/56/63", "bonusAd": 120, "ap": 70, "amp": { "by": "isolated", "each": "30/35/40/45/50" } },
+    "E": { "type": "magic", "base": "60/80/100/120/140", "ap": 45 }
+  },
+  "counters": { "cloak": { "on": ["A", "Q", "E"], "start": -2, "max": 1 } },
+  "triggers": [
+    { "row": "P", "with": "A" },
+    { "row": "D", "at": "end" }
+  ],
+  "buffs": [{ "label": "E passive", "from": "start", "rank": "E", "magicPen": "5/7.5/10/12.5/15" }],
+  "options": [
+    { "id": "isolated", "label": "Q hits only one enemy", "toggle": true, "default": true },
+    { "id": "auraSeconds", "label": "Seconds of passive aura", "choices": [1, 2, 3, 4, 5, 6, 8, 10], "default": 4 }
+  ],
+  "notes": "The aura needs 3 hits (A, Q, E) in the combo and is added once at the end. Not modelled: R's stolen stats, W (shield only)."
+}

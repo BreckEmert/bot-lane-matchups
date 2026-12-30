@@ -1,0 +1,22 @@
+{
+  "champion": "Kassadin",
+  "rows": {
+    "Q": { "type": "magic", "base": "65/95/125/155/185", "ap": 80 },
+    "N": { "type": "magic", "label": "W passive on-hit", "rank": "W", "base": 25, "ap": 10 },
+    "B": { "type": "magic", "label": "W empowered attack", "rank": "W", "base": "50/75/100/125/150", "ap": 80 },
+    "E": { "type": "magic", "base": "70/100/130/160/190", "ap": 70 },
+    "R": { "type": "magic", "base": "80/95/110", "ap": 50, "ownMana": 2 },
+    "S": { "type": "magic", "label": "R stack bonus", "rank": "R", "base": "35/45/55", "ap": 7, "ownMana": 1, "times": "riftStacks" }
+  },
+  "counters": {
+    "blade": { "on": ["W"], "spentBy": ["A"], "max": 1 },
+    "riftStacks": { "on": ["R"], "start": "riftStart", "max": 4 }
+  },
+  "triggers": [
+    { "row": "B", "with": "A", "if": "blade" },
+    { "row": "N", "with": "A", "unless": "blade" },
+    { "row": "S", "with": "R" }
+  ],
+  "options": [{ "id": "riftStart", "label": "Riftwalk stacks at combo start", "choices": [0, 1, 2, 3, 4], "default": 0 }],
+  "notes": "After W, the next attack deals the empowered hit in place of the passive one. Each R adds a stack, up to 4."
+}

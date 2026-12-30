@@ -1,0 +1,21 @@
+{
+  "champion": "Neeko",
+  "rows": {
+    "Q": { "type": "magic", "base": "60/110/160/210/260", "ap": 60 },
+    "B": { "type": "magic", "label": "Q extra blooms", "rank": "Q", "base": "35/60/85/110/135", "ap": 25, "times": "blooms" },
+    "W": { "type": "magic", "label": "Shapesplitter (clone)" },
+    "P": { "type": "magic", "label": "W passive (3rd attack)", "rank": "W", "base": "30/65/100/135/170", "ap": 60, "bonusAd": 30 },
+    "E": { "type": "magic", "base": "80/115/150/185/220", "ap": 65 },
+    "R": { "type": "magic", "base": "150/350/550", "ap": 120 }
+  },
+  "triggers": [
+    { "row": "B", "with": "Q" },
+    { "row": "P", "with": "A", "every": 3, "head": "stacked" }
+  ],
+  "options": [
+    { "id": "blooms", "label": "Extra Q blooms that hit", "choices": [0, 1, 2], "default": 2 },
+    { "id": "stacked", "label": "W passive: attacks already stacked", "choices": [0, 1, 2], "default": 0 }
+  ],
+  "checked": ["75: monster bonus, not modelled"],
+  "notes": "The clone's mirrored casts deal no damage and are left out."
+}

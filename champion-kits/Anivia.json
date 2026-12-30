@@ -1,0 +1,17 @@
+{
+  "champion": "Anivia",
+  "rows": {
+    "Q": { "type": "magic", "label": "Q pass-through", "base": "50/70/90/110/130", "ap": 25 },
+    "D": { "type": "magic", "label": "Q detonation", "rank": "Q", "base": "60/95/130/165/200", "ap": 45 },
+    "E": { "type": "magic", "base": "55/80/105/130/155", "ap": 55, "amp": { "by": "chilled", "each": 100 } },
+    "R": { "type": "magic", "label": "R storm", "base": "30/45/60", "ap": 12.5, "times": "stormSeconds", "amp": { "by": "fullStorm", "each": 200 } }
+  },
+  "triggers": [{ "row": "D", "with": "Q" }],
+  "counters": { "chilled": { "on": ["Q", "R"], "max": 1 } },
+  "options": [
+    { "id": "stormSeconds", "label": "Seconds in R", "choices": [1, 2, 3, 4, 5, 6], "default": 3 },
+    { "id": "fullStorm", "label": "R storm fully formed (x3)", "toggle": true, "default": true }
+  ],
+  "checked": ["200: the full storm does x3 damage (bonusmultiplier 300)"],
+  "notes": "Q = pass-through plus detonation. E is doubled once Q or R has been cast in the combo (Chill duration is not tracked). R = chosen seconds, all of them at full size when the switch is on (the 1.5 s of growth is ignored)."
+}

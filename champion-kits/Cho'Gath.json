@@ -1,0 +1,18 @@
+{
+  "champion": "Cho'Gath",
+  "rows": {
+    "Q": { "type": "magic", "base": "80/135/190/245/300", "ap": 100 },
+    "W": { "type": "magic", "base": "80/130/180/230/280", "ap": 70 },
+    "E": { "type": "magic", "label": "E (arm spikes)" },
+    "S": { "type": "magic", "label": "E spikes", "rank": "E", "base": "30/50/70/90/110", "ap": 30, "targetMax": "2.5/2.85/3.2/3.55/3.9" },
+    "F": { "type": "magic", "label": "E spikes, Feast stack health", "rank": "E", "targetMax": 0.5, "times": "feast" },
+    "R": { "type": "true", "base": "300/475/650", "ap": 50, "ownBonusHp": 10 }
+  },
+  "triggers": [
+    { "row": "S", "with": "A", "after": "E", "uses": 3 },
+    { "row": "F", "with": "A", "after": "E", "uses": 3 }
+  ],
+  "options": [{ "id": "feast", "label": "Feast stacks", "min": 0, "max": 20, "tickStep": 1, "default": 3 }],
+  "comboHint": "(E arms the next 3 attacks)",
+  "notes": "Feast stacks only raise E's max health damage; the health they grant is not added to R unless it is in your bonus health. R is the champion version."
+}

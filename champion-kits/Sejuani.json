@@ -1,0 +1,19 @@
+{
+  "champion": "Sejuani",
+  "rows": {
+    "Q": { "type": "magic", "base": "90/140/190/240/290", "ap": 75 },
+    "W": { "type": "physical", "label": "W first swing", "base": "5/15/25/35/45", "ap": 30, "ownMax": 4 },
+    "V": { "type": "physical", "label": "W second swing", "rank": "W", "base": "5/25/45/65/85", "ap": 60, "ownMax": 8 },
+    "E": { "type": "magic", "base": "55/105/155/205/255", "ap": 70 },
+    "R": { "type": "magic", "label": "R storm", "base": "200/300/400", "ap": 80 },
+    "N": { "type": "magic", "label": "R short range", "rank": "R", "base": "125/150/175", "ap": 40 },
+    "P": { "type": "magic", "label": "Passive on stunned", "rank": "level", "targetMax": 10 }
+  },
+  "swaps": [{ "from": "R", "to": "N", "if": "shortRange" }],
+  "triggers": [
+    { "row": "V", "with": "W" },
+    { "row": "P", "with": "A", "after": ["E", "R", "N"], "first": 1 }
+  ],
+  "options": [{ "id": "shortRange", "label": "R at short range", "toggle": true }],
+  "notes": "E assumes 4 Permafrost stacks. The passive's hit is on the first attack of the combo, and only if it follows E or R."
+}

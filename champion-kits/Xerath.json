@@ -1,0 +1,16 @@
+{
+  "champion": "Xerath",
+  "rows": {
+    "Q": { "type": "magic", "base": "70/110/150/190/230", "ap": 90 },
+    "W": { "type": "magic", "base": "50/85/120/155/190", "ap": 65, "amp": { "by": "center", "each": 66.7 } },
+    "E": { "type": "magic", "base": "70/100/130/160/190", "ap": 45 },
+    "R": { "type": "magic", "label": "R shot", "base": "170/220/270", "ap": 45 },
+    "B": { "type": "magic", "label": "R bonus from earlier hits", "rank": "R", "base": "20/25/30", "ap": 5, "times": "shotsHit" }
+  },
+  "counters": { "shotsHit": { "on": ["R"], "max": 5 } },
+  "triggers": [{ "row": "B", "with": "R" }],
+  "options": [{ "id": "center", "label": "W center hit", "toggle": true, "default": true }],
+  "checked": ["66.7: the center takes x1.667"],
+  "comboHint": "(type R once per artillery shot: 4/5/6 by rank)",
+  "notes": "Each R shot gains the bonus once per earlier champion hit."
+}

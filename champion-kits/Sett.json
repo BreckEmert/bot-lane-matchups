@@ -1,0 +1,25 @@
+{
+  "champion": "Sett",
+  "rows": {
+    "P": { "type": "physical", "label": "Right punch", "rank": "level", "level": "5/10/15/20/25/30/35/40/45/50/55/60/65/70/75/80/85/90", "bonusAd": 55 },
+    "K": { "type": "physical", "label": "Q punch bonus", "rank": "Q", "base": "10/20/30/40/50", "targetMax": 1, "targetMaxPerAd": "1/1.5/2/2.5/3" },
+    "W": { "type": "true", "label": "W base (center)", "base": "80/100/120/140/160" },
+    "G": { "type": "true", "label": "W Grit", "rank": "W", "ownMax": 25, "times": "grit" },
+    "E": { "type": "physical", "base": "50/70/90/110/130", "ad": 60 },
+    "R": { "type": "physical", "base": "200/300/400", "bonusAd": 120 },
+    "H": { "type": "physical", "label": "R enemy bonus health", "rank": "R", "base": "40/50/60", "times": "enemyBonusHp" }
+  },
+  "triggers": [
+    { "row": "P", "with": "A", "every": 2 },
+    { "row": "K", "with": "A", "after": "Q", "uses": 2 },
+    { "row": "G", "with": "W" },
+    { "row": "H", "with": "R" }
+  ],
+  "buffs": [{ "label": "Grit bonus AD scaling", "from": "start", "damage": { "bonusAd": 100 }, "only": ["G"] }],
+  "options": [
+    { "id": "grit", "label": "Grit (share of max health)", "choices": [0, 0.25, 0.5], "default": 0.25 },
+    { "id": "enemyBonusHp", "label": "Enemy bonus health (hundreds)", "choices": [0, 5, 10, 15, 20], "default": 5 }
+  ],
+  "checked": ["25: W deals 0.25 of Grit, plus 0.25% of it per bonus AD"],
+  "notes": "W is the center hit. R's share of the enemy's bonus health is entered with the option. Attacks alternate left and right from the start of the combo."
+}

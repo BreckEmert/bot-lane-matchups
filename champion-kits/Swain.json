@@ -1,0 +1,17 @@
+{
+  "champion": "Swain",
+  "rows": {
+    "Q": { "type": "magic", "base": "60/90/120/150/180", "ap": 45, "amp": { "by": "bolts", "each": 25, "less": 1 } },
+    "W": { "type": "magic", "base": "70/115/160/205/250", "ap": 60 },
+    "E": { "type": "magic", "base": "90/130/170/210/250", "ap": 70 },
+    "R": { "type": "magic", "label": "R drain, per second", "base": "15/25/35", "ap": 4, "times": "seconds" },
+    "D": { "type": "magic", "label": "Demonflare", "rank": "R", "base": "150/250/350", "ap": 40 }
+  },
+  "recasts": { "R": ["R", "D"] },
+  "options": [
+    { "id": "bolts", "label": "Q bolts that hit", "choices": [1, 2, 3, 4, 5], "default": 5 },
+    { "id": "seconds", "label": "Seconds in R", "min": 1, "max": 20, "tickStep": 1, "default": 5 }
+  ],
+  "comboHint": "(first R transforms, second R is Demonflare)",
+  "notes": "R's drain is added at once when cast. Passive health is not added."
+}

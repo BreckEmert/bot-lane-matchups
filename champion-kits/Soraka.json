@@ -1,0 +1,10 @@
+{
+  "champion": "Soraka",
+  "rows": {
+    "Q": { "type": "magic", "base": "85/120/155/190/225", "ap": 35 },
+    "E": { "type": "magic", "label": "E field", "base": "70/95/120/145/170", "ap": 40 },
+    "F": { "type": "magic", "label": "E root", "rank": "E", "base": "70/95/120/145/170", "ap": 40 }
+  },
+  "triggers": [{ "row": "F", "with": "E" }],
+  "notes": "Target stays in E until it roots. W and R are heals."
+}

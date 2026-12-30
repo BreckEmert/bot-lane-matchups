@@ -1,0 +1,25 @@
+{
+  "champion": "Kayle",
+  "rows": {
+    "Q": { "type": "magic", "base": "60/90/120/150/180", "ap": 50, "bonusAd": 60 },
+    "P": { "type": "magic", "label": "E passive on-hit", "rank": "E", "base": "15/20/25/30/35", "ap": 20, "bonusAd": 10 },
+    "X": { "type": "magic", "label": "E active (missing health)", "rank": "E", "targetMissing": "8/8.5/9/9.5/10", "targetMissingPerAp": 1.5 },
+    "F": { "type": "magic", "label": "Fire wave", "rank": "level", "level": "0/0/0/0/0/0/0/0/0/0/20/23/26/29/32/35/38/41", "ap": "0/0/0/0/0/0/0/0/0/0/25/25/25/25/25/25/25/25", "bonusAd": "0/0/0/0/0/0/0/0/0/0/10/10/10/10/10/10/10/10", "crits": true, "if": "exalted" },
+    "R": { "type": "magic", "base": "200/300/400", "ap": 70, "bonusAd": 100 }
+  },
+  "triggers": [
+    { "row": "P", "with": "A" },
+    { "row": "X", "with": "A", "after": "E" },
+    { "row": "F", "with": "A" }
+  ],
+  "buffs": [{ "label": "Q shred", "from": "Q", "rank": "Q", "armorShred": 15, "mrShred": 15 }],
+  "options": [{ "id": "exalted", "label": "Exalted (fire waves from level 11)", "toggle": true, "default": true }],
+  "checked": [
+    "20/20/20/20/20/20/20/20/20/20/20/23/26/29/32/35/38/41: covered by row F, zeroed below level 11",
+    "0/0/0/0/0/0/0/0/0/0/20/23/26/29/32/35/38/41: fire waves start at level 11",
+    "0/0/0/0/0/0/0/0/0/0/25/25/25/25/25/25/25/25: fire waves start at level 11",
+    "0/0/0/0/0/0/0/0/0/0/10/10/10/10/10/10/10/10: fire waves start at level 11"
+  ],
+  "comboHint": "(E then A for the empowered attack)",
+  "notes": "Attacks carry the E passive and, when Exalted from level 11, a fire wave (assumed from the first attack). Attack speed stacks are not modelled."
+}

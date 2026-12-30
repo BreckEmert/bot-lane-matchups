@@ -1,0 +1,24 @@
+{
+  "champion": "Locke",
+  "rows": {
+    "P": { "type": "magic", "label": "Silver Stake on-hit", "rank": "level", "level": "5 to 40", "ap": 10, "missingAmp": { "max": 100, "fullAt": 70 } },
+    "Q": { "type": "magic", "label": "Q nails", "base": "40/48/56/64/72", "ap": 20, "times": "nails" },
+    "M": { "type": "magic", "label": "Nails consumed", "rank": "Q", "base": "15/22/29/36/43", "ap": "25/27.5/30/32.5/35", "times": "nails", "amp": { "by": "nails", "each": 20, "less": 1 } },
+    "E": { "type": "magic", "label": "E arrival", "base": "40/55/70/85/100", "ap": 50 },
+    "D": { "type": "magic", "label": "E dash", "rank": "E", "base": "40/60/80/100/120", "ap": 40 },
+    "R": { "type": "magic", "base": "150/225/300", "ap": 60 }
+  },
+  "triggers": [
+    { "row": "P", "with": "A" },
+    { "row": "M", "with": "A", "after": "Q" },
+    { "row": "D", "with": "A", "after": "E" }
+  ],
+  "options": [{ "id": "nails", "label": "Soul Nails that hit", "choices": [1, 2, 3], "default": 3 }],
+  "checked": [
+    "5 to 40: on-hit base by level, doubling on low health",
+    "{ + 10% AP}: the on-hit",
+    "{ + 20% AP}: the doubled on-hit"
+  ],
+  "comboHint": "(A after Q consumes the nails; A after E dashes)",
+  "notes": "Each nail is assumed to deal the Q damage (the tooltip does not say). Nails are consumed by the next attack, not by the E dash separately. R's execute and W (no damage in the tooltip) are left out."
+}

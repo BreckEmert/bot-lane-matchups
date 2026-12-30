@@ -1,0 +1,18 @@
+{
+  "champion": "Nilah",
+  "rows": {
+    "Q": { "type": "physical", "base": "0/10/20/30/40", "ad": 100, "crits": 0.7 },
+    "E": { "type": "physical", "base": "60/70/80/90/100", "bonusAd": 20 },
+    "R": { "type": "physical", "label": "R spin", "base": "60/100/140", "bonusAd": 40 },
+    "B": { "type": "physical", "label": "R burst", "rank": "R", "base": "125/225/325", "bonusAd": 100 }
+  },
+  "triggers": [{ "row": "B", "with": "R" }],
+  "buffs": [{ "label": "Q passive armor pen", "from": "start", "rank": "Q", "armorPen": 0.3, "times": "critForPen" }],
+  "options": [{ "id": "critForPen", "label": "Your crit chance (for Q's armor pen)", "choices": [0, 25, 50, 75, 100], "default": 0 }],
+  "castSeconds": { "R": [1, 0.2] },
+  "checked": [
+    "60/100/140 and 40: four times 15/25/35 + 10% bonus AD",
+    "0.3: 30% of crit chance as armor penetration, per point of crit chance"
+  ],
+  "notes": "Set the crit slider to match your items for the armor penetration. Attack cone and attack speed after Q are not modelled."
+}

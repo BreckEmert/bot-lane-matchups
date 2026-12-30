@@ -1,0 +1,19 @@
+{
+  "champion": "Xin Zhao",
+  "rows": {
+    "H": { "type": "physical", "label": "Q attack bonus", "rank": "Q", "base": "15/30/45/60/75", "bonusAd": 45 },
+    "W": { "type": "physical", "label": "W slash", "base": "30/40/50/60/70", "ad": 30 },
+    "T": { "type": "physical", "label": "W thrust", "rank": "W", "base": "50/85/120/155/190", "ad": 90, "ap": 65, "perCrit": 33.3 },
+    "E": { "type": "magic", "base": "50/75/100/125/150", "ap": 120 },
+    "R": { "type": "physical", "base": "75/175/275", "bonusAd": 100, "ap": 110, "targetCurrent": 15 },
+    "P": { "type": "physical", "label": "Passive third strike", "rank": "level", "ad": "15/15/15/15/15/30/30/30/30/30/45/45/45/45/45/60/60/60", "ap": "5/5/5/5/5/10/10/10/10/10/15/15/15/15/15/20/20/20" }
+  },
+  "triggers": [
+    { "row": "H", "with": "A", "after": "Q", "uses": 3 },
+    { "row": "T", "with": "W" },
+    { "row": "P", "with": ["A", "W"], "every": 3, "head": "stacks" }
+  ],
+  "options": [{ "id": "stacks", "label": "Passive stacks at start", "choices": [0, 1, 2], "default": 0 }],
+  "comboHint": "(type A three times after Q)",
+  "notes": "W counts as one strike toward the passive. E's attack speed is not modelled."
+}

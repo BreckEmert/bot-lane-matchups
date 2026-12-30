@@ -1,0 +1,21 @@
+{
+  "champion": "Diana",
+  "rows": {
+    "P": { "type": "magic", "label": "Moonsilver Blade (3rd attack)", "rank": "level", "level": "20/25/30/35/40/45/55/65/75/85/95/110/125/140/155/170/195/220", "ap": 50 },
+    "Q": { "type": "magic", "base": "70/105/140/175/210", "ap": 70 },
+    "W": { "type": "magic", "label": "W orbs", "base": "20/32/44/56/68", "ap": 18, "times": "orbs" },
+    "E": { "type": "magic", "base": "50/70/90/110/130", "ap": 60 },
+    "R": { "type": "magic", "base": "200/300/400", "ap": 60 },
+    "M": { "type": "magic", "label": "R bonus for extra champions", "rank": "R", "base": "35/60/85", "ap": 15, "times": "extraPulled" }
+  },
+  "triggers": [
+    { "row": "P", "with": "A", "every": 3, "head": "bladeStacks" },
+    { "row": "M", "with": "R" }
+  ],
+  "options": [
+    { "id": "orbs", "label": "W orbs that hit", "choices": [1, 2, 3], "default": 3 },
+    { "id": "extraPulled", "label": "R: champions pulled beyond the first", "choices": [0, 1, 2, 3, 4], "default": 0 },
+    { "id": "bladeStacks", "label": "Passive: attacks already stacked", "choices": [0, 1, 2], "default": 0 }
+  ],
+  "notes": "Not modelled: the passive's attack speed, the W shield, Q's Moonlight resetting E (type E twice)."
+}

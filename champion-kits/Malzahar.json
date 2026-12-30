@@ -1,0 +1,18 @@
+{
+  "champion": "Malzahar",
+  "rows": {
+    "Q": { "type": "magic", "base": "70/105/140/175/210", "ap": 55 },
+    "W": { "type": "magic", "label": "Voidling hits", "base": "12/14/16/18/20", "level": "5 to 64.5", "bonusAd": 40, "ap": 20, "times": "voidlingHits" },
+    "E": { "type": "magic", "base": "80/115/150/185/220", "ap": 80 },
+    "R": { "type": "magic", "label": "R beam", "base": "125/200/275", "ap": 80 },
+    "Z": { "type": "magic", "label": "R null zone", "rank": "R", "targetMax": "10/15/20", "targetMaxPerAp": 2.5 }
+  },
+  "triggers": [{ "row": "Z", "with": "R" }],
+  "options": [{ "id": "voidlingHits", "label": "Voidling hits (all Voidlings together)", "min": 0, "max": 40, "tickStep": 1, "default": 8 }],
+  "castSeconds": { "R": [2.5, 0.25] },
+  "checked": [
+    "10/15/20: (2/3/4) x 0.05 as a percent of max health",
+    "2.5: 0.5% per AP x 0.05 is 2.5% per 100 AP"
+  ],
+  "notes": "E counts its 4 s once per cast (refreshes from Q and R add nothing). The null zone assumes all 5 s. The number of Voidling hits is a setting."
+}

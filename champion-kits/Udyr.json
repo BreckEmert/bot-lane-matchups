@@ -1,0 +1,36 @@
+{
+  "champion": "Udyr",
+  "rows": {
+    "Q": { "type": "physical", "label": "Claw Stance" },
+    "C": { "type": "physical", "label": "Awakened Claw", "rank": "Q" },
+    "N": { "type": "physical", "label": "Claw on-hit", "rank": "Q", "base": "6/12/18/24/30/36", "bonusAd": 20, "ownBonusHp": "1/1.2/1.4/1.6/1.8/2" },
+    "M": { "type": "physical", "label": "Claw max health", "rank": "Q", "targetMax": "3/4/5/6/7/8", "targetMaxPerBonusAd": 3.5 },
+    "G": { "type": "physical", "label": "Awakened max health", "rank": "Q", "targetMax": "2 to 4", "targetMaxPerBonusAd": 1.5, "targetMaxPerOwnBonusHp": 0.1 },
+    "L": { "type": "magic", "label": "Awakened lightning, 6 strikes", "rank": "Q", "targetMax": "9 to 18", "targetMaxPerAp": 3.6 },
+    "R": { "type": "magic", "label": "Storm", "base": "20/36/52/68/84/100", "ap": 35, "times": "stormSeconds" },
+    "V": { "type": "magic", "label": "Awakened storm", "rank": "R", "base": "20/36/52/68/84/100", "ap": 35, "times": "stormSeconds" },
+    "H": { "type": "magic", "label": "Awakened storm max health", "rank": "R", "targetMax": "8 to 14", "targetMaxPerAp": 3.5 },
+    "S": { "type": "magic", "label": "Storm attack", "rank": "R", "level": "10 to 40", "ap": 35 }
+  },
+  "recasts": { "Q": ["Q", "C"], "R": ["R", "V"] },
+  "counters": { "claw": { "on": ["Q"], "spentBy": ["W", "E", "R"], "max": 1 } },
+  "triggers": [
+    { "row": "N", "with": "A", "if": "claw" },
+    { "row": "M", "with": "A", "after": "Q", "uses": 2, "if": "claw" },
+    { "row": "G", "with": "A", "after": "C", "uses": 2, "if": "claw" },
+    { "row": "L", "with": "A", "after": "C", "if": "claw" },
+    { "row": "H", "with": "V" },
+    { "row": "S", "with": "A", "after": "R", "uses": 2 }
+  ],
+  "options": [{ "id": "stormSeconds", "label": "Seconds in each storm", "choices": [1, 2, 3, 4], "default": 4 }],
+  "checked": [
+    "1.5: awakened 0.05% minus normal 0.035% per bonus AD",
+    "0.1: 0.001% max health per bonus health",
+    "9 to 18 and 3.6: six strikes of 1.5% to 3% (lightningdamagelevel1/18) + 0.006% per AP",
+    "3.5: 0.035% per AP",
+    "2 to 4: [0.02 to 0.04 by level] as percent",
+    "8 to 14 and 0.08 to 0.14: awakened storm max health"
+  ],
+  "comboHint": "(Q Q or R R: the second is the Awaken)",
+  "notes": "The second Q or R is the Awakened one. The claw on-hit lasts until another stance. The lightning's per-strike base is blank in the tooltip; it uses 1.5-3% of max health by level, all six on one target. Attack speed and W not modelled."
+}

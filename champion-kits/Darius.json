@@ -1,0 +1,21 @@
+{
+  "champion": "Darius",
+  "rows": {
+    "P": { "type": "physical", "label": "Passive bleed, full 5 s", "rank": "level", "level": "13 to 30", "bonusAd": 25, "times": "bleed" },
+    "Q": { "type": "physical", "label": "Q edge", "base": "50/80/110/140/170", "ad": "100/110/120/130/140" },
+    "W": { "type": "physical", "label": "W attack", "attack": true, "crits": true, "ad": "140/145/150/155/160" },
+    "R": { "type": "true", "base": "125/250/375", "bonusAd": 75, "amp": { "by": "bleed", "each": 20 } }
+  },
+  "counters": { "bleed": { "on": ["A", "Q", "W"], "start": "bleedStart", "max": 5 } },
+  "triggers": [{ "row": "P", "at": "end" }],
+  "buffs": [
+    { "label": "E passive", "from": "start", "rank": "E", "armorPen": "20/25/30/35/40" },
+    { "label": "Noxian Might", "from": "start", "if": "might", "bonusAd": "30/35/40/45/50/55/60/65/70/75/85/95/105/130/155/180/205/230" }
+  ],
+  "options": [
+    { "id": "bleedStart", "label": "Bleed stacks at combo start", "choices": [0, 1, 2, 3, 4, 5], "default": 0 },
+    { "id": "might", "label": "Noxian Might (5 stacks reached)", "toggle": true }
+  ],
+  "comboHint": "(W is the attack, no A needed)",
+  "notes": "Q = the edge; the handle does 35%. The bleed lands once at the end at its final stacks, for the full 5 s. Noxian Might's AD is a switch, not turned on by reaching 5 stacks mid-combo."
+}

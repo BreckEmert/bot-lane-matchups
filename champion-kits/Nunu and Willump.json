@@ -1,0 +1,15 @@
+{
+  "champion": "Nunu & Willump",
+  "rows": {
+    "Q": { "type": "magic", "base": "60/100/140/180/220", "ownBonusHp": 5, "ap": 65 },
+    "W": { "type": "magic", "label": "Snowball, full size", "base": "180/225/270/315/360", "ap": 150 },
+    "E": { "type": "magic", "label": "Snowballs", "base": "15/22.5/30/37.5/45", "ap": 12, "times": "snowballs" },
+    "F": { "type": "magic", "label": "E root", "rank": "E", "base": "20/30/40/50/60", "ap": 80 },
+    "R": { "type": "magic", "label": "Absolute Zero, full channel", "base": "750/1100/1450", "ap": 300 }
+  },
+  "triggers": [{ "row": "F", "with": "E" }],
+  "options": [{ "id": "snowballs", "label": "E snowballs hit (3 per throw)", "choices": [3, 6, 9], "default": 9 }],
+  "castSeconds": { "R": [3, 3] },
+  "comboHint": "(one E = all three throws and the root)",
+  "notes": "W assumes a fully grown snowball and R the full 3 s channel. The passive's cleave only hits other enemies."
+}

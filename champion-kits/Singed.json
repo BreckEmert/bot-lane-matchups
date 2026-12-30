@@ -1,0 +1,14 @@
+{
+  "champion": "Singed",
+  "rows": {
+    "Q": { "type": "magic", "label": "Poison Trail, seconds poisoned", "base": "20/30/40/50/60", "ap": 42.5, "times": "seconds" },
+    "W": { "type": "magic", "label": "Mega Adhesive" },
+    "E": { "type": "magic", "base": "50/60/70/80/90", "ap": 55, "targetMax": "6/6.5/7/7.5/8" },
+    "R": { "type": "magic", "label": "Insanity Potion" }
+  },
+  "buffs": [{ "label": "R ability power", "from": "R", "ap": "25/55/85" }],
+  "options": [{ "id": "seconds", "label": "Seconds in the poison (per Q)", "min": 1, "max": 20, "tickStep": 1, "default": 4 }],
+  "checked": ["300: minion and monster cap, not modelled", "4.75: approximate total, replaced by the seconds option"],
+  "comboHint": "(R first for its AP; one Q is the whole trail)",
+  "notes": "Q is damage per second times the seconds option. R adds its AP to what follows it."
+}

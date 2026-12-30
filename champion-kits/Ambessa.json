@@ -1,0 +1,21 @@
+{
+  "champion": "Ambessa",
+  "rows": {
+    "P": { "type": "physical", "label": "Passive empowered attack", "rank": "level","level": "5 to 25", "bonusAd": 20 },
+    "Q": { "type": "physical", "label": "Q Cunning Sweep (edge)", "base": "40/60/80/100/120", "bonusAd": 60, "targetMax": "4/4.5/5/5.5/6", "targetMaxPerBonusAd": 3 },
+    "K": { "type": "physical", "label": "Q Sundering Slam (first target)", "rank": "Q", "base": "50/75/100/125/150", "bonusAd": 90, "targetMax": "4/4.5/5/5.5/6", "targetMaxPerBonusAd": 4 },
+    "W": { "type": "physical", "base": "50/75/100/125/150", "bonusAd": 50, "amp": { "by": "braced", "each": 50 } },
+    "E": { "type": "physical", "base": "40/60/80/100/120", "bonusAd": 50, "times": "eHits" },
+    "R": { "type": "physical", "base": "150/250/350", "bonusAd": 80 }
+  },
+  "recasts": { "Q": ["Q", "K"] },
+  "triggers": [{ "row": "P", "with": "A", "after": "ability" }],
+  "buffs": [{ "label": "R passive", "from": "start", "rank": "R", "armorPen": "10/20/30" }],
+  "options": [
+    { "id": "braced", "label": "W blocked damage (x1.5)", "toggle": true, "default": true },
+    { "id": "eHits", "label": "E strikes (2 with the passive dash)", "choices": [1, 2], "default": 2 }
+  ],
+  "checked": ["1.5: braced W is +50%"],
+  "comboHint": "(Q twice: sweep then slam)",
+  "notes": "Q sweep hits with the edge and the slam hits the first target (full damage). One empowered attack per cast (charges do not bank up to 3). Passive attack speed and range, W shield and R healing are left out."
+}

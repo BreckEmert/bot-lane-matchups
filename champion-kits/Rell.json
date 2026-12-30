@@ -1,0 +1,26 @@
+{
+  "champion": "Rell",
+  "rows": {
+    "Q": { "type": "magic", "base": "60/100/140/180/220", "ap": 60 },
+    "W": { "type": "magic", "label": "W crash down", "base": "60/90/120/150/180", "ap": 60 },
+    "M": { "type": "magic", "label": "W mount up", "rank": "W" },
+    "F": { "type": "magic", "label": "W mount up attack", "rank": "W", "base": "10/25/40/55/70", "ap": 40 },
+    "B": { "type": "magic", "label": "E explosion", "rank": "E", "targetMax": "5/5.5/6/6.5/7", "targetMaxPerAp": 3 },
+    "R": { "type": "magic", "label": "R full 2 s", "base": "150/250/350", "ap": 110 },
+    "P": { "type": "magic", "label": "Passive on-hit", "rank": "level", "ownArmor": 5, "ownMr": 5 }
+  },
+  "recasts": { "W": ["W", "M"] },
+  "triggers": [
+    { "row": "P", "with": "A" },
+    { "row": "F", "with": "A", "after": "M" },
+    { "row": "B", "with": ["A", "Q"], "after": "E" }
+  ],
+  "buffs": [{ "label": "Break the Mold shred", "from": "start", "armorShred": 3, "mrShred": 3, "times": "shred" }],
+  "options": [{ "id": "shred", "label": "Break the Mold stacks (whole combo)", "choices": [0, 1, 2, 3, 4, 5], "default": 3 }],
+  "checked": [
+    "3: 0.03% max health per AP",
+    "150/250/350 and 110: twice (75/125/175 + 55% AP)"
+  ],
+  "comboHint": "(W crashes down, W again mounts up; A after it or E)",
+  "notes": "Starts mounted. Shred stacks apply to the whole combo. The minimum flat steal and the resists she gains are not modelled."
+}

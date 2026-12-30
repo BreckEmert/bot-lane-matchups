@@ -1,0 +1,17 @@
+{
+  "champion": "Cassiopeia",
+  "rows": {
+    "Q": { "type": "magic", "label": "Q full poison", "base": "65/100/135/170/205", "ap": 75 },
+    "W": { "type": "magic", "label": "W cloud seconds", "base": "20/25/30/35/40", "ap": 10, "times": "cloudSeconds" },
+    "E": { "type": "magic", "level": "50/54.1176/58.2352/62.3528/66.4704/70.588/74.7056/78.8232/82.9408/87.0584/91.176/95.2936/99.4112/103.529/107.646/111.764/115.882/119.999", "ap": 20 },
+    "B": { "type": "magic", "label": "E poisoned bonus", "rank": "E", "base": "20/45/70/95/120", "ap": 45, "if": "poison" },
+    "R": { "type": "magic", "base": "125/225/325", "ap": 75 }
+  },
+  "counters": { "poison": { "on": ["Q", "W"], "start": "poisoned", "max": 1 } },
+  "triggers": [{ "row": "B", "with": "E" }],
+  "options": [
+    { "id": "cloudSeconds", "label": "Seconds in W cloud", "choices": [1, 2, 3, 4, 5], "default": 2 },
+    { "id": "poisoned", "label": "Already poisoned at combo start", "toggle": true }
+  ],
+  "notes": "E gets its bonus after a Q or W. Q is its full 3 s."
+}

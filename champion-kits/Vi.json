@@ -1,0 +1,19 @@
+{
+  "champion": "Vi",
+  "rows": {
+    "Q": { "type": "physical", "base": "40/60/80/100/120", "bonusAd": 60, "amp": { "by": "charged", "each": 150 } },
+    "P": { "type": "physical", "label": "Denting Blows (3rd hit)", "rank": "W", "targetMax": "4/5/6/7/8", "targetMaxPerBonusAd": 3.5 },
+    "E": { "type": "physical", "label": "E attack", "attack": true, "crits": true, "base": "10/35/60/85/110", "ad": 110, "ap": 100 },
+    "R": { "type": "physical", "base": "150/250/350", "bonusAd": 90 }
+  },
+  "counters": { "dented": { "on": ["A", "Q"], "start": -2, "max": 1 } },
+  "triggers": [{ "row": "P", "with": ["A", "Q"], "every": 3, "head": "dentStacks" }],
+  "buffs": [{ "label": "Denting Blows armor shred", "from": "start", "rank": "W", "if": "dented", "armorShred": 20 }],
+  "options": [
+    { "id": "charged", "label": "Q fully charged (x2.5)", "toggle": true, "default": true },
+    { "id": "dentStacks", "label": "Denting Blows stacks at start", "choices": [0, 1, 2], "default": 0 }
+  ],
+  "checked": ["150: full charge is x2.5"],
+  "comboHint": "(E is the attack, no A needed)",
+  "notes": "The 20% armor shred counts for the whole combo once it has three hits (starting stacks do not count toward the shred). Attack speed and the shield are left out."
+}

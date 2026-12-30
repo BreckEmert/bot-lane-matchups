@@ -1,0 +1,14 @@
+{
+  "champion": "Pyke",
+  "rows": {
+    "Q": { "type": "physical", "base": "100/150/200/250/300", "bonusAd": 75 },
+    "E": { "type": "physical", "base": "100/150/200/250/300", "bonusAd": 100 },
+    "R": { "type": "physical", "label": "R above the threshold (half)", "level": "250/250/250/250/250/250/290/330/370/400/430/450/470/490/510/530/540/550", "bonusAd": 80, "times": 0.5, "unless": "execute" },
+    "X": { "type": "true", "label": "R execute (threshold)", "rank": "R", "level": "250/250/250/250/250/250/290/330/370/400/430/450/470/490/510/530/540/550", "bonusAd": 80, "if": "execute" }
+  },
+  "triggers": [{ "row": "X", "with": "R" }],
+  "buffs": [{ "label": "Gift of the Drowned Ones", "from": "start", "bonusAd": { "ownBonusHp": 7.143 } }],
+  "options": [{ "id": "execute", "label": "Target below the R execute threshold", "toggle": true }],
+  "checked": ["0.5: above the threshold R does 50% of the amount", "7.143: 14 health from items become 1 AD"],
+  "notes": "R's 150% lethality is not added to the threshold or damage. An execute is shown as true damage equal to the threshold. W deals no damage."
+}

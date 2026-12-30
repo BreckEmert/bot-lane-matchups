@@ -1,0 +1,12 @@
+{
+  "champion": "Draven",
+  "rows": {
+    "X": { "type": "physical", "label": "Spinning Axe bonus", "rank": "Q", "base": "40/45/50/55/60", "bonusAd": "75/85/95/105/115" },
+    "E": { "type": "physical", "base": "75/110/145/180/215", "bonusAd": 50 },
+    "R": { "type": "physical", "label": "R", "base": "200/300/400", "bonusAd": "110/130/150", "times": "ultPasses" }
+  },
+  "triggers": [{ "row": "X", "with": "A", "after": "Q", "uses": "all" }],
+  "options": [{ "id": "ultPasses", "label": "R passes that hit", "choices": [1, 2], "default": 2 }],
+  "comboHint": "(Q then A: every later attack is a Spinning Axe)",
+  "notes": "After Q, every attack carries the axe bonus (assumes each axe is caught). R's execute from League of Draven stacks and its falloff through other enemies are not modelled. W deals no damage."
+}

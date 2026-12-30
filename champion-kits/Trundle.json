@@ -1,0 +1,15 @@
+{
+  "champion": "Trundle",
+  "rows": {
+    "Q": { "type": "physical", "label": "Chomp attack", "base": "10/30/50/70/90", "ad": "115/125/135/145/155", "attack": true },
+    "W": { "type": "magic", "label": "Frozen Domain" },
+    "E": { "type": "magic", "label": "Pillar of Ice" },
+    "R": { "type": "magic", "targetMax": "20/25/30", "targetMaxPerAp": 2 }
+  },
+  "buffs": [
+    { "label": "Chomp AD", "from": "Q", "bonusAd": "20/25/30/35/40" },
+    { "label": "Subjugate shred", "from": "R", "armorShred": 40, "mrShred": 40 }
+  ],
+  "comboHint": "(Q is the attack, no A needed)",
+  "notes": "R's full drain is added at once, and its 40% armor and MR shred counts for the whole combo. Attack speed from W is not modelled."
+}

@@ -1,0 +1,19 @@
+{
+  "champion": "Rumble",
+  "rows": {
+    "Q": { "type": "magic", "label": "Q, full 3 s", "base": "50/75/100/125/150", "ap": 105, "targetMax": "6/6.5/7/7.5/8", "amp": { "by": "danger", "each": 50 } },
+    "E": { "type": "magic", "base": "55/80/105/130/155", "ap": 50, "amp": { "by": "danger", "each": 50 } },
+    "R": { "type": "magic", "label": "R burn", "base": "120/200/280", "ap": 48, "times": "ultSeconds" },
+    "P": { "type": "magic", "label": "Overheated attack", "rank": "level", "level": "5 to 40", "ap": 25, "targetMax": 4, "if": "overheated" }
+  },
+  "triggers": [{ "row": "P", "with": "A" }],
+  "counters": { "harpoons": { "on": ["E"], "max": 2 } },
+  "buffs": [{ "label": "E magic resist reduction", "from": "E", "including": true, "rank": "E", "mrShred": "10/12/14/16/18", "times": "harpoons" }],
+  "options": [
+    { "id": "danger", "label": "Danger Zone (Q and E +50%)", "toggle": true, "default": true },
+    { "id": "ultSeconds", "label": "Seconds in R", "choices": [1, 2, 3, 4, 4.5], "default": 3 },
+    { "id": "overheated", "label": "Overheated (attacks deal bonus)", "toggle": true }
+  ],
+  "checked": ["50: Danger Zone does x1.5"],
+  "notes": "Q assumes the full 3 s. The second E doubles the magic resist reduction. The Danger Zone increase to that reduction is not modelled. Heat is not tracked."
+}

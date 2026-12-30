@@ -1,0 +1,14 @@
+{
+  "champion": "Quinn",
+  "rows": {
+    "Q": { "type": "physical", "base": "65/100/135/170/205", "bonusAd": "80/85/90/95/100", "ap": 50 },
+    "E": { "type": "physical", "base": "40/65/90/115/140", "bonusAd": 20 },
+    "R": { "type": "physical", "label": "R recast", "base": "60/90/120", "bonusAd": 35 },
+    "H": { "type": "physical", "label": "Harrier proc", "rank": "level", "level": "15 to 120", "bonusAd": 40 }
+  },
+  "counters": { "mark": { "on": ["Q", "E", "R"], "start": "markReady", "spentBy": ["A"], "max": 1 } },
+  "triggers": [{ "row": "H", "with": "A", "if": "mark" }],
+  "options": [{ "id": "markReady", "label": "Harrier already on the target", "toggle": true }],
+  "comboHint": "(A after Q, E or R pops the mark)",
+  "notes": "R is the recast strike."
+}

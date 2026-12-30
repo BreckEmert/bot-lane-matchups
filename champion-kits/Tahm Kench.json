@@ -1,0 +1,13 @@
+{
+  "champion": "Tahm Kench",
+  "rows": {
+    "P": { "type": "magic", "label": "An Acquired Taste on-hit", "rank": "level", "level": "5/10/15/20/25/30/35/40/45/50/55/60/60/60/60/60/60/60", "ownBonusHp": 4 },
+    "Q": { "type": "magic", "base": "75/120/165/210/255", "ap": 100 },
+    "W": { "type": "magic", "base": "100/135/170/205/240", "ap": 150 },
+    "E": { "type": "magic", "label": "Thick Skin (shield)" },
+    "R": { "type": "magic", "base": "100/250/400", "targetMax": 15, "targetMaxPerAp": 7 }
+  },
+  "triggers": [{ "row": "P", "with": ["A", "Q"] }],
+  "comboHint": "(R needs 3 passive stacks, which is not checked)",
+  "notes": "Passive on attacks and Q. Left out: the passive's small extra that multiplies bonus health by AP (1.25% of bonus health per 100 AP)."
+}

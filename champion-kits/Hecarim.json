@@ -1,0 +1,21 @@
+{
+  "champion": "Hecarim",
+  "rows": {
+    "Q": { "type": "physical", "base": "60/90/120/150/180", "bonusAd": 90, "amp": { "by": "rampage", "each": { "base": 3, "bonusAd": 3 } } },
+    "W": { "type": "magic", "label": "W full 4 s", "base": "80/120/160/200/240", "ap": 80 },
+    "E": { "type": "physical", "label": "E attack", "attack": true, "ad": 100, "base": "30/45/60/75/90", "bonusAd": 50 },
+    "X": { "type": "physical", "label": "E full-distance bonus", "rank": "E", "base": "30/45/60/75/90", "bonusAd": 50, "if": "charged" },
+    "R": { "type": "magic", "base": "150/250/350", "ap": 100 }
+  },
+  "counters": { "rampage": { "on": ["Q"], "start": "rampageStart", "max": 3 } },
+  "triggers": [{ "row": "X", "with": "E" }],
+  "buffs": [{ "label": "Warpath", "from": "start", "bonusAd": { "level": "0.12/0.12/0.14/0.14/0.14/0.16/0.16/0.16/0.18/0.18/0.18/0.2/0.2/0.2/0.22/0.22/0.22/0.24" }, "times": "bonusMoveSpeed" }],
+  "options": [
+    { "id": "bonusMoveSpeed", "label": "Bonus move speed (passive AD)", "min": 0, "max": 400, "tickStep": 10, "default": 100 },
+    { "id": "rampageStart", "label": "Q stacks at combo start", "choices": [0, 1, 2, 3], "default": 0 },
+    { "id": "charged", "label": "E at full charge distance", "toggle": true, "default": true }
+  ],
+  "castSeconds": { "R": [0.75, 0.75] },
+  "comboHint": "(E is the attack, no A needed)",
+  "notes": "Passive AD comes from the move speed slider. W's damage is the full duration."
+}

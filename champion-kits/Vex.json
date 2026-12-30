@@ -1,0 +1,18 @@
+{
+  "champion": "Vex",
+  "rows": {
+    "P": { "type": "magic", "label": "Gloom consumed", "rank": "level", "level": "40 to 150", "ap": 25 },
+    "Q": { "type": "magic", "base": "70/115/160/205/250", "ap": 70 },
+    "W": { "type": "magic", "base": "80/120/160/200/240", "ap": 30 },
+    "E": { "type": "magic", "base": "50/70/90/110/130", "ap": "40/45/50/55/60" },
+    "R": { "type": "magic", "label": "R Shadow", "base": "75/125/175", "ap": 20 },
+    "V": { "type": "magic", "label": "R dash", "rank": "R", "base": "150/250/350", "ap": 50 }
+  },
+  "recasts": { "R": ["R", "V"] },
+  "counters": { "gloom": { "on": ["E"], "spentBy": ["A", "Q", "W"], "start": "startGloom", "max": 1 } },
+  "triggers": [{ "row": "P", "with": ["A", "Q", "W"], "if": "gloom" }],
+  "options": [{ "id": "startGloom", "label": "Enemy already has Gloom (it dashed)", "toggle": true }],
+  "checked": ["{75/125/175/225/275 + 20% AP} and {150/250/350/450/550 + 50% AP}: a second copy of R in the files with more ranks"],
+  "comboHint": "(type R twice to dash in)",
+  "notes": "E applies Gloom; the next A, Q or W consumes it for the bonus damage."
+}

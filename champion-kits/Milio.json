@@ -1,0 +1,11 @@
+{
+  "champion": "Milio",
+  "rows": {
+    "P": { "type": "magic", "label": "Fired Up! on own attack", "rank": "level", "level": "10 to 50", "ap": 20, "ad": "7/7/7/7/7/11/11/11/15/15/15/15/15/15/15/15/15/15", "if": "selfPassive" },
+    "Q": { "type": "magic", "base": "80/140/200/260/320", "ap": 120 }
+  },
+  "triggers": [{ "row": "P", "with": "A", "after": ["W", "E", "R"] }],
+  "options": [{ "id": "selfPassive", "label": "Milio buffs himself (W/E/R then attack)", "toggle": true, "default": true }],
+  "checked": ["10 to 50: burn base damage (basedamagestart 10, basedamageend 50)"],
+  "notes": "Only Q deals damage of its own. Fired Up! is counted on Milio's next attack after W, E or R on himself; on allies it uses their AD and is left out. The burn base (10 to 50 by level) is taken as linear."
+}

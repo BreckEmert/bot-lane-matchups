@@ -1,0 +1,28 @@
+{
+  "champion": "Jhin",
+  "rows": {
+    "Q": { "type": "physical", "base": "44/69/94/119/144", "ad": "44/51.5/59/66.5/74", "ap": 60 },
+    "W": { "type": "physical", "base": "70/105/140/175/210", "ad": 50 },
+    "E": { "type": "magic", "base": "20/80/140/200/260", "ad": 120, "ap": 100 },
+    "R": { "type": "physical", "label": "R shots", "base": "64/128/192", "ad": 25, "times": "ultShots", "amp": { "by": "ultShots", "each": 25, "less": 3 }, "missingAmp": { "max": 300 } },
+    "C": { "type": "physical", "label": "4th shot guaranteed crit", "rank": "level", "ad": 50, "perCrit": -100 },
+    "M": { "type": "physical", "label": "4th shot missing health", "rank": "level", "targetMissing": "15/15/15/15/15/20/20/20/20/20/25/25/25/25/25/25/25/25" }
+  },
+  "triggers": [
+    { "row": "C", "with": "A", "every": 4, "head": "shotsFired" },
+    { "row": "M", "with": "A", "every": 4, "head": "shotsFired" }
+  ],
+  "buffs": [{ "label": "Whisper AD", "from": "start", "bonusAd": { "ad": "4/5/6/7/8/9/10/11/12/14/16/20/24/28/32/36/40/44", "adPerCrit": 35, "adPerAttackSpeed": 30 } }],
+  "attack": { "critDamageTimes": 0.75 },
+  "options": [
+    { "id": "shotsFired", "label": "Shots already fired this clip", "choices": [0, 1, 2, 3], "default": 0 },
+    { "id": "ultShots", "label": "R shots", "choices": [1, 2, 3, 4], "default": 4 }
+  ],
+  "checked": [
+    "50: the 4th shot's guaranteed crit adds the half AD a crit is worth after 25% less damage",
+    "-100: it only adds that when the attack would not have crit anyway",
+    "25: the 4th R shot crits for 200%, so four shots average +25%",
+    "300: up to x(1 + 3) by missing health"
+  ],
+  "notes": "R assumes linear scaling to x4 at 100% missing health, at the fixed missing-health setting. Reload is not modelled."
+}

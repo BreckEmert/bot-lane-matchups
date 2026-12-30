@@ -1,0 +1,21 @@
+{
+  "champion": "Fiora",
+  "rows": {
+    "P": { "type": "true", "label": "Vital", "rank": "level", "targetMax": 3, "targetMaxPerBonusAd": 4 },
+    "Q": { "type": "physical", "base": "70/80/90/100/110", "bonusAd": "90/95/100/105/110" },
+    "W": { "type": "magic", "base": "110/150/190/230/270", "ap": 100 },
+    "X": { "type": "physical", "label": "E second attack crit bonus", "rank": "E", "ad": "60/70/80/90/100" }
+  },
+  "counters": {
+    "rUsed": { "on": ["R"], "max": 1 },
+    "attacksSinceE": { "on": ["A"], "spentBy": ["E"], "max": 9 }
+  },
+  "triggers": [
+    { "row": "P", "with": ["A", "Q", "W"], "first": 1, "if": "vital", "unless": "rUsed" },
+    { "row": "P", "with": ["A", "Q", "W"], "after": "R", "uses": 4 },
+    { "row": "X", "with": "A", "after": "E", "uses": 2, "if": "attacksSinceE" }
+  ],
+  "options": [{ "id": "vital", "label": "Hit a Vital (before R)", "toggle": true, "default": true }],
+  "checked": ["60/70/80/90/100: E's second attack deals 160/170/180/190/200%, the extra over a normal attack"],
+  "notes": "Before R, one Vital on the first hit. After R, the next four hits each take a Vital. E's second attack is raised to its fixed crit damage (crit chance from items is counted slightly high on that hit). Attack speed and healing are left out."
+}

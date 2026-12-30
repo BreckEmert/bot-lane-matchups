@@ -1,0 +1,17 @@
+{
+  "champion": "Ornn",
+  "rows": {
+    "Q": { "type": "physical", "base": "20/45/70/95/120", "ad": 110 },
+    "W": { "type": "magic", "base": 0, "targetMax": "12/13/14/15/16", "atLeast": "80/130/180/230/280" },
+    "E": { "type": "physical", "base": "80/125/170/215/260", "ownBonusArmor": 40, "ownBonusMr": 40 },
+    "R": { "type": "magic", "label": "R elemental", "base": "125/175/225", "ap": 20 },
+    "S": { "type": "magic", "label": "R redirected elemental", "rank": "R", "base": "125/175/225", "ap": 20 },
+    "B": { "type": "magic", "label": "Brittle proc", "rank": "level", "targetMax": "9 to 17" }
+  },
+  "recasts": { "R": ["R", "S"] },
+  "counters": { "brittle": { "on": ["W", "R"], "spentBy": ["A", "E"], "max": 1 } },
+  "triggers": [{ "row": "B", "with": ["A", "E", "S"], "if": "brittle" }],
+  "checked": ["9 to 17: the 0.09 to 0.17 by level Brittle damage as a percent", "80/130/180/230/280: W's minimum, 16/26/36/46/56 x 5"],
+  "comboHint": "(R R for both elemental hits; A, E or the second R pops Brittle)",
+  "notes": "E is assumed to hit terrain (knock-up pops Brittle)."
+}

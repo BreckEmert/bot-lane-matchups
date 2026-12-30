@@ -1,0 +1,29 @@
+{
+  "champion": "Zeri",
+  "rows": {
+    "P": { "type": "magic", "label": "Fully charged attack (extra)", "rank": "level", "level": "65 to 135", "ap": 107, "targetMax": "1 to 11" },
+    "Q": { "type": "physical", "label": "Q burst (7 rounds)", "base": "22/26/30/34/38", "ad": "102/104/106/108/110", "crits": true },
+    "X": { "type": "magic", "label": "E on-hit", "rank": "E", "base": "22/24/26/28/30", "ap": 20, "crits": true },
+    "W": { "type": "physical", "base": "30/70/110/150/190", "ad": 100, "ap": 50, "amp": { "by": "wall", "each": 50 } },
+    "R": { "type": "magic", "base": "150/250/350", "ap": 110, "bonusAd": 60 }
+  },
+  "attack": { "amount": { "level": "10 to 25", "ap": 3 }, "magicPercent": 100, "neverCrits": true },
+  "triggers": [
+    { "row": "P", "with": "A", "first": 1, "if": "charged" },
+    { "row": "X", "with": "Q", "after": "E", "uses": "all" }
+  ],
+  "usefulCasts": ["E"],
+  "options": [
+    { "id": "charged", "label": "First attack fully charged", "toggle": true, "default": true },
+    { "id": "wall", "label": "W through a wall (crits)", "toggle": true }
+  ],
+  "checked": [
+    "65 to 135: charged [75 to 160] minus the uncharged [10 to 25] the attack already deals",
+    "107: 110% AP minus 3% AP",
+    "1 to 11: [0.01 to 0.11 by level] max health",
+    "50: a wall W crits at half the bonus, x1.5",
+    "5/15/25/35/45 + 100% AD + 15% AP: from unused spell files"
+  ],
+  "comboHint": "(Q is her attack; A is the Living Battery zap)",
+  "notes": "All 7 Q rounds hit. A is the passive zap; the execute, Q's AD from attack speed and R's chain lightning (other enemies) are left out."
+}

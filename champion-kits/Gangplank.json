@@ -1,0 +1,24 @@
+{
+  "champion": "Gangplank",
+  "rows": {
+    "M": { "type": "physical", "label": "Melee attack", "rank": "level", "ad": 100, "attack": true, "crits": true },
+    "P": { "type": "true", "label": "Trial by Fire burn", "rank": "level", "level": "50 to 250", "bonusAd": 100 },
+    "Q": { "type": "physical", "base": "10/40/70/100/130", "ad": 100, "attack": 1, "crits": true },
+    "E": { "type": "physical", "label": "Keg explosion", "base": "75/95/115/135/155", "ad": 100, "attack": 1, "crits": true },
+    "R": { "type": "magic", "label": "R waves", "base": "40/70/100", "ap": 10, "times": "waves" },
+    "D": { "type": "true", "label": "Death's Daughter", "rank": "R", "base": "120/210/300", "ap": 30 }
+  },
+  "checked": ["40/70/100/130/160: other game mode's R ranks", "120/210/300/390/480: other game mode's R ranks"],
+  "swaps": [{ "from": "A", "to": "M" }],
+  "counters": { "fireReady": { "on": ["E"], "start": 1, "spentBy": ["M"], "max": 1 } },
+  "triggers": [
+    { "row": "P", "with": "M", "if": "fireReady" },
+    { "row": "D", "with": "R", "if": "daughter" }
+  ],
+  "options": [
+    { "id": "waves", "label": "R waves that hit", "min": 1, "max": 18, "tickStep": 1, "default": 6 },
+    { "id": "daughter", "label": "Death's Daughter upgrade", "toggle": true }
+  ],
+  "comboHint": "(E includes the hit that pops the keg: don't type an A or Q for it)",
+  "notes": "Trial by Fire burns on the first melee attack and again after each keg. Q does not apply it. Not modelled: the keg's 40% armor ignore, so keg damage is a little low."
+}

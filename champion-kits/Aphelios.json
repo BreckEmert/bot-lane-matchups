@@ -1,0 +1,46 @@
+{
+  "champion": "Aphelios",
+  "rows": {
+    "Q": { "type": "physical", "label": "Calibrum Q", "rank": "level", "level": "80/80/95/95/110/110/125/125/140/140/155/155/170/170/170/170/170/170", "bonusAd": "42/42/45/45/48/48/51/51/54/54/57/57/60/60/60/60/60/60", "ap": 100, "unless": ["severum", "infernum", "gravitum", "crescendum"] },
+    "M": { "type": "physical", "label": "Calibrum mark detonation", "rank": "level", "base": 15, "bonusAd": 15, "unless": ["severum", "infernum", "gravitum", "crescendum"] },
+    "S": { "type": "physical", "label": "Severum Q hits", "rank": "level", "ad": "19/19/22.5/22.5/26/26/29.5/29.5/33/33/36.5/36.5/40/40/40/40/40/40", "times": "severumHits", "if": "severum" },
+    "I": { "type": "physical", "label": "Infernum Q wave", "rank": "level", "level": "20/20/35/35/50/50/65/65/80/80/95/95/110/110/110/110/110/110", "bonusAd": "15/15/16/16/17/17/18/18/19/19/20/20/21/21/21/21/21/21", "ap": 70, "if": "infernum", "unless": "severum" },
+    "O": { "type": "physical", "label": "Infernum Q follow-up attack", "rank": "level", "ad": 110, "crits": true, "attack": true, "if": "infernum", "unless": "severum" },
+    "G": { "type": "magic", "label": "Gravitum Q", "rank": "level", "level": "50/50/65/65/80/80/95/95/110/110/125/125/140/140/140/140/140/140", "bonusAd": "32/32/35/35/38/38/41/41/44/44/47/47/50/50/50/50/50/50", "ap": 70, "if": "gravitum", "unless": ["severum", "infernum"] },
+    "C": { "type": "physical", "label": "Crescendum turret shots", "rank": "level", "level": "35/35/50/50/65/65/80/80/95/95/110/110/125/125/125/125/125/125", "bonusAd": "34/34/37/37/40/40/43/43/46/46/49/49/52/52/52/52/52/52", "ap": 50, "times": 4, "if": "crescendum", "unless": ["severum", "infernum", "gravitum"] },
+    "R": { "type": "physical", "label": "Moonlight Vigil blast", "base": "125/175/225", "bonusAd": 20, "ap": 100 },
+    "H": { "type": "physical", "label": "R main-hand attack", "rank": "R", "ad": 100, "crits": true, "attack": true },
+    "K": { "type": "physical", "label": "R Calibrum mark bonus", "rank": "R", "base": "50/80/110", "unless": ["severum", "infernum", "gravitum", "crescendum"] },
+    "N": { "type": "physical", "label": "R Infernum bonus", "rank": "R", "base": "50/100/150", "bonusAd": 25, "if": "infernum", "unless": "severum" }
+  },
+  "triggers": [
+    { "row": "S", "with": "Q" },
+    { "row": "I", "with": "Q" },
+    { "row": "O", "with": "Q" },
+    { "row": "G", "with": "Q" },
+    { "row": "C", "with": "Q" },
+    { "row": "M", "with": "A", "after": "Q" },
+    { "row": "H", "with": "R" },
+    { "row": "K", "with": "R" },
+    { "row": "N", "with": "R" }
+  ],
+  "buffs": [
+    { "label": "Passive AD (Q rank-ups)", "from": "start", "rank": "Q", "bonusAd": "4/8/12/16/20/24" },
+    { "label": "Infernum attacks", "from": "start", "if": "infernum", "unless": "severum", "attackDamage": 10 }
+  ],
+  "options": [
+    { "id": "severum", "label": "Main-hand Severum (all off = Calibrum)", "toggle": true },
+    { "id": "infernum", "label": "Main-hand Infernum", "toggle": true },
+    { "id": "gravitum", "label": "Main-hand Gravitum", "toggle": true },
+    { "id": "crescendum", "label": "Main-hand Crescendum", "toggle": true },
+    { "id": "severumHits", "label": "Severum Q attacks (more with attack speed)", "choices": [6, 7, 8, 9, 10, 12], "default": 8 }
+  ],
+  "checked": [
+    "4/8/12/16/20/24: 4 AD per stack, 6 stacks",
+    "10: Infernum attacks do 1.1x AD",
+    "4: assumed turret shots",
+    "110: Infernum follow-up attack is 1.1 x AD"
+  ],
+  "comboHint": "(the switches pick the main-hand weapon; Q is that weapon's ability, W is not needed)",
+  "notes": "Q and R follow the main-hand switch; if two switches are on, Severum beats Infernum beats Gravitum beats Crescendum. The off-hand weapon and ammo are not modelled. Severum hit count is a choice, not read from attack speed. Crescendum turret = 4 shots. Lethality and attack speed from rank-ups are not applied (only the AD). R's special crit rule is approximated as a normal crit."
+}

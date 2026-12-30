@@ -1,0 +1,9 @@
+{
+  "champion": "Rakan",
+  "rows": {
+    "Q": { "type": "magic", "base": "70/115/160/205/250", "ap": 70 },
+    "W": { "type": "magic", "base": "70/120/170/220/270", "ap": 80 },
+    "R": { "type": "magic", "base": "100/200/300", "ap": 50 }
+  },
+  "notes": "R hits the target once. E and the passive deal no damage."
+}

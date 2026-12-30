@@ -1,0 +1,17 @@
+{
+  "champion": "Kha'Zix",
+  "rows": {
+    "P": { "type": "magic", "label": "Unseen Threat attack", "rank": "level", "level": "22/29/36/43/50/57/64/71/78/85/92/99/106/113/120/127/134/141", "bonusAd": 50, "if": "hidden" },
+    "Q": { "type": "physical", "base": "80/105/130/155/180", "bonusAd": 105, "amp": { "by": "isolated", "each": 110 } },
+    "W": { "type": "physical", "base": "75/105/135/165/195", "bonusAd": 100 },
+    "E": { "type": "physical", "base": "65/100/135/170/205", "bonusAd": 40 }
+  },
+  "counters": { "hidden": { "on": ["R"], "start": "unseen", "max": 1, "spentBy": ["A"] } },
+  "triggers": [{ "row": "P", "with": "A" }],
+  "options": [
+    { "id": "isolated", "label": "Target isolated", "toggle": true, "default": true },
+    { "id": "unseen", "label": "Unseen at combo start", "toggle": true, "default": true }
+  ],
+  "checked": ["110: isolated Q does x2.1"],
+  "notes": "Unseen Threat lands on the next attack when starting unseen and after each R. One W spike hits (evolved W does not stack on one target). Evolutions change no damage here."
+}

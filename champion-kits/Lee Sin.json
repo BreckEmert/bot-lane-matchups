@@ -1,0 +1,13 @@
+{
+  "champion": "Lee Sin",
+  "rows": {
+    "Q": { "type": "physical", "label": "Q Sonic Wave", "base": "60/90/120/150/180", "bonusAd": 90 },
+    "K": { "type": "physical", "label": "Q Resonating Strike", "rank": "Q", "base": "60/90/120/150/180", "bonusAd": 90, "missingAmp": { "max": 100, "fullAt": 100 } },
+    "E": { "type": "magic", "label": "E Tempest", "base": "35/60/85/110/135", "ad": 90 },
+    "N": { "type": "magic", "label": "E Cripple", "rank": "E" },
+    "R": { "type": "physical", "base": "150/350/550", "bonusAd": 200 }
+  },
+  "recasts": { "Q": ["Q", "K"], "E": ["E", "N"] },
+  "comboHint": "(type Q twice to dash in)",
+  "notes": "Resonating Strike grows with the health setting, not with damage dealt earlier in the combo. R's collision damage hits other enemies only, so it is left out. Not modelled: the passive's attack speed."
+}

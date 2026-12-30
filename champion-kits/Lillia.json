@@ -1,0 +1,21 @@
+{
+  "champion": "Lillia",
+  "rows": {
+    "P": { "type": "magic", "label": "Dream Dust, 3 s", "rank": "level", "targetMax": 5, "targetMaxPerAp": 1.25 },
+    "Q": { "type": "magic", "base": "35/45/55/65/75", "ap": 35 },
+    "D": { "type": "true", "label": "Q outer edge", "rank": "Q", "base": "35/45/55/65/75", "ap": 35, "if": "edge" },
+    "W": { "type": "magic", "base": "80/100/120/140/160", "ap": 35, "amp": { "by": "center", "each": 200 } },
+    "E": { "type": "magic", "base": "60/85/110/135/160", "ap": 50 },
+    "R": { "type": "magic", "label": "R wake-up", "base": "100/150/200", "ap": 40 }
+  },
+  "triggers": [
+    { "row": "D", "with": "Q" },
+    { "row": "P", "at": "end", "needs": ["Q", "W", "E"] }
+  ],
+  "options": [
+    { "id": "edge", "label": "Q hits with the outer edge", "toggle": true, "default": true },
+    { "id": "center", "label": "W hits in the center (x3)", "toggle": true, "default": true }
+  ],
+  "checked": ["200: the center of W does x3"],
+  "notes": "Dream Dust is applied once for its full 3 s (re-applications that extend it are not counted). R's damage assumes the sleeper is woken."
+}

@@ -1,0 +1,20 @@
+{
+  "champion": "Janna",
+  "rows": {
+    "P": { "type": "magic", "label": "Tailwind (30% of bonus move speed)", "rank": "level", "base": 0.3, "times": "bonusMoveSpeed" },
+    "Q": { "type": "magic", "base": "55/90/125/160/195", "ap": 50 },
+    "T": { "type": "magic", "label": "Q growth", "rank": "Q", "base": "10/15/20/25/30", "ap": 10, "times": "tornadoSeconds" },
+    "W": { "type": "magic", "base": "55/85/115/145/175", "ap": 50 }
+  },
+  "triggers": [
+    { "row": "P", "with": ["A", "W"] },
+    { "row": "T", "with": "Q" }
+  ],
+  "buffs": [{ "label": "E on herself", "from": "E", "bonusAd": { "base": "10/15/20/25/30", "ap": 10 } }],
+  "options": [
+    { "id": "bonusMoveSpeed", "label": "Bonus move speed", "choices": [0, 50, 100, 150, 200], "default": 100 },
+    { "id": "tornadoSeconds", "label": "Q: seconds the tornado grew", "choices": [0, 1, 2, 3], "default": 0 }
+  ],
+  "checked": ["0.3: msbonusmagicdamage"],
+  "notes": "Bonus move speed is a setting, not read from items. E is assumed cast on herself for its AD. R deals no damage."
+}

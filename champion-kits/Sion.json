@@ -1,0 +1,24 @@
+{
+  "champion": "Sion",
+  "rows": {
+    "Q": { "type": "physical", "label": "Q tap", "base": "30/45/60/75/90", "ad": "40/50/60/70/80", "unless": "fullQ" },
+    "F": { "type": "physical", "label": "Q full charge", "rank": "Q", "base": "90/155/220/285/350", "ad": "120/150/180/210/240" },
+    "W": { "type": "magic", "label": "W detonation", "base": "40/65/90/115/140", "ap": 40, "targetMax": "10/11/12/13/14" },
+    "E": { "type": "magic", "base": "65/100/135/170/205", "ap": 55 },
+    "R": { "type": "physical", "label": "R short charge", "base": "150/300/450", "bonusAd": 40, "unless": "fullR" },
+    "G": { "type": "physical", "label": "R full distance", "rank": "R", "base": "450/900/1350", "bonusAd": 120 },
+    "P": { "type": "physical", "label": "Reanimated on-hit", "rank": "level", "targetMax": 10 }
+  },
+  "triggers": [
+    { "row": "F", "with": "Q", "if": "fullQ" },
+    { "row": "G", "with": "R", "if": "fullR" },
+    { "row": "P", "with": "A", "if": "zombie" }
+  ],
+  "buffs": [{ "label": "E armor shred", "from": "E", "armorShred": 25 }],
+  "options": [
+    { "id": "fullQ", "label": "Q fully charged", "toggle": true, "default": true },
+    { "id": "fullR", "label": "R at full distance", "toggle": true, "default": true },
+    { "id": "zombie", "label": "Reanimated (passive)", "toggle": true }
+  ],
+  "notes": "W's health damage by rank is from the tooltip values (10-14%). E's armor shred counts for the whole combo. While reanimated only the on-hit is added (abilities are not locked out)."
+}

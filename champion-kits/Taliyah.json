@@ -1,0 +1,24 @@
+{
+  "champion": "Taliyah",
+  "rows": {
+    "Q": { "type": "magic", "label": "Q rocks", "base": "55/72.5/90/107.5/125", "ap": 50, "amp": { "by": "rocks", "each": 40, "less": 1 } },
+    "B": { "type": "magic", "label": "Q boulder (Worked Ground)", "rank": "Q", "base": "55/72.5/90/107.5/125", "ap": 50, "amp": { "by": 1, "each": 80 } },
+    "E": { "type": "magic", "base": "70/115/160/205/250", "ap": 70 },
+    "D": { "type": "magic", "label": "E stones detonate", "rank": "E", "base": "30/45/60/75/90", "ap": 30, "amp": { "by": "stones", "each": 75, "less": 1 }, "if": "stones" }
+  },
+  "recasts": { "Q": ["Q", "B"] },
+  "triggers": [{ "row": "D", "with": "W", "after": "E" }],
+  "options": [
+    { "id": "rocks", "label": "Q rocks that hit", "choices": [1, 2, 3, 4, 5], "default": 5 },
+    { "id": "stones", "label": "E stones detonated by W", "choices": [0, 1, 2, 3], "default": 3 }
+  ],
+  "checked": [
+    "40: each later rock deals 60% less",
+    "80: the boulder is x1.8",
+    "75: stones after the first deal 25% less",
+    "x 2.6: five rocks",
+    "x 2.5: three stones"
+  ],
+  "comboHint": "(E then W detonates the stones; a second Q is the boulder)",
+  "notes": "The stones detonate only when W follows E."
+}

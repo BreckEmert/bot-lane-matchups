@@ -1,0 +1,24 @@
+{
+  "champion": "Kayn",
+  "rows": {
+    "Q": { "type": "physical", "base": "75/105/135/165/195", "bonusAd": 85, "times": 2 },
+    "D": { "type": "physical", "label": "Q (Darkin)", "rank": "Q", "ad": 65, "targetMax": 6, "targetMaxPerBonusAd": 3.5, "times": 2 },
+    "W": { "type": "physical", "base": "85/130/175/220/265", "bonusAd": 110 },
+    "R": { "type": "physical", "base": "150/250/350", "bonusAd": 150 },
+    "S": { "type": "physical", "label": "R (Darkin)", "rank": "R", "targetMax": 15, "targetMaxPerBonusAd": 10 }
+  },
+  "swaps": [
+    { "from": "Q", "to": "D", "if": "darkin" },
+    { "from": "R", "to": "S", "if": "darkin" }
+  ],
+  "buffs": [{ "label": "Shadow Assassin bonus", "from": "start", "if": "assassin", "damage": "20 to 40" }],
+  "options": [
+    { "id": "darkin", "label": "Darkin (red) form", "toggle": true },
+    { "id": "assassin", "label": "Shadow Assassin (blue) burst active", "toggle": true }
+  ],
+  "checked": [
+    "10: Darkin R is 15% + 0.1% per bonus AD, so 10% per 100",
+    "20 to 40: kaynassminvalue 0.2 to kaynassmaxvalue 0.4 by level"
+  ],
+  "notes": "Q hits twice (dash and spin). Shadow Assassin's bonus is applied as extra damage of each ability's own type, though in game it is magic damage, and it does not expire. Leave both form switches off for base Kayn."
+}

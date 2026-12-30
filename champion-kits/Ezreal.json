@@ -1,0 +1,14 @@
+{
+  "champion": "Ezreal",
+  "rows": {
+    "Q": { "type": "physical", "base": "20/45/70/95/120", "ad": 130, "ap": 40 },
+    "W": { "type": "magic" },
+    "D": { "type": "magic", "label": "W detonation", "rank": "W", "base": "80/135/190/245/300", "bonusAd": 115, "ap": 100 },
+    "E": { "type": "magic", "base": "80/130/180/230/280", "bonusAd": 60, "ap": 75 },
+    "R": { "type": "magic", "base": "350/600/850", "bonusAd": 110, "ap": 120 }
+  },
+  "triggers": [{ "row": "D", "with": ["A", "Q", "E", "R"], "after": "W" }],
+  "checked": ["150/225/300: R's reduced damage is for minions and monsters only"],
+  "comboHint": "(W only marks: the next A, Q, E or R detonates it)",
+  "notes": "W's damage lands with the next hit. Not modelled: Q's on-hit item effects and cooldown refund, the passive's attack speed."
+}

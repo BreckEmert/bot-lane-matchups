@@ -1,0 +1,19 @@
+{
+  "champion": "Nasus",
+  "rows": {
+    "Q": { "type": "physical", "label": "Q attack", "attack": true, "crits": true, "base": "30/50/70/90/110", "ad": 100 },
+    "S": { "type": "physical", "label": "Q stacks", "rank": "Q", "base": 1, "times": "stacks" },
+    "E": { "type": "magic", "label": "E hit", "base": "50/80/110/140/170", "ap": 60 },
+    "F": { "type": "magic", "label": "E ground, per second", "rank": "E", "base": "10/16/22/28/34", "ap": 12, "times": "eSeconds" },
+    "R": { "type": "magic", "label": "R aura, per second", "targetMax": "3/4/5", "targetMaxPerAp": 1, "times": "ultSeconds" }
+  },
+  "triggers": [{ "row": "S", "with": "Q" }, { "row": "F", "with": "E" }],
+  "buffs": [{ "label": "E armor shred", "from": "E", "armorShred": "30/35/40/45/50" }],
+  "options": [
+    { "id": "stacks", "label": "Q stacks", "min": 0, "max": 800, "tickStep": 200, "default": 200 },
+    { "id": "eSeconds", "label": "Seconds in E", "choices": [0, 1, 2, 3, 4, 5], "default": 3 },
+    { "id": "ultSeconds", "label": "Seconds in R", "choices": [0, 2, 4, 6, 8, 10, 15], "default": 4 }
+  ],
+  "comboHint": "(Q is the attack, no A needed)",
+  "notes": "Q's stacks don't crit here. R's cap of 240 a second is not applied. Not modelled: R's bonus health and resistances."
+}

@@ -1,0 +1,15 @@
+{
+  "champion": "Talon",
+  "rows": {
+    "Q": { "type": "physical", "base": "65/85/105/125/145", "bonusAd": 100, "amp": { "by": "melee", "each": 50 } },
+    "W": { "type": "physical", "label": "W out", "base": "50/60/70/80/90", "bonusAd": 40 },
+    "B": { "type": "physical", "label": "W return", "rank": "W", "base": "60/90/120/150/180", "bonusAd": 90 },
+    "R": { "type": "physical", "label": "R out and back", "base": "90/135/180", "bonusAd": 100, "times": 2 },
+    "P": { "type": "physical", "label": "Passive bleed", "rank": "level", "level": "80 to 280", "bonusAd": 210 }
+  },
+  "counters": { "wounds": { "on": ["Q", "W", "R"], "start": -2, "gain": { "W": 2, "R": 2 }, "max": 1 } },
+  "triggers": [{ "row": "B", "with": "W" }, { "row": "P", "at": "end", "needs": "A" }],
+  "options": [{ "id": "melee", "label": "Q in melee range (crits)", "toggle": true, "default": true }],
+  "comboHint": "(the bleed needs 3 ability hits and an A)",
+  "notes": "Both halves of W and R hit, each adding a stack. One bleed per combo, counted at the end if the combo has 3 stacks and any attack. Bonus crit damage does not raise melee Q."
+}

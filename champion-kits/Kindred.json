@@ -1,0 +1,17 @@
+{
+  "champion": "Kindred",
+  "rows": {
+    "Q": { "type": "physical", "base": "40/65/90/115/140", "bonusAd": 75 },
+    "W": { "type": "magic", "label": "Wolf bites", "base": "25/30/35/40/45", "bonusAd": 20, "ap": 20, "targetCurrent": 1.5, "times": "bites" },
+    "M": { "type": "magic", "label": "Wolf bites, Mark bonus", "rank": "W", "targetCurrent": 1, "times": "marks", "amp": { "by": "bites", "each": 100, "less": 1 } },
+    "E": { "type": "physical", "label": "E pounce", "base": "80/110/140/170/200", "bonusAd": 100, "targetMissing": 5, "crits": 0.5 },
+    "N": { "type": "physical", "label": "E pounce, Mark bonus", "rank": "E", "targetMissing": 0.5, "times": "marks", "crits": 0.5 }
+  },
+  "triggers": [{ "row": "M", "with": "W" }, { "row": "N", "with": "E" }],
+  "options": [
+    { "id": "bites", "label": "Wolf bites", "min": 1, "max": 15, "tickStep": 1, "default": 6 },
+    { "id": "marks", "label": "Marks", "min": 0, "max": 20, "tickStep": 1, "default": 4 }
+  ],
+  "checked": ["100: amp multiplies the Mark bonus by the number of bites"],
+  "notes": "E counts the pounce on the cast (it needs two more hits on the target). Bite count is set by hand. Current and missing health use the health slider, not the health left mid-combo. Pounce crit is averaged at half crit damage."
+}

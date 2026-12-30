@@ -1,0 +1,22 @@
+{
+  "champion": "Seraphine",
+  "rows": {
+    "P": { "type": "magic", "label": "Notes on attack", "rank": "level", "level": "4 to 25", "ap": 4, "times": "notes" },
+    "Q": { "type": "magic", "base": "60/85/110/135/160", "ap": 40, "missingAmp": { "max": 75, "fullAt": 75 } },
+    "E": { "type": "magic", "base": "70/100/130/160/190", "ap": 50 },
+    "R": { "type": "magic", "base": "150/200/250", "ap": 40 }
+  },
+  "counters": { "notes": { "on": ["Q", "W", "E", "R"], "spentBy": ["A"], "max": 4 } },
+  "triggers": [
+    { "row": "P", "with": "A" },
+    { "row": "Q", "with": "Q", "first": 1, "if": "echoQ" },
+    { "row": "E", "with": "E", "first": 1, "if": "echoE" }
+  ],
+  "usefulCasts": ["W"],
+  "options": [
+    { "id": "echoQ", "label": "Echo on the first Q", "toggle": true, "default": true },
+    { "id": "echoE", "label": "Echo on the first E", "toggle": true }
+  ],
+  "comboHint": "(turn on the echo for Q or E; it does not count casts)",
+  "notes": "The echo is a switch (every third basic ability in game). Only Seraphine's own Notes, one per cast."
+}

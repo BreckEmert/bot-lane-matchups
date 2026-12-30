@@ -1,0 +1,17 @@
+{
+  "champion": "Thresh",
+  "rows": {
+    "Q": { "type": "magic", "base": "100/150/200/250/300", "ap": 90 },
+    "E": { "type": "magic", "label": "E flay", "base": "65/110/155/200/245", "ap": 60 },
+    "R": { "type": "magic", "base": "200/350/500", "ap": 100 },
+    "S": { "type": "magic", "label": "E passive, souls", "rank": "E", "base": 1.7, "times": "souls" },
+    "F": { "type": "magic", "label": "E passive, fully charged attack", "rank": "E", "ad": "90/120/150/180/210" }
+  },
+  "triggers": [{ "row": "S", "with": "A" }, { "row": "F", "with": "A", "first": 1, "if": "charged" }],
+  "buffs": [{ "label": "Souls", "from": "start", "ap": 1, "times": "souls" }],
+  "options": [
+    { "id": "souls", "label": "Souls", "min": 0, "max": 150, "tickStep": 5, "default": 30 },
+    { "id": "charged", "label": "First attack fully charged (E passive)", "toggle": true, "default": true }
+  ],
+  "notes": "Only the first attack gets the charged AD damage. The souls' armor is not used."
+}

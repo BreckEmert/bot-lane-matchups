@@ -1,0 +1,19 @@
+{
+  "champion": "Senna",
+  "rows": {
+    "B": { "type": "physical", "label": "Passive on-hit (20% AD)", "rank": "level", "ad": 20, "crits": true },
+    "S": { "type": "physical", "label": "Mist siphon (current health)", "rank": "level", "targetCurrent": "1/2/3/4/5/6/7/8/9/10/10/10/10/10/10/10/10/10" },
+    "Q": { "type": "physical", "base": "30/55/80/105/130", "bonusAd": 60 },
+    "W": { "type": "physical", "base": "70/110/150/190/230", "bonusAd": 90 },
+    "R": { "type": "physical", "base": "250/400/550", "ap": 70, "bonusAd": 115 }
+  },
+  "attack": { "critDamageTimes": 0.8 },
+  "triggers": [
+    { "row": "B", "with": "A" },
+    { "row": "S", "with": ["A", "Q", "W", "R"], "every": 2, "first": 2 }
+  ],
+  "buffs": [{ "label": "Mist", "from": "start", "bonusAd": 0.75, "critChance": 0.5, "times": "mist" }],
+  "options": [{ "id": "mist", "label": "Mist stacks", "choices": [0, 20, 40, 60, 80, 100, 120], "default": 40 }],
+  "checked": ["0.5: 10% crit chance per 20 Mist"],
+  "notes": "The siphon lands once, on the second hit. Mist attack range and crit-to-lifesteal are left out."
+}

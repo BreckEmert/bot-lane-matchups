@@ -1,0 +1,26 @@
+{
+  "champion": "Camille",
+  "rows": {
+    "Q": { "type": "physical", "label": "Q first attack", "attack": true, "ad": "120/125/130/135/140" },
+    "K": { "type": "physical", "label": "Q second attack (physical)", "rank": "Q", "attack": true, "ad": "140/150/160/170/180" },
+    "T": { "type": "true", "label": "Q second attack (true)", "rank": "Q", "ad": "140/150/160/170/180" },
+    "W": { "type": "physical", "base": "60/85/110/135/160", "bonusAd": 60 },
+    "V": { "type": "physical", "label": "W outer half", "rank": "W", "targetMax": "7/7.5/8/8.5/9", "targetMaxPerBonusAd": 2.5 },
+    "E": { "type": "physical", "base": "60/90/120/150/180", "bonusAd": 75 },
+    "H": { "type": "magic", "label": "R on-hit", "rank": "R", "targetCurrent": "4/6/8" }
+  },
+  "recasts": { "Q": ["Q", "K"] },
+  "triggers": [{ "row": "T", "with": "K" }, { "row": "V", "with": "W" }, { "row": "H", "with": "A", "after": "R", "uses": "all" }],
+  "buffs": [
+    { "label": "Second Q: share left physical", "from": "start", "rank": "level", "only": "K", "damage": "-40/-44/-48/-52/-56/-60/-64/-68/-72/-76/-80/-84/-88/-92/-96/-100/-100/-100" },
+    { "label": "Second Q: share turned true", "from": "start", "rank": "level", "only": "T", "damage": "-60/-56/-52/-48/-44/-40/-36/-32/-28/-24/-20/-16/-12/-8/-4/0/0/0" }
+  ],
+  "checked": [
+    "120/125/130/135/140: 100% attack + 20/25/30/35/40% AD",
+    "140/150/160/170/180: 100% attack + 40/50/60/70/80% AD",
+    "-40/-44/-48/-52/-56/-60/-64/-68/-72/-76/-80/-84/-88/-92/-96/-100/-100/-100 and -60/-56/-52/-48/-44/-40/-36/-32/-28/-24/-20/-16/-12/-8/-4/0/0/0: 40% of the second Q is true damage at level 1, all of it from 16",
+    "2.5: 0.025% max health per bonus AD"
+  ],
+  "comboHint": "(each Q is its own attack, no A needed)",
+  "notes": "The second Q is always the fully charged one; its true-damage share grows with level. W hits with the outer half. Not modelled: crits on Q, E's attack speed."
+}

@@ -48,6 +48,8 @@
   // Attack hits in the combo for Press the Attack: typed attacks plus any passive second shots and abilities
   // that are attacks (ATTACK_HITS_BY_ABILITY, defined below).
   function attackHitCount(champ, combo) {
+    const kit = window.championKits.kitFor(champ);
+    if (kit) return combo.reduce((total, token) => total + (token === ATTACK_TOKEN ? 1 : Number(kit.rows[token]?.attack || 0)), 0);
     const onHit = ON_HIT_PASSIVES[champ];
     let hitCount = 0;
     const castCountByAbility = {};
@@ -513,6 +515,28 @@
   const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
   const estimateBaseAd = (buildCost) =>
     BASE_AD_AT_ZERO_GOLD + (BASE_AD_AT_FULL_BUILD - BASE_AD_AT_ZERO_GOLD) * clamp(buildCost / FULL_BUILD_GOLD, 0, 1);
+  // Champions from champion-kits.json (window.championKits) have their real base AD at the level; the ones
+  // written by hand in this file still use the gold-based estimate.
+  const kitFor = (champ) => window.championKits.kitFor(champ);
+  const baseAdFor = (champ, championLevel, buildCost) => {
+    const kit = kitFor(champ);
+    return kit ? statAtLevel(kit.stats.ad, kit.stats.adPerLevel, championLevel) : estimateBaseAd(buildCost);
+  };
+  // Q W E R max ranks (Udyr has six of each); ranks an ability has without a skill point (Karma's R) are left out.
+  const maxRanksFor = (champ) => kitFor(champ)?.maxRanks || ABILITY_MAX_RANKS;
+  // What a kit's formulas can scale with, for one hit.
+  function kitState(setup, build, apTotal, totalAd, bonusAd) {
+    const { stats } = setup.kit;
+    const level = setup.championLevel;
+    return {
+      level, ap: apTotal, totalAd, bonusAd, critChance: build.critChance, critMultiplier: BASE_CRIT_MULTIPLIER + build.critDamage,
+      bonusAttackSpeed: build.bonusAttackSpeed, ownBonusHealth: build.bonusHealth, ownMaxHealth: statAtLevel(stats.hp, stats.hpPerLevel, level) + build.bonusHealth,
+      bonusArmor: build.bonusArmor || 0, armor: statAtLevel(stats.armor, stats.armorPerLevel, level) + (build.bonusArmor || 0),
+      bonusMagicResist: build.bonusMagicResist || 0, magicResist: statAtLevel(stats.mr, stats.mrPerLevel, level) + (build.bonusMagicResist || 0),
+      bonusMana: build.bonusMana || 0, maxMana: statAtLevel(stats.mana, stats.manaPerLevel, level) + (build.bonusMana || 0),
+      targetMaxHealth: setup.kitValues.targetMax ?? 0, targetMissingShare: (setup.kitValues.targetMissing ?? 0) / 100,
+    };
+  }
   const interpolateByLevel = (valueAtLevel1, valueAtLevel18, championLevel) =>
     valueAtLevel1 + (valueAtLevel18 - valueAtLevel1) * ((clamp(championLevel, 1, MAX_CHAMPION_LEVEL) - 1) / 17);
   const rankFor = (ability, ranks, championLevel) =>
@@ -653,6 +677,10 @@
       bonusHealth: items.reduce((total, item) => total + (expectedGold?.item_health?.[item.Item] || 0), 0),
       bonusAttackSpeed: items.reduce((total, item) => total + (expectedGold?.item_attack_speed?.[item.Item] || 0), 0),
       abilityHaste: itemsAbilityHaste(items, bonusAd, isRanged),
+      // For kits that scale with them (Malphite's armor, Ryze's mana).
+      bonusArmor: items.reduce((total, item) => total + (expectedGold?.item_armor?.[item.Item] || 0), 0),
+      bonusMagicResist: items.reduce((total, item) => total + (expectedGold?.item_mr?.[item.Item] || 0), 0),
+      bonusMana: items.reduce((total, item) => total + (expectedGold?.item_mana?.[item.Item] || 0), 0),
     };
   }
 
@@ -693,7 +721,10 @@
   function* walkCombo(champ, combo, ranks, championLevel, build, abilityMultipliers, pressTheAttack, abilityAmps = {}, comboState = {},
     stackingStarts = {}) {
     let bonusAd = build.bonusAd;
-    let totalAd = estimateBaseAd(build.cost) + bonusAd;
+    let totalAd = baseAdFor(champ, championLevel, build.cost) + bonusAd;
+    // A champion from champion-kits.json: its hits come from champion-kits.js.
+    const kit = stackingStarts.kit;
+    const kitRun = kit ? window.championKits.start(kit, combo, ranks, championLevel, stackingStarts.kitValues) : null;
     // Conqueror: adaptive AD or AP per stack; attacks and abilities add stacks as they land.
     const conqueror = stackingStarts.stackingKeystone;
     let conquerorStacks = conqueror ? Math.min(conqueror.stacksAtStart, conqueror.maxStacks) : 0;
@@ -798,6 +829,24 @@
       const passiveAd = passiveBonusAd(totalAd + conquerorAd);
       const hitTotalAd = totalAd + conquerorAd + passiveAd;
       const hitBonusAd = bonusAd + conquerorAd + passiveAd;
+      if (kitRun) {
+        const isAttack = window.championKits.isAttack(kitRun, position);
+        const hits = window.championKits.hitsAt(kitRun, position, kitState(stackingStarts, build, apTotal, hitTotalAd, hitBonusAd));
+        let attackHits = 0;
+        // A typed attack that the kit plays as its own row (Azir's soldiers) is still an attack to items and runes.
+        const typedAttack = stackingStarts.typedCombo[position] === ATTACK_TOKEN;
+        for (const hit of hits) {
+          const basicAmp = hit.attackHits ? build.basicDamageMult : 1;
+          yield hitRow((basicAmp !== 1 ? `${hit.label} (Hexoptics ×${formatCount(basicAmp)})` : hit.label) + (attackHits || hit !== hits[0] ? "" : passiveNote()),
+            hit.type, hit.damage * basicAmp * amp, hit.count, true);
+          attackHits += hit.attackHits;
+        }
+        if (!typedAttack && hits.length) abilityHasHit = true;
+        if (hits.length) addPassiveStack(isAttack ? Math.max(attackHits, 1) : 0);
+        attacksSoFar += attackHits;
+        yield* pressTheAttackProc();
+        continue;
+      }
       if (token === ATTACK_TOKEN) {
         attacksSoFar += 1;
         yield hitRow((build.basicDamageMult !== 1 ? `Basic attack (Hexoptics ×${formatCount(build.basicDamageMult)})` : "Basic attack") + passiveNote(),
@@ -911,6 +960,12 @@
       }
     }
     if (pendingCharge) yield detonateCharge();
+    if (kitRun) {
+      const finalAp = build.ap * build.apMult + (conquerorGivesAd ? 0 : conquerorStat()) * build.apMult;
+      const finalConquerorAd = conquerorGivesAd ? conquerorStat() : 0;
+      const finalState = kitState(stackingStarts, build, finalAp, totalAd + finalConquerorAd, bonusAd + finalConquerorAd);
+      for (const hit of window.championKits.hitsAtEnd(kitRun, finalState)) yield hitRow(hit.label, hit.type, hit.damage * amp, hit.count, true);
+    }
     comboState.vileDecayStacks = shredByDamageType.magic.stacks;
     comboState.carveStacks = shredByDamageType.physical.stacks;
   }
@@ -919,7 +974,7 @@
   function* extraHits(champ, ranks, championLevel, build, extraHitSpecs) {
     const apTotal = build.ap * build.apMult;
     const bonusAd = build.bonusAd;
-    const totalAd = estimateBaseAd(build.cost) + bonusAd;
+    const totalAd = baseAdFor(champ, championLevel, build.cost) + bonusAd;
     for (const spec of extraHitSpecs) {
       if (!spec.count) continue;
       if ("flat" in spec) {
@@ -964,7 +1019,7 @@
       pools[damageType] += damage * setup.procAmp;
       if (damageByShredStacks[damageType]) damageByShredStacks[damageType][finalStacks[damageType]] += damage * setup.procAmp;
     }
-    const baseAd = estimateBaseAd(build.cost);
+    const baseAd = baseAdFor(setup.champ, setup.championLevel, build.cost);
     for (const [damageType, extra] of Object.entries(build.extras)) {
       const procDamage = itemProcTotal(extra, build, baseAd) * setup.procAmp;
       pools[damageType] += procDamage;
@@ -1063,10 +1118,22 @@
   // Headline numbers for the chart title: flat damage plus the AP and AD ratios behind it.
   function comboBaseAndRatio(setup, build) {
     const { champ, combo, ranks, championLevel } = setup;
-    const baseAd = estimateBaseAd(build.cost);
+    const baseAd = baseAdFor(champ, championLevel, build.cost);
     let baseTotal = 0;
     let apRatioTotal = 0;
     let adRatioTotal = 0;
+    if (setup.kit) {
+      // A kit's ratios are read off its own damage: the combo with no AP or AD, then with 100 of each.
+      const kitDamage = (ap, totalAd, bonusAd) => {
+        const run = window.championKits.start(setup.kit, combo, ranks, championLevel, setup.kitValues);
+        const state = kitState(setup, build, ap, totalAd, bonusAd);
+        return [...combo.flatMap((token, position) => window.championKits.hitsAt(run, position, state)), ...window.championKits.hitsAtEnd(run, state)]
+          .reduce((total, hit) => total + hit.damage, 0);
+      };
+      baseTotal = kitDamage(0, 0, 0);
+      apRatioTotal = (kitDamage(100, 0, 0) - baseTotal) / 100;
+      adRatioTotal = (kitDamage(0, 100, 100) - baseTotal) / 100;
+    }
     const add = (row, count) => {
       if (!row) return;
       baseTotal += row.base * count;
@@ -1075,7 +1142,7 @@
     };
     const onHit = ON_HIT_PASSIVES[champ];
     const castCountByAbility = {};
-    combo.forEach((token, position) => {
+    (setup.kit ? [] : combo).forEach((token, position) => {
       if (token === ATTACK_TOKEN) {
         adRatioTotal += 1;
         if (onHitApplies(onHit, combo, position)) {
@@ -1131,8 +1198,8 @@
     const readyAtBySlot = {};
     const damageTimes = [];   // [seconds, isAbility]
     let clock = 0;
-    for (const token of combo) {
-      if (token === ATTACK_TOKEN) {
+    for (const [position, token] of combo.entries()) {
+      if (token === ATTACK_TOKEN || setup.typedCombo[position] === ATTACK_TOKEN) {
         damageTimes.push([clock, false]);
         clock += COMBO_SECONDS_PER_ACTION;
         continue;
@@ -1196,7 +1263,7 @@
     for (const [label, damageType, damage] of extraHits(setup.champ, setup.ranks, setup.championLevel, build, setup.extraHitSpecs)) {
       rows.push([label + procAmpNote, damageType, damage * setup.procAmp]);
     }
-    const baseAd = estimateBaseAd(build.cost);
+    const baseAd = baseAdFor(setup.champ, setup.championLevel, build.cost);
     for (const [damageType, extra] of Object.entries(build.extras)) {
       const total = itemProcTotal(extra, build, baseAd) * setup.procAmp;
       if (total) rows.push([`Item procs (${damageType})${procAmpNote}`, damageType, total]);
@@ -1224,7 +1291,7 @@
         ` (Carve ${fewestStacks}${mostStacks !== fewestStacks ? `–${mostStacks}` : ""} stacks, −6% armor each)`;
     }
     let percentArmorPenNote = `% armor pen ${(percentArmorPenFor(build, setup) * 100).toFixed(1)}%`;
-    if (setup.bonusPercentArmorPen) percentArmorPenNote += ` (incl. ${(setup.bonusPercentArmorPen * 100).toFixed(0)}% from R)`;
+    if (setup.bonusPercentArmorPen) percentArmorPenNote += ` (incl. ${(setup.bonusPercentArmorPen * 100).toFixed(0)}% from ${setup.kit ? "abilities" : "R"})`;
     const magicFinal = magicAfterResist(pools, resist, build, setup);
     const physicalFinal = physicalAfterResist(pools, resist, build, setup);
     const finalDamage = (magicFinal + physicalFinal + pools.true) * build.dmgMult * setup.firstStrikeMult;
@@ -1444,10 +1511,12 @@
   function currentSetup() {
     const champ = calcState.champ;
     const championLevel = Math.min(Object.keys(ABILITY_MAX_RANKS).reduce((total, ability) => total + (calcState.ranks[ability] || 0), 0), MAX_CHAMPION_LEVEL);
+    const kit = kitFor(champ);
     const ranks = { ...calcState.ranks };
+    for (const [ability, freeRank] of Object.entries(kit?.freeRanks || {})) ranks[ability] = (ranks[ability] || 0) + freeRank;
     for (const [alias, sourceAbility] of Object.entries(RANK_ALIASES[champ] || {})) ranks[alias] = ranks[sourceAbility];
 
-    const availableAbilities = new Set((abilityRowsByChampion[champ] || []).map((row) => row.ability));
+    const availableAbilities = kit ? window.championKits.comboKeys(kit) : new Set((abilityRowsByChampion[champ] || []).map((row) => row.ability));
     if (ULT_BONUS_AD_BY_RANK[champ]) availableAbilities.add("R");   // no damage row, but it buffs what follows
     const onHitTrigger = ON_HIT_PASSIVES[champ]?.requiresEarlierAbility;
     if (onHitTrigger) availableAbilities.add(onHitTrigger);   // Sivir's W: no damage, but it empowers later attacks
@@ -1476,6 +1545,14 @@
       }
     });
     abilityRowOverrides = {};
+    const kitValues = {};   // a kit's options: id -> number
+    if (kit) {
+      options.forEach((option, index) => {
+        const value = optionValue(option, index);
+        kitValues[option.id] = option.toggle ? option.choices[value] ?? 0 : Number(value);
+      });
+      combo = window.championKits.playedCombo(kit, combo, kitValues);
+    }
     options.forEach((option, index) => {
       const value = optionValue(option, index);
       if (option.kind === "bolts_hit") {
@@ -1545,7 +1622,14 @@
         label: `${maxHealthHit.label} (${percent}% of ${enemyMaxHealth} health)`, flat: percent / 100 * enemyMaxHealth,
       });
     }
-    const bonusPercentArmorPen = ranks.R > 0 ? ULT_PERCENT_ARMOR_PEN_BY_RANK[champ]?.[ranks.R - 1] || 0 : 0;
+    let bonusPercentArmorPen = ranks.R > 0 ? ULT_PERCENT_ARMOR_PEN_BY_RANK[champ]?.[ranks.R - 1] || 0 : 0;
+    if (kit) {
+      // Shred and pen from the kit's buffs count for the whole combo once it includes what gives them.
+      const ignored = window.championKits.penetration(window.championKits.start(kit, combo, ranks, championLevel, kitValues),
+        { level: championLevel, ap: 0, totalAd: 0, bonusAd: 0, targetMaxHealth: 0, targetMissingShare: 0, bonusAttackSpeed: 0 });
+      bonusPercentPen = combinePercent(bonusPercentPen, ignored.magic);
+      bonusPercentArmorPen = ignored.armor;
+    }
     if (stardust && burstCount) {
       extraHitSpecs.push({
         count: burstCount, label: `Q burst Stardust (${stardust} × 0.031% of ${enemyMaxHealth} health)`,
@@ -1634,7 +1718,7 @@
     const procAmp = pressTheAttack && attacksInCombo >= PTA_ATTACKS_REQUIRED ? 1 + PTA_DAMAGE_AMP : 1;
     return { champ, combo, typedCombo, ranks, championLevel, abilityMultipliers, abilityAmps, extraHitSpecs, bonusPercentPen, bonusPercentArmorPen,
       championApBonus, baseMoveSpeed, procAmp, pressTheAttack, firstStrikeMult, isRanged, keystoneSpeedPercent, passiveStacksAtStart,
-      stackingKeystone };
+      stackingKeystone, kit, kitValues };
   }
 
   const selectedItemNames = () => (calcState.mode === MODE_BUILDS
@@ -1806,8 +1890,11 @@
       }
       if (option.display === "slider") {
         // Smooth, with a label every tickStep (Stardust: 0, 100, ... 600).
+        // Too many to fit: round numbers further apart (1 to 20 shows 2, 4 ... 20).
+        const labelStep = [1, 2, 5, 10, 20, 25, 50, 100].map((multiple) => multiple * option.tickStep)
+          .find((step) => (option.max - option.min) / step <= 10);
         const tickValues = [];
-        for (let tickValue = option.min; tickValue <= option.max; tickValue += option.tickStep) tickValues.push(tickValue);
+        for (let tickValue = Math.ceil(option.min / labelStep) * labelStep; tickValue <= option.max; tickValue += labelStep) tickValues.push(tickValue);
         return `<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}</span>` +
           `<input type="range" min="${option.min}" max="${option.max}" step="1" value="${value}" data-champ-special="${index}">` +
           `${sliderTickLabels(tickValues.map((tickValue) => [tickValue, (tickValue - option.min) / (option.max - option.min)]))}</label>`;
@@ -1877,7 +1964,8 @@
     document.getElementById("calc-controls").innerHTML = `
       <label class="calc-field"><span class="eyebrow">Champion</span><select id="calc-champ">${optionTags(champions, champ)}</select></label>
       <label class="calc-field"><span class="eyebrow">Combo</span><input class="search" id="calc-combo" type="text" value="${escapeText(calcState.combo)}" placeholder="e.g. QAWAR" autocomplete="off" spellcheck="false"><span class="calc-hint">Input "a" for an attack, e.g. QAWAR${COMBO_HINTS[champ] ? ` ${escapeText(COMBO_HINTS[champ])}` : ""}</span></label>
-      <div class="calc-field"><span class="eyebrow">Ability ranks</span><div class="calc-ranks">${Object.entries(ABILITY_MAX_RANKS).map(([ability, maxRank]) =>
+      ${kitFor(champ)?.notes ? `<details class="calc-hint calc-kit-notes"><summary>How ${escapeText(champ)} is counted</summary>${escapeText(kitFor(champ).notes)}</details>` : ""}
+      <div class="calc-field"><span class="eyebrow">Ability ranks</span><div class="calc-ranks">${Object.entries(maxRanksFor(champ)).map(([ability, maxRank]) =>
         `<label><span>${ability}</span><select data-rank="${ability}">${optionTags(Array.from({ length: maxRank + 1 }, (_, rank) => rank), calcState.ranks[ability] || 0)}</select></label>`).join("")}</div>
         <span class="calc-hint">Champion level ${setup.championLevel}</span></div>
       ${championControls.length ? `<h3 class="calc-group-title">${escapeText(champ)} Special</h3>${championControls.join("")}` : ""}
@@ -2362,9 +2450,13 @@
   // haste, speed and price count, their passives don't. They are not offered in the item lists.
   function addEffectiveHpItems(ehpData) {
     if (!ehpData || !expectedGold) return;
+    expectedGold.item_armor = {};
+    expectedGold.item_mr = {};
     for (const [name, iconPath] of Object.entries(expectedGold.item_icons || {})) {
       const itemId = iconPath.match(/(\d+)\.png$/)?.[1];
       if (!itemByName[name] || !ehpData.items[itemId]) continue;
+      expectedGold.item_armor[name] = ehpData.items[itemId].armor;
+      expectedGold.item_mr[name] = ehpData.items[itemId].mr;
       itemIdByName[name] = Number(itemId);
       itemNameById[itemId] = name;
     }
@@ -2380,6 +2472,8 @@
       expectedGold.item_icons[item.name] = `item-icons/${itemId}.png`;
       expectedGold.item_tiers[item.name] = item.tier;
       expectedGold.item_health[item.name] = item.hp;
+      expectedGold.item_armor[item.name] = item.armor;
+      expectedGold.item_mr[item.name] = item.mr;
       expectedGold.item_ability_haste[item.name] = item.haste;
       expectedGold.item_attack_speed[item.name] = item.attack_speed;
       expectedGold.item_move_speed[item.name] = item.speed;
@@ -2654,6 +2748,19 @@
         apRatio: Number(row.APRatio) / 100, adRatio: (Number(row.ADRatio) || 0) / 100,
         bonusAdRatio: (Number(row.BonusADRatio) || 0) / 100, damageType: row.DamageType || "magic",
       });
+    }
+    // Champions kept as data files. Their rows are listed here too, for the code that only asks what an ability
+    // is (its damage type, whether it deals damage); the damage itself comes from champion-kits.js.
+    const kits = await window.championKits.load().catch((error) => { console.warn("champion-kits.json didn't load", error); return {}; });
+    for (const [champ, kit] of Object.entries(kits)) {
+      abilityRowsByChampion[champ] = Object.entries(kit.rows).flatMap(([ability, row]) => Array.from({ length: MAX_CHAMPION_LEVEL }, (_, index) => ({
+        ability, rank: index + 1, base: 0, apRatio: 0, adRatio: 0, bonusAdRatio: 0, damageType: row.type,
+      })));
+      CHAMPION_SPECIAL_OPTIONS[champ] = window.championKits.optionsFor(kit);
+      RANK_ALIASES[champ] = Object.fromEntries(Object.entries(kit.rows).filter(([key, row]) => row.rank && row.rank !== "level" && row.rank !== key)
+        .map(([key, row]) => [key, row.rank]));
+      if (kit.comboHint) COMBO_HINTS[champ] = kit.comboHint;
+      for (const [ability, seconds] of Object.entries(kit.castSeconds || {})) ACTION_SECONDS[`${champ}|${ability}`] = seconds;
     }
     itemByName = Object.fromEntries(payload.items.map((item) => [item.Item, item]));
     const isAdItem = (item) => Number(item.AD) > 0 || Number(item.CritChance) > 0 || Number(item.FlatArmorPen) > 0

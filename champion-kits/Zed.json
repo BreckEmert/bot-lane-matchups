@@ -1,0 +1,19 @@
+{
+  "champion": "Zed",
+  "rows": {
+    "Q": { "type": "physical", "base": "80/120/160/200/240", "bonusAd": 100 },
+    "S": { "type": "physical", "label": "Q from Shadows", "rank": "Q", "base": "80/120/160/200/240", "bonusAd": 100, "times": "shadows" },
+    "E": { "type": "physical", "base": "70/92.5/115/137.5/160", "bonusAd": 70 },
+    "R": { "type": "physical", "label": "Death Mark pop (100% AD; the repeat is added to each hit)", "ad": 100 },
+    "P": { "type": "magic", "label": "Passive (target below half)", "rank": "level", "targetMax": "5/5/5/5/5/5/7.5/7.5/7.5/7.5/7.5/7.5/7.5/7.5/7.5/7.5/10/10" }
+  },
+  "counters": { "shadows": { "on": ["W", "R"], "max": 2 } },
+  "triggers": [
+    { "row": "S", "with": "Q" },
+    { "row": "P", "with": "A", "first": 1, "if": "lowHealth" }
+  ],
+  "buffs": [{ "label": "Death Mark repeat", "from": "R", "damage": "25/40/55" }],
+  "options": [{ "id": "lowHealth", "label": "Target below 50% health at your first attack", "toggle": true, "default": true }],
+  "comboHint": "(W and R add Shadows for Q)",
+  "notes": "Every Shadow's shuriken hits for full. Death Mark's repeated share is shown as +25-55% on each hit after R, so type R first."
+}

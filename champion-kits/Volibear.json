@@ -1,0 +1,19 @@
+{
+  "champion": "Volibear",
+  "rows": {
+    "P": { "type": "magic", "label": "Passive lightning", "rank": "level", "level": "11/12/13/15/17/19/22/25/28/31/34/37/40/44/48/52/56/60", "ap": 45, "bonusAd": 20 },
+    "Q": { "type": "physical", "label": "Q attack", "attack": true, "crits": true, "base": "10/20/30/40/50", "ad": 100, "bonusAd": 160 },
+    "W": { "type": "physical", "base": "5/30/55/80/105", "ad": 110, "ownBonusHp": 6 },
+    "E": { "type": "magic", "base": "80/110/140/170/200", "ap": 70, "targetMax": "11/12/13/14/15" },
+    "R": { "type": "physical", "base": "300/500/700", "ap": 125, "bonusAd": 250 }
+  },
+  "counters": { "mark": { "on": ["W"], "start": "marked", "max": 1 } },
+  "triggers": [{ "row": "P", "with": "A", "if": "stacked" }],
+  "buffs": [{ "label": "W on a marked target", "from": "start", "if": "mark", "rank": "W", "damage": { "base": 50, "bonusAd": 25 }, "only": ["W"] }],
+  "options": [
+    { "id": "stacked", "label": "Passive at 5 stacks", "toggle": true, "default": true },
+    { "id": "marked", "label": "Target already marked by W", "toggle": true }
+  ],
+  "comboHint": "(Q is the attack, no A needed)",
+  "notes": "The passive is on or off for the whole combo, not built up hit by hit. A second W on the same target gets the marked multiplier."
+}

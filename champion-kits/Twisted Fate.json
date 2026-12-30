@@ -1,0 +1,31 @@
+{
+  "champion": "Twisted Fate",
+  "rows": {
+    "Q": { "type": "magic", "base": "60/105/150/195/240", "bonusAd": 50, "ap": 85 },
+    "W": { "type": "magic", "label": "Pick a Card" },
+    "S": { "type": "physical", "label": "Attack", "rank": "level", "attack": true },
+    "N": { "type": "physical", "label": "Basic attack", "rank": "level", "ad": 100, "attack": true, "crits": true },
+    "B": { "type": "magic", "label": "Blue Card attack", "rank": "W", "base": "40/60/80/100/120", "ad": 100, "ap": 100, "attack": true, "crits": 0.575 },
+    "D": { "type": "magic", "label": "Red Card attack", "rank": "W", "base": "30/45/60/75/90", "ad": 100, "ap": 70, "attack": true, "crits": 0.35 },
+    "G": { "type": "magic", "label": "Gold Card attack", "rank": "W", "base": "15/22.5/30/37.5/45", "ad": 100, "ap": 50, "attack": true, "crits": 0.25 },
+    "P": { "type": "magic", "label": "Stacked Deck (4th attack)", "rank": "E", "base": "65/90/115/140/165", "bonusAd": 20, "ap": 40 },
+    "E": { "type": "magic", "label": "Stacked Deck (passive)" },
+    "R": { "type": "magic", "label": "Destiny" }
+  },
+  "swaps": [{ "from": "A", "to": "S" }],
+  "counters": { "card": { "on": ["W"], "spentBy": ["S"], "max": 1 } },
+  "triggers": [
+    { "row": "N", "with": "S", "unless": "card" },
+    { "row": "B", "with": "S", "if": "card", "unless": ["red", "gold"] },
+    { "row": "D", "with": "S", "if": ["card", "red"], "unless": "gold" },
+    { "row": "G", "with": "S", "if": ["card", "gold"] },
+    { "row": "P", "with": "S", "every": 4, "head": "stacked" }
+  ],
+  "options": [
+    { "id": "red", "label": "W picks Red (instead of Blue)", "toggle": true },
+    { "id": "gold", "label": "W picks Gold", "toggle": true },
+    { "id": "stacked", "label": "Stacked Deck: attacks already counted", "choices": [0, 1, 2, 3], "default": 3 }
+  ],
+  "comboHint": "(W then A throws the card)",
+  "notes": "Blue card unless Red or Gold is switched on; every W in a combo uses the same card. One Wild Card hits."
+}

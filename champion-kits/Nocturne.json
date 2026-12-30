@@ -1,0 +1,17 @@
+{
+  "champion": "Nocturne",
+  "rows": {
+    "P": { "type": "physical", "label": "Umbra Blades bonus", "rank": "level", "ad": 20, "crits": true },
+    "Q": { "type": "physical", "base": "65/105/145/185/225", "bonusAd": 85 },
+    "E": { "type": "magic", "base": "80/125/170/215/260", "ap": 100 },
+    "R": { "type": "physical", "base": "150/275/400", "bonusAd": 120 }
+  },
+  "triggers": [{ "row": "P", "with": "A", "first": 1, "if": "bladesReady" }],
+  "buffs": [{ "label": "Dusk trail", "from": "Q", "bonusAd": "15/25/35/45/55" }],
+  "options": [{ "id": "bladesReady", "label": "Umbra Blades ready", "toggle": true, "default": true }],
+  "checked": [
+    "20: Umbra Blades deals 120% AD, 20% above the attack it replaces",
+    "150/275/400/525/650: nocturneparanoia2 is an unused duplicate"
+  ],
+  "notes": "The first attack gets Umbra Blades; its cooldown refunds are not modelled. Q's trail AD applies to everything after Q. W deals no damage."
+}

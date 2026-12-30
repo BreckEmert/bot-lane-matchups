@@ -1,0 +1,19 @@
+{
+  "champion": "Kalista",
+  "rows": {
+    "Q": { "type": "physical", "base": "10/75/140/205/270", "ad": 105 },
+    "E": { "type": "physical", "label": "E first spear (less one per-spear hit)", "base": [-2, 1, 4, 7, 10], "ad": "50/42.5/35/27.5/20", "ap": 15, "if": "spears" },
+    "S": { "type": "physical", "label": "E per spear", "rank": "E", "base": "7/14/21/28/35", "ad": "20/27.5/35/42.5/50", "ap": 50, "times": "spears" }
+  },
+  "counters": { "spears": { "on": ["A", "Q"], "spentBy": ["E"], "start": "spearsStart", "max": 254 } },
+  "triggers": [{ "row": "S", "with": "E" }],
+  "options": [{ "id": "spearsStart", "label": "Spears already in target", "min": 0, "max": 15, "tickStep": 1, "default": 0 }],
+  "checked": [
+    "-2/1/4/7/10: first spear 5/15/25/35/45 minus the per-spear 7/14/21/28/35",
+    "50/42.5/35/27.5/20: first spear 70% AD minus the per-spear AD",
+    "15: first spear 65% AP minus 50%",
+    "5/15/25/35/45: covered by the difference above",
+    "10/12/14/16/18: W needs the Oathsworn"
+  ],
+  "notes": "E is the first spear plus each further spear, written as every spear at the per-spear value plus the difference for the first. A and Q leave a spear; E removes them. W's damage needs the Oathsworn and is left out."
+}

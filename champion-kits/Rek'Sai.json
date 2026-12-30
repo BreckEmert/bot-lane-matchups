@@ -1,0 +1,27 @@
+{
+  "champion": "Rek'Sai",
+  "rows": {
+    "H": { "type": "physical", "label": "Queen's Wrath attack bonus", "rank": "Q", "ad": "30/35/40/45/50" },
+    "Q": { "type": "physical", "label": "Q Queen's Wrath" },
+    "K": { "type": "magic", "label": "Q Prey Seeker", "rank": "Q", "base": "50/80/110/140/170", "bonusAd": 25, "ap": 70 },
+    "W": { "type": "magic", "label": "W Burrow" },
+    "U": { "type": "magic", "label": "W Un-burrow", "rank": "W", "base": "30/55/80/105/130", "ap": 80 },
+    "E": { "type": "physical", "label": "E Furious Bite", "base": "70/95/120/145/170", "bonusAd": 60 },
+    "T": { "type": "true", "label": "E Furious Bite at max Fury", "rank": "E", "base": "70/95/120/145/170", "bonusAd": 60, "times": 1.2 },
+    "N": { "type": "physical", "label": "E Tunnel", "rank": "E" },
+    "R": { "type": "physical", "base": "150/250/350", "bonusAd": 100, "targetMax": "15/20/25" }
+  },
+  "swaps": [
+    { "from": "Q", "to": "K", "afterCast": "W", "startsFlipped": "startBurrowed" },
+    { "from": "W", "to": "U", "afterCast": "W", "startsFlipped": "startBurrowed" },
+    { "from": "E", "to": "N", "afterCast": "W", "startsFlipped": "startBurrowed" },
+    { "from": "E", "to": "T", "if": "maxFury" }
+  ],
+  "triggers": [{ "row": "H", "with": "A", "after": "Q", "uses": 3 }],
+  "options": [
+    { "id": "startBurrowed", "label": "Start burrowed", "toggle": true },
+    { "id": "maxFury", "label": "E at max Fury", "toggle": true }
+  ],
+  "comboHint": "(W switches between burrowed and unburrowed; do not type A while burrowed)",
+  "notes": "Max Fury is a setting, not built up by the combo. Not modelled: Queen's Wrath attack speed and crit."
+}

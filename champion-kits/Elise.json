@@ -1,0 +1,32 @@
+{
+  "champion": "Elise",
+  "rows": {
+    "Q": { "type": "magic", "label": "Neurotoxin", "base": "40/70/100/130/160", "targetCurrent": 4, "targetCurrentPerAp": 3 },
+    "W": { "type": "magic", "label": "Volatile Spiderling", "base": "60/100/140/180/220", "ap": 75 },
+    "E": { "type": "magic", "label": "Cocoon" },
+    "R": { "type": "magic", "label": "Form swap" },
+    "N": { "type": "magic", "label": "Venomous Bite", "rank": "Q", "base": "50/80/110/140/170", "targetMissing": 8, "targetMissingPerAp": 3 },
+    "M": { "type": "magic", "label": "Skittering Frenzy", "rank": "W" },
+    "K": { "type": "magic", "label": "Rappel", "rank": "E" },
+    "S": { "type": "physical", "label": "Spider attack", "rank": "R", "ad": 100, "attack": true, "crits": true },
+    "P": { "type": "magic", "label": "Spider Queen on-hit", "rank": "R", "base": "14/24/34/44", "ap": 15 },
+    "L": { "type": "magic", "label": "Spiderling attacks", "rank": "R", "base": "10/20/30/40", "ap": 15, "times": "spiderlingHits" }
+  },
+  "swaps": [
+    { "from": "Q", "to": "N", "afterCast": "R", "startsFlipped": "startSpider" },
+    { "from": "W", "to": "M", "afterCast": "R", "startsFlipped": "startSpider" },
+    { "from": "E", "to": "K", "afterCast": "R", "startsFlipped": "startSpider" },
+    { "from": "A", "to": "S", "afterCast": "R", "startsFlipped": "startSpider" }
+  ],
+  "triggers": [
+    { "row": "P", "with": "S" },
+    { "row": "L", "at": "end", "needs": ["N", "S", "K", "M"] }
+  ],
+  "buffs": [{ "label": "Rappel empowerment", "from": "K", "rank": "E", "damage": "40/55/70/85/100", "only": ["P"] }],
+  "options": [
+    { "id": "startSpider", "label": "Start in Spider Form", "toggle": true },
+    { "id": "spiderlingHits", "label": "Spiderling attacks landed", "min": 0, "max": 30, "tickStep": 1, "default": 4 }
+  ],
+  "comboHint": "(R swaps form; after it Q W E A are the spider versions)",
+  "notes": "Spiderling attacks are added once at the end if the combo used Spider Form. Monster caps and Frenzy's attack speed are left out."
+}

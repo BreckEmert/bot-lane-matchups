@@ -1,0 +1,13 @@
+{
+  "champion": "Graves",
+  "rows": {
+    "Q": { "type": "physical", "label": "Q round", "base": "50/75/100/125/150", "bonusAd": 55 },
+    "D": { "type": "physical", "label": "Q detonation", "rank": "Q", "base": "80/125/170/215/260", "bonusAd": "45/60/75/90/105" },
+    "W": { "type": "magic", "base": "60/110/160/210/260", "ap": 60 },
+    "R": { "type": "physical", "label": "R cartridge", "base": "275/425/575", "bonusAd": 150 }
+  },
+  "triggers": [{ "row": "D", "with": "Q" }],
+  "attack": { "amount": { "ad": "139.93/142.19/144.61/147.19/149.93/152.81/155.86/159.08/162.44/165.98/169.66/173.49/177.51/181.67/185.99/190.46/195.1/199.92" } },
+  "checked": ["200/320/440: the R explosion hits others, not the target of the cartridge", "0.7/0.7113/0.7234/0.7363/0.75/0.7644/0.7797/0.7958/0.8126/0.8303/0.8487/0.8679/0.888/0.9088/0.9304/0.9528/0.976/1.0001: written as that x 1.999 (4 bullets) x 100 in the attack"],
+  "notes": "Each A is one shell with all 4 bullets on the target: first bullet 0.7 to 1.0001 x AD by level plus three at 0.333 of it. A crit (6 bullets, +50%) works out to ordinary 200% crit damage, so extra crit damage is slightly off. Reload time and Q's wall detonation timing are not modelled."
+}

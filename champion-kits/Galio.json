@@ -1,0 +1,18 @@
+{
+  "champion": "Galio",
+  "rows": {
+    "P": { "type": "magic", "label": "Colossal Smash bonus", "rank": "level", "level": "15 to 115", "ap": 40, "ownBonusMr": 60 },
+    "Q": { "type": "magic", "label": "Q windblasts", "base": "70/105/140/175/210", "ap": 70, "times": 2 },
+    "T": { "type": "magic", "label": "Q tornado", "rank": "Q", "targetMax": 8, "targetMaxPerAp": 4 },
+    "W": { "type": "magic", "base": "20/30/40/50/60", "ap": 30, "amp": { "by": "charged", "each": 200 } },
+    "E": { "type": "magic", "base": "100/135/170/205/240", "ap": 100 },
+    "R": { "type": "magic", "base": "150/250/350", "ap": 70, "ownBonusMr": 100 }
+  },
+  "triggers": [
+    { "row": "P", "with": "A", "first": 1 },
+    { "row": "T", "with": "Q" }
+  ],
+  "options": [{ "id": "charged", "label": "W fully charged", "toggle": true, "default": true }],
+  "checked": ["50: jungle monster cap on Q, not modelled", "0.25/0.3/0.35/0.4/0.45: W damage reduction, not damage"],
+  "notes": "The first attack gets the passive; its AD part stays as the physical basic attack and only the rest is added as magic. Area splash and the passive coming off cooldown again are not modelled."
+}

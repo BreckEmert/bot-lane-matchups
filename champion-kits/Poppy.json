@@ -1,0 +1,23 @@
+{
+  "champion": "Poppy",
+  "rows": {
+    "P": { "type": "magic", "label": "Buckler attack", "rank": "level", "level": "20 to 180" },
+    "Q": { "type": "physical", "label": "Q smash + eruption", "base": "30/55/80/105/130", "bonusAd": 75, "targetMax": "7/7.5/8/8.5/9", "times": 2 },
+    "W": { "type": "magic", "label": "W stops a dash", "base": "70/110/150/190/230", "ap": 70, "if": "dashStopped" },
+    "E": { "type": "physical", "base": "40/60/80/100/120", "bonusAd": 60, "amp": { "by": "wall", "each": 100 } },
+    "R": { "type": "physical", "base": "200/300/400", "bonusAd": 90, "amp": { "by": "tapped", "each": -50 } }
+  },
+  "triggers": [{ "row": "P", "with": "A", "first": 1, "if": "buckler" }],
+  "options": [
+    { "id": "buckler", "label": "Buckler ready", "toggle": true, "default": true },
+    { "id": "wall", "label": "E into a wall (x2)", "toggle": true, "default": true },
+    { "id": "dashStopped", "label": "Enemy dashes into W", "toggle": true },
+    { "id": "tapped", "label": "R uncharged (half damage)", "toggle": true }
+  ],
+  "checked": [
+    "100: the wall hit is a second copy of E",
+    "-50: (200/300/400 + 90% bonus AD) x 0.5 uncharged",
+    "16% armor: W's passive resistances are not damage"
+  ],
+  "notes": "Both Q hits land. W's passive resistances and the shield are left out."
+}

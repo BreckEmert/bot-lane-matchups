@@ -1,0 +1,22 @@
+{
+  "champion": "Irelia",
+  "rows": {
+    "P": { "type": "magic", "label": "Ionian Fervor on-hit", "rank": "level", "level": "10 to 61", "bonusAd": 20 },
+    "Q": { "type": "physical", "base": "5/25/45/65/85", "ad": 80, "attack": 1 },
+    "W": { "type": "physical", "base": "10/20/30/40/50", "ad": 40, "ap": 50, "amp": { "by": "charged", "each": 200 } },
+    "E": { "type": "magic", "base": "70/110/150/190/230", "ap": 100 },
+    "R": { "type": "magic", "base": "125/200/275", "ap": 100, "amp": { "by": "cage", "each": 100 } }
+  },
+  "counters": { "maxed": { "on": ["Q", "W", "E", "R"], "start": -3, "max": 1 } },
+  "triggers": [
+    { "row": "P", "with": "A", "if": "fervor" },
+    { "row": "P", "with": "A", "if": "maxed", "unless": "fervor" }
+  ],
+  "options": [
+    { "id": "fervor", "label": "Passive at 4 stacks from the start", "toggle": true },
+    { "id": "charged", "label": "W fully charged", "toggle": true, "default": true },
+    { "id": "cage", "label": "R cage also hits", "toggle": true, "default": true }
+  ],
+  "checked": ["10: passive on-hit base 10 + 3 per level, as level '10 to 61'", "40 to 70: W damage reduction, not damage"],
+  "notes": "Passive on-hit (attacks and Q) starts after 4 ability casts unless already stacked. Passive attack speed is not modelled."
+}

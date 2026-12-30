@@ -1,0 +1,22 @@
+{
+  "champion": "Vladimir",
+  "rows": {
+    "Q": { "type": "magic", "base": "80/100/120/140/160", "ap": 60 },
+    "K": { "type": "magic", "label": "Empowered Q bonus (+85%)", "rank": "Q", "base": "80/100/120/140/160", "ap": 60, "times": 0.85 },
+    "W": { "type": "magic", "base": "80/135/190/245/300", "ownBonusHp": 15 },
+    "E": { "type": "magic", "label": "E fully charged", "base": "60/90/120/150/180", "ownMax": 6, "ap": 80 },
+    "N": { "type": "magic", "label": "E tapped", "rank": "E", "base": "30/45/60/75/90", "ownMax": 1.5, "ap": 35 },
+    "R": { "type": "magic", "base": "150/250/350", "ap": 70 }
+  },
+  "swaps": [{ "from": "E", "to": "N", "if": "tappedE" }],
+  "triggers": [{ "row": "K", "with": "Q", "every": 3, "head": "qStacks" }],
+  "buffs": [
+    { "label": "Crimson Pact", "from": "start", "ap": { "ownBonusHp": 3.333 } },
+    { "label": "Hemoplague", "from": "R", "damage": 10 }
+  ],
+  "options": [
+    { "id": "qStacks", "label": "Q uses already stacked (2 = next is empowered)", "choices": [0, 1, 2], "default": 0 },
+    { "id": "tappedE", "label": "E released at once", "toggle": true }
+  ],
+  "notes": "Every third Q is empowered. R's +10% applies to everything typed after it, not to its own detonation, and does not expire. The passive gives 1 AP per 30 bonus health from items; the health it gives back for AP is left out."
+}

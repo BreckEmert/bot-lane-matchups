@@ -1,0 +1,13 @@
+{
+  "champion": "Maokai",
+  "rows": {
+    "Q": { "type": "magic", "base": "75/120/165/210/255", "ap": 50, "targetMax": "2.5/3/3.5/4/4.5" },
+    "W": { "type": "magic", "base": "60/85/110/135/160", "ap": 40 },
+    "E": { "type": "magic", "label": "Sapling", "base": "50/75/100/125/150", "ap": 25, "ownBonusHp": 5, "unless": "brush" },
+    "B": { "type": "magic", "label": "Brush sapling, full 2 s", "rank": "E", "base": "100/150/200/250/300", "ap": 50, "ownBonusHp": 10, "if": "brush" },
+    "R": { "type": "magic", "base": "150/225/300", "ap": 75 }
+  },
+  "triggers": [{ "row": "B", "with": "E" }],
+  "options": [{ "id": "brush", "label": "E sapling placed in brush", "toggle": true }],
+  "notes": "The passive only heals. One sapling per E."
+}

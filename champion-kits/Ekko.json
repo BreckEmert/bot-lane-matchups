@@ -1,0 +1,25 @@
+{
+  "champion": "Ekko",
+  "rows": {
+    "P": { "type": "magic", "label": "Z-Drive Resonance (3rd hit)", "rank": "level", "level": "30/40/50/60/70/80/85/90/95/100/105/110/115/120/125/130/135/140", "ap": 80 },
+    "Q": { "type": "magic", "label": "Q out", "base": "80/95/110/125/140", "ap": 30 },
+    "D": { "type": "magic", "label": "Q return", "rank": "Q", "base": "40/65/90/115/140", "ap": 70 },
+    "J": { "type": "magic", "label": "E empowered attack", "rank": "E", "base": "50/75/100/125/150", "ap": 40 },
+    "K": { "type": "magic", "label": "W passive (below 30% health)", "rank": "W", "targetMissing": 3, "targetMissingPerAp": 3, "if": "executeRange" },
+    "R": { "type": "magic", "base": "200/350/500", "ap": 175 }
+  },
+  "counters": { "usedQ": { "on": ["Q"], "max": 1 } },
+  "triggers": [
+    { "row": "D", "with": "Q" },
+    { "row": "J", "with": "A", "after": "E" },
+    { "row": "K", "with": "A" },
+    { "row": "P", "with": ["A", "Q", "R"], "every": 3, "head": 1, "first": 3, "if": "usedQ" },
+    { "row": "P", "with": ["A", "Q", "R"], "every": 3, "head": "stacks", "first": 3, "unless": "usedQ" }
+  ],
+  "options": [
+    { "id": "stacks", "label": "Passive stacks already on target", "choices": [0, 1, 2], "default": 0 },
+    { "id": "executeRange", "label": "Target below 30% health (W passive)", "toggle": true }
+  ],
+  "comboHint": "(E then A for the Phase Dive attack)",
+  "notes": "Q hits out and back, and counts as two passive stacks for later hits. The passive procs at most once early in the combo (4 s lockout). W active has no damage."
+}

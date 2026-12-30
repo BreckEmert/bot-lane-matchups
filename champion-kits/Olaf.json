@@ -1,0 +1,12 @@
+{
+  "champion": "Olaf",
+  "rows": {
+    "Q": { "type": "physical", "base": "70/120/170/220/270", "bonusAd": 100 },
+    "E": { "type": "true", "base": "70/115/160/205/250", "ad": 50 }
+  },
+  "buffs": [
+    { "label": "Q armor shred", "from": "Q", "armorShred": 20 },
+    { "label": "Ragnarok AD", "from": "R", "bonusAd": { "base": "10/20/30", "ad": 25 } }
+  ],
+  "notes": "Q shreds armor and R adds AD. W and the passive give attack speed, shield and life steal only."
+}

@@ -1,0 +1,25 @@
+{
+  "champion": "Nidalee",
+  "rows": {
+    "Q": { "type": "magic", "label": "Javelin", "base": "70/90/110/130/150", "ap": 50, "amp": { "by": "spearRange", "each": 225 } },
+    "W": { "type": "magic", "label": "Trap, 4 s", "base": "10/20/30/40/50", "ap": 5, "times": 4 },
+    "T": { "type": "magic", "label": "Takedown", "rank": "R", "attack": true, "base": "5/30/55/80", "ad": 75, "ap": 40, "missingAmp": { "max": "100/125/150/175" } },
+    "V": { "type": "magic", "label": "Pounce", "rank": "R", "base": "50/90/130/170", "bonusAd": 50, "ap": 30 },
+    "X": { "type": "magic", "label": "Swipe", "rank": "R", "base": "70/130/190/250", "bonusAd": 70, "ap": 55 }
+  },
+  "swaps": [
+    { "from": "Q", "to": "T", "afterCast": "R", "startsFlipped": "startCougar" },
+    { "from": "W", "to": "V", "afterCast": "R", "startsFlipped": "startCougar" },
+    { "from": "E", "to": "X", "afterCast": "R", "startsFlipped": "startCougar" }
+  ],
+  "counters": { "huntMark": { "on": ["Q", "W"], "start": "hunted", "max": 1 } },
+  "buffs": [{ "label": "Hunted", "from": "start", "if": "huntMark", "damage": 30, "only": ["T"] }],
+  "options": [
+    { "id": "spearRange", "label": "Javelin distance (0 short, 1 max)", "choices": [0, 0.5, 1], "default": 0.5 },
+    { "id": "startCougar", "label": "Start in cougar form", "toggle": true },
+    { "id": "hunted", "label": "Already Hunted at combo start", "toggle": true }
+  ],
+  "checked": ["225: the javelin reaches x3.25 at full distance", "1/1.25/1.5/1.75/2: Takedown's missing-health bonus, written as 100/125/150/175", "50/90/130/170/210 and 70/130/190/250/310: cougar abilities stop at R rank 4"],
+  "comboHint": "(R swaps forms; cougar Q is the attack, no A needed)",
+  "notes": "Cougar abilities follow R's rank. A javelin or trap earlier in the combo marks Hunted, which adds 30% to Takedown. Human E (heal and attack speed) deals nothing."
+}

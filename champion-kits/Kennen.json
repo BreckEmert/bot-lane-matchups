@@ -1,0 +1,17 @@
+{
+  "champion": "Kennen",
+  "rows": {
+    "Q": { "type": "magic", "base": "75/125/175/225/275", "ap": 75 },
+    "W": { "type": "magic", "label": "W active", "base": "70/95/120/145/170", "ap": 80 },
+    "P": { "type": "magic", "label": "W passive (5th attack)", "rank": "W", "base": "35/45/55/65/75", "ap": 35, "bonusAd": "80/90/100/110/120" },
+    "E": { "type": "magic", "base": "80/120/160/200/240", "ap": 80 },
+    "R": { "type": "magic", "label": "R hits", "base": "50/85/120", "ap": 25, "times": "ultHits", "amp": { "by": "ultHits", "each": 5, "less": 1 } }
+  },
+  "triggers": [{ "row": "P", "with": "A", "every": 5, "head": "wStacks" }],
+  "options": [
+    { "id": "ultHits", "label": "R hits", "choices": [1, 2, 3, 4, 5, 6], "default": 6 },
+    { "id": "wStacks", "label": "W passive: attacks already stacked", "choices": [0, 1, 2, 3, 4], "default": 4 }
+  ],
+  "checked": ["5: each R hit is 10% stronger than the last, so n hits average +5% x (n - 1)"],
+  "notes": "R = one hit every 0.5 s for 3 s, 6 at most. Not modelled: the W passive's crit, E's attack speed, the passive stun."
+}

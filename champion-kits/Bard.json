@@ -1,0 +1,18 @@
+{
+  "champion": "Bard",
+  "rows": {
+    "P": { "type": "magic", "label": "Meep", "rank": "level", "base": 30, "ap": 40 },
+    "M": { "type": "magic", "label": "Meep bonus from Chimes", "rank": "level", "base": 6, "times": "chimeSteps" },
+    "Q": { "type": "magic", "base": "80/125/170/215/260", "ap": 100 }
+  },
+  "counters": { "meeps": { "on": ["A"], "start": "meepsHeld", "max": 9, "gain": { "A": -1 } } },
+  "triggers": [
+    { "row": "P", "with": "A", "if": "meeps" },
+    { "row": "M", "with": "A", "if": "meeps" }
+  ],
+  "options": [
+    { "id": "meepsHeld", "label": "Meeps held", "choices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], "default": 2 },
+    { "id": "chimeSteps", "label": "Chimes collected, in groups of 5", "min": 0, "max": 40, "tickStep": 1, "default": 5 }
+  ],
+  "notes": "Each attack spends one held Meep; Meeps do not come back during the combo. The Meep bonus is +6 per 5 Chimes. W, E and R deal no damage."
+}

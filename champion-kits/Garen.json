@@ -1,0 +1,13 @@
+{
+  "champion": "Garen",
+  "rows": {
+    "Q": { "type": "physical", "label": "Q attack", "attack": true, "base": "30/60/90/120/150", "ad": 150 },
+    "E": { "type": "physical", "label": "E spins", "base": "4/7/10/13/16", "ad": "40/43/46/49/52", "times": "spins", "amp": { "by": 1, "each": 25 }, "crits": 0.3 },
+    "R": { "type": "true", "base": "125/200/275", "targetMissing": "25/30/35" }
+  },
+  "buffs": [{ "label": "E armor shred", "from": "E", "armorShred": 25 }],
+  "options": [{ "id": "spins", "label": "E strikes (7 + 1 per 25% attack speed)", "min": 1, "max": 14, "tickStep": 1, "default": 7 }],
+  "castSeconds": { "E": [3, 0.4] },
+  "comboHint": "(Q is the attack, no A needed)",
+  "notes": "Target is the nearest enemy (E +25%). Strikes from attack speed are set by hand. E's armor shred counts for the whole combo once E is in it."
+}

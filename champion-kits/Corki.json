@@ -1,0 +1,15 @@
+{
+  "champion": "Corki",
+  "rows": {
+    "P": { "type": "true", "label": "Passive bonus true damage", "rank": "level", "ad": 20, "crits": true },
+    "Q": { "type": "magic", "base": "60/105/150/195/240", "bonusAd": 125, "ap": 100 },
+    "W": { "type": "magic", "label": "W fire, full duration", "base": "150/225/300/375/450", "ap": 150, "bonusAd": 200 },
+    "E": { "type": "physical", "label": "E, full 4 s", "base": "80/130/180/230/280", "bonusAd": 240 },
+    "R": { "type": "physical", "label": "Missile", "base": "100/190/280", "bonusAd": 90 },
+    "B": { "type": "physical", "label": "Big missile (every 3rd)", "rank": "R", "base": "100/190/280", "bonusAd": 90, "times": 2 }
+  },
+  "recasts": { "R": ["R", "R", "B"] },
+  "triggers": [{ "row": "P", "with": "A" }],
+  "checked": ["2: the big missile does double damage"],
+  "notes": "Every third R in a combo is the big one. E's flat armor/MR shred (12 to 20) is not modelled. W and E assume the full duration. Spellblade true damage is not added."
+}

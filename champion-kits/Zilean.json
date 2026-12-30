@@ -1,0 +1,11 @@
+{
+  "champion": "Zilean",
+  "rows": {
+    "Q": { "type": "magic", "base": "75/115/165/230/300", "ap": 90 },
+    "W": { "type": "magic", "label": "Rewind" },
+    "E": { "type": "magic", "label": "Time Warp" },
+    "R": { "type": "magic", "label": "Chronoshift" }
+  },
+  "comboHint": "(QWQ is the double bomb)",
+  "notes": "Each Q is one bomb that goes off. Only Q does damage."
+}

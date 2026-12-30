@@ -1,0 +1,23 @@
+{
+  "champion": "Brand",
+  "rows": {
+    "Q": { "type": "magic", "base": "70/100/130/160/190", "ap": 65 },
+    "W": { "type": "magic", "base": "75/120/165/210/255", "ap": 70, "amp": { "by": "burning", "each": 25 } },
+    "E": { "type": "magic", "base": "55/80/105/130/155", "ap": 60 },
+    "R": { "type": "magic", "label": "R bounces", "base": "100/175/250", "ap": 30, "times": "bounces" },
+    "P": { "type": "magic", "label": "Blaze burn, full 4 s", "rank": "level", "targetMax": 2, "times": "blaze" },
+    "D": { "type": "magic", "label": "Blaze detonation", "rank": "level", "targetMax": "6 to 12", "targetMaxPerAp": 2 }
+  },
+  "counters": {
+    "burning": { "on": ["Q", "W", "E", "R"], "max": 1 },
+    "blaze": { "on": ["Q", "W", "E", "R"], "max": 3, "gain": { "R": 3 } },
+    "detonation": { "on": ["Q", "W", "E", "R"], "start": -2, "max": 1, "gain": { "R": 3 } }
+  },
+  "triggers": [
+    { "row": "P", "at": "end" },
+    { "row": "D", "at": "end", "if": "detonation" }
+  ],
+  "options": [{ "id": "bounces", "label": "R hits on target", "choices": [1, 2, 3, 4, 5], "default": 3 }],
+  "checked": ["2: 2% max health per Blaze stack, in row P", "50: monster cap, not modelled", "80: epic monster cap, not modelled"],
+  "notes": "Blaze is 2% max health per stack, paid once at the end at final stacks (max 3); the detonation is added once when 3 stacks are reached. R counts as 3 stacks whatever the bounce setting."
+}
