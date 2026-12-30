@@ -1124,7 +1124,7 @@ let matchupRates = null;
 let matchupRatesPromise = null;
 function loadMatchupRates() {
   if (!matchupRatesPromise) {
-    matchupRatesPromise = fetch("matchup-rates.json?v=2026-12-29b").then((response) => {
+    matchupRatesPromise = fetch("matchup-rates.json?v=2026-12-29c").then((response) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response.json();
     }).then((json) => {
@@ -2500,4 +2500,4 @@ boot();
 <script src="champion-kits.js?v=2026-12-29a"></script>
 <script src="calculator.js?v=2026-12-29c"></script>
 <script src="loadouts.js?v=2026-12-29d"></script>
-<script src="lane-counters.js?v=2026-12-29g"></script>
+<script src="lane-counters.js?v=2026-12-29h"></script>
