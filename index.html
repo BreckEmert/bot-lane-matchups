@@ -1568,12 +1568,12 @@ function plotSvg(row, limit, kind) {
   </svg>`;
 }
 
-function axisSvg(limit, decimals) {
+function axisSvg(limit, decimals, tickText = (tick) => (tick === 0 ? "0" : formatSigned(tick, decimals))) {
   const ticks = [-limit, -limit / 2, 0, limit / 2, limit];
   return `<svg width="100%" height="18" aria-hidden="true">${ticks.map((tick, tickIndex) => {
     const anchor = tickIndex === 0 ? "start" : tickIndex === ticks.length - 1 ? "end" : "middle";
     const x = tickIndex === 0 ? 0 : tickIndex === ticks.length - 1 ? 100 : percentOnAxis(tick, limit);
-    return `<text x="${x}%" y="13" text-anchor="${anchor}">${tick === 0 ? "0" : formatSigned(tick, decimals)}</text>`;
+    return `<text x="${x}%" y="13" text-anchor="${anchor}">${tickText(tick)}</text>`;
   }).join("")}</svg>`;
 }
 
@@ -2500,4 +2500,4 @@ boot();
 <script src="champion-kits.js?v=2026-12-29a"></script>
 <script src="calculator.js?v=2026-12-29c"></script>
 <script src="loadouts.js?v=2026-12-29d"></script>
-<script src="lane-counters.js?v=2026-12-29h"></script>
+<script src="lane-counters.js?v=2026-12-29i"></script>

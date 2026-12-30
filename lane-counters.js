@@ -1,6 +1,6 @@
 "use strict";
 // Top and Mid counter sheets, one page per lane built by the same code. Each reads its own JSON
-// (pipeline/export_lane_counters.py): pick the enemy laner, get every laner ranked by its edge into it.
+// (pipeline/export_lane_counters.py): pick the enemy laner, get every laner's win rate and Gold@14 into it.
 // With no enemy picked it ranks blind picks. The Blind & ban view takes your pool of laners and ranks
 // what to ban and which of them to blind.
 // Shares the counter sheet's helpers (plotSvg, axisSvg, formatSigned, ...) from index.html.
@@ -14,6 +14,12 @@
   // Blind & ban reports the average over a pick's worst lanes too: this share of them, by pick rate.
   const WORST_LANES_SHARE = 0.1;
   const BANS_SHOWN = 10;
+  // As in pipeline/export_lane_counters.py: games a pair needs for its own matchup term, the 90% interval's z,
+  // and the size of the fits' units (a logit near 50% is 25 points of win rate; gold is fitted in thousands).
+  const MIN_MATCHUP_GAMES = 10;
+  const INTERVAL_Z = 1.645;
+  const POINTS_PER_LOGIT = 25;
+  const GOLD_PER_MODEL_UNIT = 1000;
 
   const LANE_PAGES = [
     { lane: "top", laneTitle: "Top", position: "TOP" },
@@ -29,7 +35,7 @@
     const pageTitle = `${laneTitle} Counters`;
     const pageDek = `Which ${lane} laner to pick into an enemy ${lane}. Every number is adjusted for all ten champions' strength, autofill, champion experience and side, and comes with an honest interval.`;
 
-    const laneState = { metric: "win", enemy: ANY_ENEMY, sortKey: "edge", bestSortKey: null, search: "", view: VIEW_COUNTERS, pool: [] };
+    const laneState = { metric: "win", enemy: ANY_ENEMY, sortKey: null, bestSortKey: null, search: "", view: VIEW_COUNTERS, pool: [] };
     let laneData = null;
     let loadPromise = null;
 
@@ -91,53 +97,64 @@
     const currentModel = () => laneData.models[laneState.metric] || laneData.models.win;
     const enemyIndex = () => (laneState.enemy === ANY_ENEMY ? -1 : laneData.laners.indexOf(Number(laneState.enemy)));
 
-    // One row per laner: its edge into the picked enemy (or as a blind pick), with the raw numbers beside it.
+    // One pick's estimate on one measure, into the picked enemy or averaged over every enemy (the same average as
+    // Best picks): { point, low, high }, win rate in points from 50%, gold as the lead at 14 minutes.
+    function measureEstimate(model, enemy, pickIndex) {
+      const { edge, blind } = model.tables;
+      if (enemy < 0) {
+        const point = weightedAverage(lanesForPick(model, pickIndex));
+        return { point, low: point + blind.low[pickIndex] - blind.point[pickIndex], high: point + blind.high[pickIndex] - blind.point[pickIndex] };
+      }
+      if (edge.point[enemy][pickIndex] === null) return null;
+      const point = laneValue(model, enemy, pickIndex);
+      // Both sides are uncertain: the pick into this enemy, and how good the enemy is (matters for rare ones).
+      // Under MIN_MATCHUP_GAMES the fit has no term for the matchup, so its usual spread is the uncertainty.
+      const unseenMatchup = model.raw_games[enemy][pickIndex] < MIN_MATCHUP_GAMES
+        ? INTERVAL_Z * model.prior_sd.matchup * (model.unit === "pp" ? POINTS_PER_LOGIT : GOLD_PER_MODEL_UNIT) : 0;
+      const halfWidth = Math.hypot((edge.high[enemy][pickIndex] - edge.low[enemy][pickIndex]) / 2, (blind.high[enemy] - blind.low[enemy]) / 2, unseenMatchup);
+      return { point, low: point - halfWidth, high: point + halfWidth };
+    }
+
+    // One row per laner: both measures' estimates, with the raw win rate and its games beside them.
     function sheetRows() {
-      const model = currentModel();
+      const winModel = laneData.models.win;
       const enemy = enemyIndex();
       return laneData.laners.map((championId, pickIndex) => {
-        if (enemy < 0) {
-          const totalGames = model.raw_games.reduce((total, enemyRow) => total + enemyRow[pickIndex], 0);
-          return { championId, edge: model.tables.blind.point[pickIndex], edgeLow: model.tables.blind.low[pickIndex],
-            edgeHigh: model.tables.blind.high[pickIndex], counter: null, games: totalGames, rawMean: null };
-        }
-        return { championId, edge: model.tables.edge.point[enemy][pickIndex], edgeLow: model.tables.edge.low[enemy][pickIndex],
-          edgeHigh: model.tables.edge.high[enemy][pickIndex], counter: model.tables.counter.point[enemy][pickIndex],
-          counterLow: model.tables.counter.low[enemy][pickIndex], counterHigh: model.tables.counter.high[enemy][pickIndex],
-          games: model.raw_games[enemy][pickIndex], rawMean: model.raw_mean[enemy][pickIndex] };
-      }).filter((row) => row.edge !== null);
+        const enemyIndices = enemy < 0 ? laneData.laners.map((_, laneIndex) => laneIndex) : [enemy];
+        const rawByEnemy = enemyIndices.map((laneIndex) => ({ value: winModel.raw_mean[laneIndex][pickIndex], weight: winModel.raw_games[laneIndex][pickIndex] }))
+          .filter((matchup) => matchup.value !== null);
+        return { championId, win: measureEstimate(winModel, enemy, pickIndex), gold: measureEstimate(laneData.models.gold_at_14, enemy, pickIndex),
+          rawWinRate: weightedAverage(rawByEnemy), games: rawByEnemy.reduce((total, matchup) => total + matchup.weight, 0) };
+      }).filter((row) => row.win && row.gold);
     }
 
     function renderSheet() {
       const model = currentModel();
       const enemy = enemyIndex();
       const hasEnemy = enemy >= 0;
-      const decimals = model.decimals;
-      const units = model.unit === "pp" ? "pp" : model.unit;
+      const isWinRate = model.unit === "pp";
+      const charted = isWinRate ? "win" : "gold";   // the measure picked on the left: the chart and the usual sort
       const rows = sheetRows();
-      const sorters = {
-        edge: (first, second) => second.edge - first.edge,
-        counter: (first, second) => second.counter - first.counter,
-        games: (first, second) => second.games - first.games,
-      };
-      if (!hasEnemy && laneState.sortKey === "counter") laneState.sortKey = "edge";
-      rows.sort(sorters[laneState.sortKey] || sorters.edge);
-      const limit = niceLimit(Math.max(...rows.map((row) => Math.max(Math.abs(row.edgeLow), Math.abs(row.edgeHigh)))));
-      const sortButton = (key, label) => `<button type="button" data-sort="${key}" class="${laneState.sortKey === key ? "sorted" : ""}">${label}</button>`;
+      const sortValues = { win: (row) => row.win.point, gold: (row) => row.gold.point, rawWinRate: (row) => row.rawWinRate ?? -Infinity, games: (row) => row.games };
+      const sortKey = sortValues[laneState.sortKey] ? laneState.sortKey : charted;
+      rows.sort((first, second) => sortValues[sortKey](second) - sortValues[sortKey](first));
+      const limit = niceLimit(Math.max(...rows.map((row) => Math.max(Math.abs(row[charted].low), Math.abs(row[charted].high)))));
+      const sortButton = (key, label) => `<button type="button" data-sort="${key}" class="${sortKey === key ? "sorted" : ""}">${label}</button>`;
       const enemyName = hasEnemy ? championNameOf(laneData.laners[enemy]) : "";
-      const rawHeader = laneState.metric === "win" ? "Raw<br>WR" : `Raw<br>${escapeHtml(units)}`;
+      const winText = (value) => formatPercent(0.5 + value / 100);
+      const goldText = (value) => formatSigned(value, 0);
+      // The 90% range is the chart's line, and a hover tip here.
+      const estimateCell = (row, measure, valueText) => `<td class="numeric" title="${valueText(row[measure].low)} to ${valueText(row[measure].high)}"><span class="edge-value">${valueText(row[measure].point)}</span></td>`;
 
       const bodyHtml = rows.map((row, rowIndex) => {
         const lowData = hasEnemy && row.games < laneData.low_data_games;
-        const rawText = row.rawMean === null || row.rawMean === undefined ? "—"
-          : laneState.metric === "win" ? formatPercent(row.rawMean) : formatSigned(row.rawMean, decimals);
         return `<tr>
           <td class="rank">${rowIndex + 1}</td>
           <td><span class="support-cell"><img src="${iconPath(row.championId)}" alt="" width="28" height="28" loading="lazy">${escapeHtml(championNameOf(row.championId))}</span></td>
-          <td class="plot-cell">${plotSvg(row, limit, "edge")}</td>
-          <td class="numeric"><span class="edge-value">${formatSigned(row.edge, decimals)}</span><span class="interval-text">${formatSigned(row.edgeLow, decimals)} to ${formatSigned(row.edgeHigh, decimals)}</span></td>
-          ${hasEnemy ? `<td class="numeric optional">${formatSigned(row.counter, decimals)}<span class="interval-text">±${(Math.abs(row.counterHigh - row.counterLow) / 2).toFixed(decimals)}</span></td>
-          <td class="numeric optional">${rawText}</td>` : ""}
+          <td class="plot-cell" style="min-width: 140px">${plotSvg({ edge: row[charted].point, edgeLow: row[charted].low, edgeHigh: row[charted].high }, limit, "edge")}</td>
+          ${estimateCell(row, "win", winText)}
+          ${estimateCell(row, "gold", goldText)}
+          <td class="numeric optional">${row.rawWinRate === null ? "—" : formatPercent(row.rawWinRate)}</td>
           <td class="numeric ${lowData ? "low-data" : ""}">${formatInteger(row.games)}${lowData ? '<span class="low-data-tag">low</span>' : ""}</td>
         </tr>`;
       }).join("");
@@ -145,27 +162,28 @@
       const headHtml = hasEnemy
         ? `<div class="sheet-head"><img src="${iconPath(laneData.laners[enemy])}" alt="" width="60" height="60"><div>
             <h2>${laneTitle} picks into ${escapeHtml(enemyName)}</h2>
-            <p class="sheet-meta">Each ${lane} laner's own strength plus its matchup into ${escapeHtml(enemyName)}, against the average ${lane} pick. "Counter only" is the matchup alone: a ${lane} that is simply strong scores zero there.</p>
+            <p class="sheet-meta">WR is each pick's estimated win rate in this matchup. Raw WR is the plain win rate over the games, which jumps around when there are few.</p>
           </div></div>`
         : `<div class="sheet-head"><div>
             <h2>Blind ${lane} picks</h2>
-            <p class="sheet-meta">No enemy ${lane} picked: each ${lane} laner's strength plus its average matchup, weighted by how often each enemy ${lane} is played. Pick an enemy on the left for its counters.</p>
+            <p class="sheet-meta">No enemy ${lane} picked: each pick's average over every enemy ${lane}, by how often it meets them. Pick an enemy on the left for its counters.</p>
           </div></div>`;
 
       laneElement("sheet").innerHTML = `${headHtml}
         <div class="legend" aria-label="Legend">
-          <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--good)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--good)"/></svg>Better, 90% interval above zero</span>
-          <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--bad)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--bad)"/></svg>Worse, interval below zero</span>
+          <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--good)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--good)"/></svg>${isWinRate ? "Wins more than it loses" : "Ahead at 14"}</span>
+          <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--bad)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--bad)"/></svg>${isWinRate ? "Loses more than it wins" : "Behind at 14"}</span>
           <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--unclear)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--panel)" stroke="var(--unclear)" stroke-width="2"/></svg>Can't tell yet</span>
-          <span class="legend-item">Units: ${model.unit === "pp" ? "win-rate points" : escapeHtml(model.unit)} vs the average ${lane} pick</span>
+          <span class="legend-item">Lines are 90% intervals</span>
         </div>
-        <div class="table-wrap"><table>
+        <div class="table-wrap"><table style="min-width: 0">
           <thead><tr>
             <th>#</th><th>${laneTitle}</th>
-            <th class="axis-head" aria-label="Edge chart">${axisSvg(limit, decimals > 0 ? 1 : 0)}</th>
-            <th class="numeric">${sortButton("edge", `Edge vs<br>average pick (${escapeHtml(units)})`)}</th>
-            ${hasEnemy ? `<th class="numeric optional">${sortButton("counter", "Counter<br>only")}</th><th class="numeric optional">${rawHeader}<br>vs ${escapeHtml(enemyName)}</th>` : ""}
-            <th class="numeric">${sortButton("games", hasEnemy ? `Games<br>vs ${escapeHtml(enemyName)}` : "Games")}</th>
+            <th class="axis-head" aria-label="${isWinRate ? "WR" : "Gold@14"} chart">${isWinRate ? axisSvg(limit, 1, (tick) => `${Number((50 + tick).toFixed(1))}%`) : axisSvg(limit, 0)}</th>
+            <th class="numeric">${sortButton("win", "WR")}</th>
+            <th class="numeric">${sortButton("gold", "Gold@14")}</th>
+            <th class="numeric optional">${sortButton("rawWinRate", "Raw WR")}</th>
+            <th class="numeric">${sortButton("games", "Games")}</th>
           </tr></thead>
           <tbody>${bodyHtml}</tbody>
         </table></div>
@@ -399,7 +417,7 @@
     function wireEvents() {
       const root = pageRoot();
       root.addEventListener("change", (event) => {
-        if (event.target.name === `${lane}-metric`) { laneState.metric = event.target.value; laneState.bestSortKey = null; }
+        if (event.target.name === `${lane}-metric`) { laneState.metric = event.target.value; laneState.sortKey = null; laneState.bestSortKey = null; }
         else if (event.target.name === `${lane}-view`) laneState.view = event.target.value;
         else return;
         if (laneData) renderPage();
