@@ -8,8 +8,10 @@
     "X": { "type": "magic", "label": "Q explosion", "rank": "Q", "base": "60/115/170/225/280", "ap": 80 },
     "W": { "type": "magic", "base": "75/110/145/180/215", "ap": 60 },
     "E": { "type": "magic", "base": "80/130/180/230/280", "ap": 80 },
+    "D": { "type": "magic", "label": "E dash", "rank": "E" },
     "R": { "type": "magic", "label": "Hijack" }
   },
+  "recasts": { "E": ["D", "E"] },
   "swaps": [{ "from": "A", "to": "S" }],
   "counters": { "charged": { "on": ["Q", "W", "E", "R"], "spentBy": ["S"], "max": 1 } },
   "triggers": [
@@ -17,6 +19,6 @@
     { "row": "N", "with": "S", "unless": "charged" },
     { "row": "X", "with": "Q" }
   ],
-  "comboHint": "(weave an A after each ability)",
-  "notes": "One empowered attack after each ability; stored charges beyond one are not tracked, so two abilities back to back give one. The stolen ultimate is not modelled."
+  "comboHint": "(EE is one full E: dash, then chain. Weave an A after each ability)",
+  "notes": "The first E of each pair is the dash, with no damage; the second is the chain. One empowered attack after each ability; stored charges beyond one are not tracked, so two abilities back to back give one. The stolen ultimate is not modelled."
 }

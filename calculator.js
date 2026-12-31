@@ -185,7 +185,20 @@
   const CARVE_ARMOR_REDUCTION_PER_STACK = 0.06;
   const CARVE_MAX_STACKS = 5;
 
+  // The combo a champion starts with when picked. Champions not listed keep what was typed, unless that is another
+  // champion's default. Add a line here to give a champion one.
+  const DEFAULT_COMBOS = {
+    "Annie": "RQWA", "Syndra": "EQWR", "Sylas": "EEAWAQA", "Orianna": "QWREA", "Lucian": "EWAQAR", "Zaahen": "EAQWAQ", "Fizz": "REAWQA",
+  };
+  const GENERAL_COMBO = "QEWAR";
+  function defaultComboFor(champ, typedCombo) {
+    if (DEFAULT_COMBOS[champ]) return DEFAULT_COMBOS[champ];
+    return Object.values(DEFAULT_COMBOS).includes(typedCombo) ? GENERAL_COMBO : typedCombo;
+  }
+
   const CHAMPION_SPECIAL_OPTIONS = {
+    // The Culling's stream is long and easy to walk out of.
+    "Lucian": [{ kind: "hit_share", ability: "R", label: "R bullets that hit (%)", min: 0, max: 100, tickStep: 20, default: 60, display: "slider", showValue: true }],
     "Syndra": [
       { kind: "scale", ability: "R", label: "Ult spheres", choices: [3, 4, 5, 6, 7], default: 5, display: "buttons" },
       // Transcendent: "At 120 Splinters of Wrath, Syndra achieves Transcendence, increasing her ability power by 15%."
@@ -279,6 +292,9 @@
     // Baleful Blaze: 10 (+1% AP) every 0.5 s for 3 s; the sheet stores one second, 20 (+2% AP). Any combo lands
     // at least one full burn, so the choices start at 3; more ability hits refresh it.
     "Blackfire Torch": [{ kind: "item_scale", label: "Blackfire burn (seconds)", choices: [3, 4, 5, 6, 7, 8, 9], default: 3, display: "buttons" }],
+    // Supersonic (the active): 135 (+15% AP) magic damage, once.
+    "Hextech Rocketbelt": [{ kind: "item_stacks", toggle: true, label: "Rocketbelt active", default: 1,
+      extraBaseFlat: 0, extraBaseApPercent: 0, extraFlatPerStack: 135, extraApPercentPerStack: 15 }],
     "Lich Bane": [{ kind: "item_scale", label: "Lich Bane procs", choices: [1, 2, 3, 4, 5, 6], default: 1 }],
     "Essence Reaver": [{ kind: "item_scale", label: "Essence Reaver procs", choices: [1, 2, 3, 4, 5, 6], default: 1 }],
     "Sheen": [{ kind: "item_scale", label: "Sheen procs", choices: [1, 2, 3, 4, 5, 6], default: 1 }],
@@ -403,6 +419,8 @@
     "Caitlyn|R": [1.375, 1.375], "Mel|R": [0.75, 0.75], "Mel|Q": [0.85, 0.5], "Veigar|R": [0.4, 0.4],
     "Lux|R": [1, 1],
   };
+  // Abilities typed twice for one use, where only the second press deals damage.
+  const PRESSES_PER_CAST = { "Sylas|E": 2 };
   // Comet recharges in 20-6.59 s by level, not shortened by haste; ability hits no longer cut it (V26.09).
   const COMET_COOLDOWN_AT_LEVEL_1 = 20;
   const COMET_COOLDOWN_AT_LEVEL_18 = 6.59;
@@ -694,7 +712,8 @@
   function abilityCount(champ, ability, abilityMultipliers, build, cast = 0) {
     const shotsAtZeroCrit = CRIT_SCALED_SHOTS[champ]?.[ability];
     if (shotsAtZeroCrit) {
-      return shotsAtZeroCrit * (1 + build.critChance) + SHOTS_FROM_FULL_CRIT_DAMAGE * Math.min(build.critDamage, 1);
+      const shots = shotsAtZeroCrit * (1 + build.critChance) + SHOTS_FROM_FULL_CRIT_DAMAGE * Math.min(build.critDamage, 1);
+      return shots * (abilityMultipliers[ability] ?? 1);   // the share that hits
     }
     const multiplier = abilityMultipliers[ability];
     if (Array.isArray(multiplier)) return multiplier[cast] ?? 1;
@@ -1207,11 +1226,15 @@
       // Stand-in keys (Mel's S is her R) share their source ability's cooldown and rank.
       const slot = RANK_ALIASES[champ]?.[token] || token;
       const rank = ranks[slot] || 0;
-      const castStart = Math.max(clock, readyAtBySlot[slot] ?? 0);
+      // A second press of the same cast (Sylas's E: dash, then chain) doesn't wait for the cooldown.
+      const presses = PRESSES_PER_CAST[`${champ}|${token}`] || 1;
+      const isSecondPress = combo.slice(0, position).filter((earlierToken) => earlierToken === token).length % presses > 0;
+      const castStart = isSecondPress ? clock : Math.max(clock, readyAtBySlot[slot] ?? 0);
       const baseCooldown = cooldownsBySlot[slot]?.[rank - 1];
-      if (baseCooldown) readyAtBySlot[slot] = castStart + baseCooldown * hasteFactor;
+      if (baseCooldown && !isSecondPress) readyAtBySlot[slot] = castStart + baseCooldown * hasteFactor;
       const [actionSeconds, secondsToDamage] = ACTION_SECONDS[`${champ}|${token}`] || [COMBO_SECONDS_PER_ACTION, 0];
-      if (rank > 0 && getAbilityRow(champ, token, rank)) damageTimes.push([castStart + secondsToDamage, true]);
+      const isDamagelessPress = presses > 1 && !isSecondPress;
+      if (rank > 0 && !isDamagelessPress && getAbilityRow(champ, token, rank)) damageTimes.push([castStart + secondsToDamage, true]);
       clock = castStart + Math.max(actionSeconds, COMBO_SECONDS_PER_ACTION);
     }
     const secondsUntilReady = keystone === ARCANE_COMET
@@ -1351,7 +1374,8 @@
   // ---------------------------------------------------------------- UI state
   const calcState = {
     champ: DEFAULT_CHAMPION,
-    combo: "QEWAR",
+    combo: DEFAULT_COMBOS[DEFAULT_CHAMPION],
+    hasComboDefaults: true,
     ranks: { Q: 5, W: 3, E: 1, R: 2 },
     specialByChampion: {},   // champ -> {optionIndex: value}
     itemSpecial: {},         // item name (or the option's stateKey) -> value
@@ -1468,6 +1492,9 @@
     try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch { saved = null; }
     if (!saved || typeof saved !== "object") return false;
     for (const key of Object.keys(calcState)) if (key in saved) calcState[key] = saved[key];
+    // Saved before champions had default combos, and never changed from the general one.
+    if (!saved.hasComboDefaults && calcState.combo === GENERAL_COMBO) calcState.combo = defaultComboFor(calcState.champ, calcState.combo);
+    calcState.hasComboDefaults = true;
     for (const listName of BUILD_LISTS) {
       calcState[listName] = calcState[listName].map((name) => (name === OLD_QUEST_WITHOUT_BOOTS ? QUEST_WITHOUT_BOOTS : name));
     }
@@ -1475,7 +1502,7 @@
   }
 
   // What a typical player of this champion has at level 11: its skill points, and its items in
-  // every build (Build A, Build B and the core build), and its most common keystone. The combo is left as typed.
+  // every build (Build A, Build B and the core build), and its most common keystone. The combo comes from DEFAULT_COMBOS.
   // The champion's most taken keystone; None when the calculator doesn't model it (Conqueror, Guardian...).
   function defaultKeystone(champ) {
     const keystone = expectedGold?.champions?.[champ]?.keystone;
@@ -1492,6 +1519,7 @@
     return [...shown, NO_KEYSTONE];
   }
   function applyChampionDefaults(champ) {
+    calcState.combo = defaultComboFor(champ, calcState.combo);
     const defaults = expectedGold?.champions?.[champ];
     if (!defaults) return;
     calcState.keystone = defaultKeystone(champ);
@@ -1550,6 +1578,7 @@
       options.forEach((option, index) => {
         const value = optionValue(option, index);
         kitValues[option.id] = option.toggle ? option.choices[value] ?? 0 : Number(value);
+        if (option.alsoSets) kitValues[option.alsoSets.id] = option.alsoSets.values[Number(value)];
       });
       combo = window.championKits.playedCombo(kit, combo, kitValues);
     }
@@ -1566,7 +1595,8 @@
             apRatio: (option.firstBoltApRatio + (boltsHit - 1) * option.laterBoltApRatio) / 100,
           };
         }
-      } else if (option.kind === "scale") {
+      } else if (option.kind === "hit_share") abilityMultipliers[option.ability] = value / 100;
+      else if (option.kind === "scale") {
         // A per-cast option holds one value per cast in the combo; walkCombo picks each cast's own.
         const castValues = option.perCast
           ? perCastValues(option, chosen[index], combo.filter((token) => token === option.ability).length) : [value];
@@ -1895,7 +1925,11 @@
           .find((step) => (option.max - option.min) / step <= 10);
         const tickValues = [];
         for (let tickValue = Math.ceil(option.min / labelStep) * labelStep; tickValue <= option.max; tickValue += labelStep) tickValues.push(tickValue);
-        return `<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}</span>` +
+        // alsoSets: a second number that follows the slider (Tibbers' autos: how long they take).
+        const { alsoSets } = option;
+        const readout = `${option.showValue || alsoSets ? `: <output>${value}</output>` : ""}${
+          alsoSets ? ` <small class="calc-slider-note" data-note-values="${escapeText(JSON.stringify(alsoSets.values))}" data-note-unit="${escapeText(alsoSets.unit)}">(${alsoSets.values[value]} ${escapeText(alsoSets.unit)})</small>` : ""}`;
+        return `<label class="calc-field"><span class="eyebrow">${escapeText(option.label)}${readout}</span>` +
           `<input type="range" min="${option.min}" max="${option.max}" step="1" value="${value}" data-champ-special="${index}">` +
           `${sliderTickLabels(tickValues.map((tickValue) => [tickValue, (tickValue - option.min) / (option.max - option.min)]))}</label>`;
       }
@@ -2713,6 +2747,8 @@
         // Sliders with a readout (Mejai's stacks) show the value while dragging; the change event commits it.
         const readout = input.previousElementSibling.querySelector("output");
         if (readout) readout.textContent = input.value;
+        const note = input.previousElementSibling.querySelector(".calc-slider-note");
+        if (note) note.textContent = `(${JSON.parse(note.dataset.noteValues)[Number(input.value)]} ${note.dataset.noteUnit})`;
       }
     });
     document.getElementById("calc-breakdown").addEventListener("toggle", (event) => {

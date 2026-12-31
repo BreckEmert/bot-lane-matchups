@@ -15,8 +15,8 @@
   "buffs": [{ "label": "R passive", "from": "start", "rank": "R", "magicPen": "10/15/20" }],
   "options": [
     { "id": "shieldHit", "label": "Enemy hits the E shield", "toggle": true },
-    { "id": "burnSeconds", "label": "Seconds in Tibbers' burn", "min": 0, "max": 15, "tickStep": 1, "default": 3 },
-    { "id": "tibbersAttacks", "label": "Tibbers attacks", "choices": [0, 1, 3, 5, 8], "default": 3 }
+    { "id": "tibbersAttacks", "label": "Tibbers autos", "min": 0, "max": 12, "tickStep": 1, "default": 4,
+      "alsoSets": { "id": "burnSeconds", "unit": "seconds", "values": [0, 0.2, 0.8, 1.5, 2.4, 3.4, 4.8, 6.4, 8, 9.6, 11.2, 12.8, 14.4] } }
   ],
-  "notes": "Tibbers' burn and attacks are added once after a combo with R. The stun passive deals no damage. Tibbers' enrage is left out."
+  "notes": "Tibbers' autos and burn are added once after a combo with R. The slider sets the autos; the seconds beside it are how long those take him, and his burn runs for the same time. He lands enraged, at 1.74 attacks a second, and slows to his usual 0.63 over his first five (about 3 seconds); this timing is an estimate. A second enrage from a stun and the stun passive are left out."
 }
