@@ -9,7 +9,7 @@
   const STORAGE_KEY = "loadouts-state-v1";
   const MIN_SHOWN_PICK_SHARE = 0.01;
   const PAGE_TITLE ="Runes + Starting Items";
-  const PAGE_DEK = "Which runes and starting items win, champion by champion. Each choice is compared with the average choice, holding the lane opponent, the rest of the rune page, patch, region, role assignment and champion experience fixed.";
+  const PAGE_DEK = "Runes, starting items, summoner spells, and ability order, champion by champion.";
   // Columns of an option row in loadouts.json.
   const COLUMN = { id: 0, games: 1, winRate: 2, winEdge: 3, winLow: 4, winHigh: 5, goldGames: 6, meanGold: 7, goldEdge: 8, goldLow: 9, goldHigh: 10 };
 
@@ -134,7 +134,7 @@
   const groupGamesOf = (group) => group.rows.reduce((total, row) => total + row[COLUMN.games], 0);
 
   function section(title, note, tableHtml) {
-    return `<div><h3 class="loadout-section-title">${title}</h3><p class="loadout-section-note">${note}</p></div>${tableHtml}`;
+    return `<div><h3 class="loadout-section-title">${title}</h3>${note ? `<p class="loadout-section-note">${note}</p>` : ""}</div>${tableHtml}`;
   }
 
   function renderSheet() {
@@ -148,9 +148,7 @@
     const headWinRate = versusEntry ? versusEntry.win_rate : page.win_rate;
     const versusIcon = versusEntry ? `<img src="${iconPath(loadoutState.versus)}" alt="" width="60" height="60">` : "";
     const timelineNote = `Starting items and lane gold come from the ${formatInteger(page.timeline_games)} of this champion's games with a timeline.`;
-    const measureNote = isGold()
-      ? "Gold@14 is the gold lead over the lane opponent at 14 minutes, against the average choice."
-      : "Win-rate points against the average choice.";
+    const measureNote = isGold() ? `<span class="legend-item">Gold@14 is the gold lead over the lane opponent at 14 minutes</span>` : "";
 
     const keystoneRows = versusEntry ? versusEntry.keystone : page.keystone;
     const startRows = versusEntry ? versusEntry.start : page.start;
@@ -162,7 +160,7 @@
         <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--good)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--good)"/></svg>Better, 90% interval above zero</span>
         <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--bad)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--bad)"/></svg>Worse, interval below zero</span>
         <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--unclear)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--panel)" stroke="var(--unclear)" stroke-width="2"/></svg>Can't tell yet</span>
-        <span class="legend-item">${measureNote}</span>
+        ${measureNote}
       </div>
       <details class="loadout-controls"><summary>What these numbers are controlled for (${loadoutData.controls.length})</summary>
         <ul>${loadoutData.controls.map((control) => `<li>${escapeHtml(control)}</li>`).join("")}</ul>
@@ -175,7 +173,7 @@
     const spellRows = versusEntry ? versusEntry.spells : page.spells;
     parts.push(section("Summoner spells", versusEntry
       ? "Summoner spell pairs with enough games in this matchup."
-      : "Each pair of summoner spells, compared with the other pairs this champion takes.",
+      : "",
     spellRows ? optionTable([{ title: "", rows: spellRows }], spellCell, "Summoner spells") : `<p class="loadout-section-note">Not enough games ${versusEntry ? "in this matchup " : ""}to compare summoner spells.</p>`));
     parts.push(section("Starting items", timelineNote,
       startRows ? optionTable([{ title: "", rows: startRows }], startCell, "Starting items") : `<p class="loadout-section-note">Not enough timeline games ${versusEntry ? "in this matchup " : ""}to compare starting items.</p>`));
@@ -187,7 +185,7 @@
       const runeGroups = [...new Set(page.runes.map(treeOf))]
         .map((tree) => ({ title: treeNameOf(tree), rows: page.runes.filter((row) => treeOf(row) === tree), shareOf: isGold() ? page.timeline_games : page.games }))
         .sort((first, second) => groupGamesOf(second) - groupGamesOf(first));
-      parts.push(section("Runes", "Primary and secondary picks count together. Every rune is compared with the average rune, so you can compare across trees too.",
+      parts.push(section("Runes", "Primary and secondary picks count together. You can compare across trees too.",
         optionTable(runeGroups, runeCell, "Rune")));
       const shardGroups = page.shards.map((group) => ({ title: SHARD_SLOT_LABELS[group.slot] || group.slot, rows: group.options }));
       parts.push(section("Stat shards", "Each shard row is its own choice.", optionTable(shardGroups, shardCell, "Shard")));

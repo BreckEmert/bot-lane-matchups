@@ -169,7 +169,7 @@
     const cells = Array.from({ length: MAX_LEVEL }, (_, levelIndex) => SKILLS.map((skill) => cellHtml(page, best.order, levelIndex, skill)).join("")).join("");
     const pathName = forcedOrder ? "Your picks, then the best way on" : "Best order";
     return `<div><h3 class="loadout-section-title">Ability order</h3>
-        <p class="loadout-section-note">Each number is the win chance (pp) that point adds over the average choice of players at the same level with the same points. Click a skill to force it and see the best way on.</p></div>
+        <p class="loadout-section-note">Each number is the win chance (pp) that point adds. Click a skill to force it and see the best way on.</p></div>
       <div class="skill-order">
         <div class="skill-order-summary">
           <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><path d="M 5 6 L 25 6" class="skill-ribbon" style="stroke-width: 10"/></svg><span>${pathName}: <b>${maxOrder(best.order)}</b>, ${formatSigned(total.value, 1)} pp</span> <span class="interval-text">${rangeText(total.value, total.variance)}</span></span>

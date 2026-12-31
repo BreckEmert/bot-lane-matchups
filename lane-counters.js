@@ -36,7 +36,7 @@
     const pageHash = `#${lane}`;
     const storageKey = `${lane}-counters-state-v1`;
     const pageTitle = `${laneTitle} Counters`;
-    const pageDek = `Which ${lane} laner to pick into an enemy ${lane}. Every number is adjusted for all ten champions' strength, autofill, champion experience and side, and comes with an honest interval.`;
+    const pageDek = `Which ${lane} laner to pick into an enemy ${lane}. Every number is adjusted for all ten champions' strength, autofill, champion experience and side.`;
 
     const laneState = { metric: "win", experience: "regular", enemy: ANY_ENEMY, sortKey: null, bestSortKey: null, search: "", view: VIEW_COUNTERS, pool: [] };
     let laneData = null;
