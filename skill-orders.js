@@ -163,7 +163,6 @@
     const usual = usualOrder(page);
     const usualValue = valueOf(page, usual);
     const total = { value: forced.value + best.value, variance: forced.variance + best.variance };
-    const sameAsUsual = best.order === usual;
     const tracks = SKILLS.map((skill) => `<rect x="0" y="${rowY(skill) - ROW_HEIGHT / 2 + 2}" width="${CHART_WIDTH}" height="${ROW_HEIGHT - 4}" rx="6" class="skill-track"/>
       <text x="${LABEL_WIDTH / 2}" y="${rowY(skill) + 5}" class="skill-letter">${skill}</text>`).join("");
     const levels = Array.from({ length: MAX_LEVEL }, (_, levelIndex) => `<text x="${columnX(levelIndex)}" y="13" class="skill-level">${levelIndex + 1}</text>`).join("");
@@ -174,15 +173,14 @@
       <div class="skill-order">
         <div class="skill-order-summary">
           <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><path d="M 5 6 L 25 6" class="skill-ribbon" style="stroke-width: 10"/></svg><span>${pathName}: <b>${maxOrder(best.order)}</b>, ${formatSigned(total.value, 1)} pp</span> <span class="interval-text">${rangeText(total.value, total.variance)}</span></span>
-          ${sameAsUsual ? `<span class="legend-item">Same as the usual order</span>`
-    : `<span class="legend-item"><svg width="30" height="12" aria-hidden="true"><path d="M 2 6 L 28 6" class="skill-usual"/></svg><span>Usual order: <b>${maxOrder(usual)}</b>, ${formatSigned(usualValue.value, 1)} pp</span></span>`}
+          <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><path d="M 2 6 L 28 6" class="skill-usual"/></svg><span>Usual order: <b>${maxOrder(usual)}</b>, ${formatSigned(usualValue.value, 1)} pp</span></span>
           ${forcedOrder ? `<button type="button" class="skill-reset" data-skill-reset>Reset</button>` : ""}
         </div>
         <div class="skill-scroll"><div class="skill-chart" style="height: ${CHART_HEIGHT}px">
           <svg viewBox="0 0 ${CHART_WIDTH} ${CHART_HEIGHT}" preserveAspectRatio="none" width="100%" height="${CHART_HEIGHT}" aria-hidden="true">
             ${tracks}${levels}
             <path d="${ribbon(best.order)}" class="skill-ribbon"/>
-            ${sameAsUsual ? "" : `<path d="${ribbon(usual)}" class="skill-usual"/>`}
+            <path d="${ribbon(usual)}" class="skill-usual"/>
           </svg>
           ${cells}
         </div></div>
