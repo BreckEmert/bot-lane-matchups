@@ -114,15 +114,19 @@
   const columnX = (levelIndex) => LABEL_WIDTH + (levelIndex + 0.5) * COLUMN_WIDTH;
   const rowY = (skill) => HEADER_HEIGHT + (SKILLS.indexOf(skill) + 0.5) * ROW_HEIGHT;
 
-  // A smooth ribbon through the chosen skill at every level: flat at each point, curving in between.
+  // A smooth ribbon through the chosen skill at every level: flat at each point, curving in between. An ultimate
+  // taken on time (6, 11, 16) stands alone: the ribbon stops before it and starts again after it, and the round
+  // line caps make it a circle as wide as the ribbon. Taken at any other level it is part of the ribbon.
   function ribbon(order) {
+    const isUltimateOnTime = (levelIndex) => order[levelIndex] === "R" && ULTIMATE_LEVELS.includes(levelIndex + 1);
     return [...order].map((skill, levelIndex) => {
       const x = columnX(levelIndex);
       const y = rowY(skill);
-      if (!levelIndex) return `M ${x - COLUMN_WIDTH * 0.3} ${y} L ${x} ${y}`;
+      // "l 0 0" gives a point its own caps, so it is drawn even when nothing joins it.
+      if (!levelIndex || isUltimateOnTime(levelIndex) || isUltimateOnTime(levelIndex - 1)) return `M ${x} ${y} l 0 0`;
       const middle = (columnX(levelIndex - 1) + x) / 2;
       return `C ${middle} ${rowY(order[levelIndex - 1])}, ${middle} ${y}, ${x} ${y}`;
-    }).join(" ") + ` l ${COLUMN_WIDTH * 0.3} 0`;
+    }).join(" ");
   }
 
   const ordinal = (rank) => ["1st", "2nd", "3rd", "4th", "5th", "6th"][rank - 1] || `${rank}th`;
