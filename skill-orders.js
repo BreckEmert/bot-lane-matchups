@@ -4,7 +4,7 @@
 // that point and redraws the best way on from there.
 // Shares formatInteger, formatPercent, formatSigned and escapeHtml with index.html.
 (() => {
-  const DATA_URL = "skill-orders.json?v=2026-12-30a";
+  const DATA_URL = "skill-orders.json?v=2026-12-31a";
   const SKILLS = ["Q", "W", "E", "R"];
   const MAX_LEVEL = 18;
   const MAX_BASIC_RANK = 5;

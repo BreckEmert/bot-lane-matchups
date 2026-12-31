@@ -1146,7 +1146,7 @@ let matchupRates = null;
 let matchupRatesPromise = null;
 function loadMatchupRates() {
   if (!matchupRatesPromise) {
-    matchupRatesPromise = fetch("matchup-rates.json?v=2026-12-29c").then((response) => {
+    matchupRatesPromise = fetch("matchup-rates.json?v=2026-12-31a").then((response) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response.json();
     }).then((json) => {
@@ -1799,7 +1799,7 @@ const OUT_OF_LANE_ROLE_SHARE = 0.15;   // a role is named when it has this much 
 let roleStatsPromise = null;
 function loadRoleStats() {
   if (!roleStatsPromise) {
-    roleStatsPromise = fetch("role-stats.json?v=2026-12-29a").then((response) => {
+    roleStatsPromise = fetch("role-stats.json?v=2026-12-31a").then((response) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response.json();
     }).catch((error) => { roleStatsPromise = null; throw error; });
@@ -2517,10 +2517,10 @@ async function boot() {
 }
 boot();
 </script>
-<script src="item-wpa.js?v=2026-12-29a"></script>
+<script src="item-wpa.js?v=2026-12-31a"></script>
 <script src="ehp.js?v=2026-12-27e"></script>
 <script src="champion-kits.js?v=2026-12-29a"></script>
 <script src="calculator.js?v=2026-12-29c"></script>
-<script src="skill-orders.js?v=2026-12-30c"></script>
-<script src="loadouts.js?v=2026-12-30a"></script>
-<script src="lane-counters.js?v=2026-12-29i"></script>
+<script src="skill-orders.js?v=2026-12-31a"></script>
+<script src="loadouts.js?v=2026-12-31a"></script>
+<script src="lane-counters.js?v=2026-12-31a"></script>

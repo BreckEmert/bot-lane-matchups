@@ -5,7 +5,7 @@
 // what to ban and which of them to blind.
 // Shares the counter sheet's helpers (plotSvg, axisSvg, formatSigned, ...) from index.html.
 (() => {
-  const DATA_VERSION = "2026-12-29b";
+  const DATA_VERSION = "2026-12-31a";
   const METRIC_LABELS = { win: "Win rate", gold_at_14: "Gold@14" };
   const ANY_ENEMY = "any";
   const VIEW_COUNTERS = "counters";
@@ -14,12 +14,15 @@
   // Blind & ban reports the average over a pick's worst lanes too: this share of them, by pick rate.
   const WORST_LANES_SHARE = 0.1;
   const BANS_SHOWN = 10;
-  // As in pipeline/export_lane_counters.py: games a pair needs for its own matchup term, the 90% interval's z,
-  // and the size of the fits' units (a logit near 50% is 25 points of win rate; gold is fitted in thousands).
-  const MIN_MATCHUP_GAMES = 10;
-  const INTERVAL_Z = 1.645;
-  const POINTS_PER_LOGIT = 25;
-  const GOLD_PER_MODEL_UNIT = 1000;
+  // Whose results your own pick shows (EXPERIENCE_CHOICES in pipeline/export_lane_counters.py). Enemies are always
+  // the players who really pick them, newcomers to a hot pick included.
+  const EXPERIENCE_LABELS = { regular: "Regular", new: "New to it", everyone: "Everyone" };
+  const EXPERIENCE_NOTES = {
+    regular: "Your picks are as played by someone with 11 or more earlier games on them in this role.",
+    new: "Your picks are as played by someone in their first three games on them in this role.",
+    everyone: "Your picks are as played by everyone who really picks them.",
+  };
+  const MANY_NEWCOMERS_SHARE = 0.5;   // picks with more of their games from newer players are tagged
 
   const LANE_PAGES = [
     { lane: "top", laneTitle: "Top", position: "TOP" },
@@ -35,7 +38,7 @@
     const pageTitle = `${laneTitle} Counters`;
     const pageDek = `Which ${lane} laner to pick into an enemy ${lane}. Every number is adjusted for all ten champions' strength, autofill, champion experience and side, and comes with an honest interval.`;
 
-    const laneState = { metric: "win", enemy: ANY_ENEMY, sortKey: null, bestSortKey: null, search: "", view: VIEW_COUNTERS, pool: [] };
+    const laneState = { metric: "win", experience: "regular", enemy: ANY_ENEMY, sortKey: null, bestSortKey: null, search: "", view: VIEW_COUNTERS, pool: [] };
     let laneData = null;
     let loadPromise = null;
 
@@ -58,6 +61,10 @@
             <legend class="eyebrow">Measure</legend>
             <div class="segmented" id="${lane}-metrics"></div>
           </fieldset>
+          <fieldset class="filter-group">
+            <legend class="eyebrow">Your experience on the pick</legend>
+            <div class="segmented" id="${lane}-experiences"></div>
+          </fieldset>
         </div>
         <div id="${lane}-picker">
           <div class="rail-head">
@@ -76,6 +83,7 @@
       try {
         const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
         if (saved) Object.assign(laneState, saved, { search: "" });
+        if (!EXPERIENCE_LABELS[laneState.experience]) laneState.experience = "regular";
         if (!METRIC_LABELS[laneState.metric]) laneState.metric = "win";   // saved on CS@10, removed 2026-12-28
       } catch (error) { /* unreadable saved state: start from the defaults */ }
     }
@@ -94,25 +102,27 @@
     }
 
     const championNameOf = (championId) => (laneData.champions[championId] || { name: `Champion ${championId}` }).name;
+    // A tag for picks played mostly by people new to them: the enemy one is often weaker than the pick itself.
+    function newcomerTag(championId) {
+      const [newcomerShare, newWinRate, regularWinRate] = laneData.experience_mix[laneData.laners.indexOf(championId)];
+      if (newcomerShare <= MANY_NEWCOMERS_SHARE) return "";
+      const winRates = newWinRate !== null && regularWinRate !== null
+        ? ` They win ${formatPercent(newWinRate)}; players with 11 or more win ${formatPercent(regularWinRate)}.` : "";
+      return `<span class="low-data-tag" title="${formatPercent(newcomerShare, 0)} of its games are by players with at most two earlier ones on it in this role.${winRates}">many new</span>`;
+    }
     const currentModel = () => laneData.models[laneState.metric] || laneData.models.win;
     const enemyIndex = () => (laneState.enemy === ANY_ENEMY ? -1 : laneData.laners.indexOf(Number(laneState.enemy)));
 
     // One pick's estimate on one measure, into the picked enemy or averaged over every enemy (the same average as
     // Best picks): { point, low, high }, win rate in points from 50%, gold as the lead at 14 minutes.
     function measureEstimate(model, enemy, pickIndex) {
-      const { edge, blind } = model.tables;
+      const values = model.tables[laneState.experience];
       if (enemy < 0) {
         const point = weightedAverage(lanesForPick(model, pickIndex));
-        return { point, low: point + blind.low[pickIndex] - blind.point[pickIndex], high: point + blind.high[pickIndex] - blind.point[pickIndex] };
+        return { point, low: point + values.average_low[pickIndex], high: point + values.average_high[pickIndex] };
       }
-      if (edge.point[enemy][pickIndex] === null) return null;
-      const point = laneValue(model, enemy, pickIndex);
-      // Both sides are uncertain: the pick into this enemy, and how good the enemy is (matters for rare ones).
-      // Under MIN_MATCHUP_GAMES the fit has no term for the matchup, so its usual spread is the uncertainty.
-      const unseenMatchup = model.raw_games[enemy][pickIndex] < MIN_MATCHUP_GAMES
-        ? INTERVAL_Z * model.prior_sd.matchup * (model.unit === "pp" ? POINTS_PER_LOGIT : GOLD_PER_MODEL_UNIT) : 0;
-      const halfWidth = Math.hypot((edge.high[enemy][pickIndex] - edge.low[enemy][pickIndex]) / 2, (blind.high[enemy] - blind.low[enemy]) / 2, unseenMatchup);
-      return { point, low: point - halfWidth, high: point + halfWidth };
+      const point = values.point[enemy][pickIndex];
+      return point === null ? null : { point, low: values.low[enemy][pickIndex], high: values.high[enemy][pickIndex] };
     }
 
     // One row per laner: both measures' estimates, with the raw win rate and its games beside them.
@@ -150,7 +160,7 @@
         const lowData = hasEnemy && row.games < laneData.low_data_games;
         return `<tr>
           <td class="rank">${rowIndex + 1}</td>
-          <td><span class="support-cell"><img src="${iconPath(row.championId)}" alt="" width="28" height="28" loading="lazy">${escapeHtml(championNameOf(row.championId))}</span></td>
+          <td><span class="support-cell"><img src="${iconPath(row.championId)}" alt="" width="28" height="28" loading="lazy">${escapeHtml(championNameOf(row.championId))}${newcomerTag(row.championId)}</span></td>
           <td class="plot-cell" style="min-width: 140px">${plotSvg({ edge: row[charted].point, edgeLow: row[charted].low, edgeHigh: row[charted].high }, limit, "edge")}</td>
           ${estimateCell(row, "win", winText)}
           ${estimateCell(row, "gold", goldText)}
@@ -162,11 +172,11 @@
       const headHtml = hasEnemy
         ? `<div class="sheet-head"><img src="${iconPath(laneData.laners[enemy])}" alt="" width="60" height="60"><div>
             <h2>${laneTitle} picks into ${escapeHtml(enemyName)}</h2>
-            <p class="sheet-meta">WR is each pick's estimated win rate in this matchup. Raw WR is the plain win rate over the games, which jumps around when there are few.</p>
+            <p class="sheet-meta">WR is each pick's estimated win rate in this matchup. ${EXPERIENCE_NOTES[laneState.experience]} The ${escapeHtml(enemyName)} is the one you really meet. Raw WR is the plain win rate over the games, which jumps around when there are few.</p>
           </div></div>`
         : `<div class="sheet-head"><div>
             <h2>Blind ${lane} picks</h2>
-            <p class="sheet-meta">No enemy ${lane} picked: each pick's average over every enemy ${lane}, by how often it meets them. Pick an enemy on the left for its counters.</p>
+            <p class="sheet-meta">No enemy ${lane} picked: each pick's average over every enemy ${lane}, by how often it meets them. ${EXPERIENCE_NOTES[laneState.experience]} Pick an enemy on the left for its counters.</p>
           </div></div>`;
 
       laneElement("sheet").innerHTML = `${headHtml}
@@ -187,15 +197,13 @@
           </tr></thead>
           <tbody>${bodyHtml}</tbody>
         </table></div>
-        <p class="sheet-foot">One fit on ${formatInteger(model.game_count)} Diamond+ games (patches ${escapeHtml(laneData.patches.join(", "))}; NA, EUW and KR pooled). Controls: all ten champions' strength by role, blue side, and each ${lane} laner's role assignment, off-role swap, champion mastery band and account level. Rare matchups are shrunk toward the two champions' overall strength. No Champion Groups for ${lane} lane yet. Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
+        <p class="sheet-foot">One fit on ${formatInteger(model.game_count)} Diamond+ games (patches ${escapeHtml(laneData.patches.join(", "))}; NA, EUW and KR pooled). Controls: all ten champions' strength by role, blue side, and each ${lane} laner's role assignment, off-role swap, champion mastery band, earlier games on the champion in this role, and account level. Regulars are partly the players a champion suits, so switching to it won't make you one by itself. Rare matchups are shrunk toward the two champions' overall strength. No Champion Groups for ${lane} lane yet. Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
     }
 
     // ---------------------------------------------------------------- blind & ban
-    // Your lane as pick P into enemy E, relative to a typical lane (average pick into average enemy = 0):
-    // P's strength minus E's strength plus the P-vs-E matchup. From the exported tables that is
-    // edge[E][P] (P into E against the average pick into E) minus blind[E] (how good E is as a pick).
+    // Your lane as pick P into enemy E: points of win rate from 50%, or your gold lead at 14 minutes.
     function laneValue(model, enemyLanerIndex, pickLanerIndex) {
-      return model.tables.edge.point[enemyLanerIndex][pickLanerIndex] - model.tables.blind.point[enemyLanerIndex];
+      return model.tables[laneState.experience].point[enemyLanerIndex][pickLanerIndex];
     }
 
     // Every lane a blind pick can land in: one per enemy laner, weighted by how often this pick would meet
@@ -300,7 +308,7 @@
       const callHtml = `<div class="blind-call" role="note">
           <div class="blind-call-item"><img src="${iconPath(bestBan.bannedChampionId)}" alt=""><div><span class="eyebrow">Ban</span><strong>${escapeHtml(championNameOf(bestBan.bannedChampionId))}</strong></div></div>
           <div class="blind-call-item"><img src="${iconPath(bestBan.pickChampionId)}" alt=""><div><span class="eyebrow">Blind</span><strong>${escapeHtml(championNameOf(bestBan.pickChampionId))}</strong></div></div>
-          <p class="blind-call-note">${escapeHtml(championNameOf(bestBan.pickChampionId))} into ${escapeHtml(championNameOf(bestBan.bannedChampionId))} is <strong class="${valueClass(bestBan.banLane)}">${formatValue(bestBan.banLane)}${unitSuffix}</strong>, the lane this ban removes (your worst ${worstPercent}% of lanes with the ban: <strong class="${valueClass(bestBan.worst)}">${formatValue(bestBan.worst)}${unitSuffix}</strong>). Your average lane is <strong class="${valueClass(bestBan.average)}">${formatValue(bestBan.average)}${unitSuffix}</strong> with this ban, against <strong class="${valueClass(plan.noBan.average)}">${formatValue(plan.noBan.average)}${unitSuffix}</strong> blinding ${escapeHtml(championNameOf(plan.noBan.pickChampionId))} with no ban (a typical lane is 0).${banTotalSentence(model, bestBan.average - plan.noBan.average, bestBan.otherGain)}</p>
+          <p class="blind-call-note">${escapeHtml(championNameOf(bestBan.pickChampionId))} into ${escapeHtml(championNameOf(bestBan.bannedChampionId))} is <strong class="${valueClass(bestBan.banLane)}">${formatValue(bestBan.banLane)}${unitSuffix}</strong>, the lane this ban removes (your worst ${worstPercent}% of lanes with the ban: <strong class="${valueClass(bestBan.worst)}">${formatValue(bestBan.worst)}${unitSuffix}</strong>). Your average lane is <strong class="${valueClass(bestBan.average)}">${formatValue(bestBan.average)}${unitSuffix}</strong> with this ban, against <strong class="${valueClass(plan.noBan.average)}">${formatValue(plan.noBan.average)}${unitSuffix}</strong> blinding ${escapeHtml(championNameOf(plan.noBan.pickChampionId))} with no ban (0 is an even lane).${banTotalSentence(model, bestBan.average - plan.noBan.average, bestBan.otherGain)}</p>
         </div>`;
       const poolBody = plan.rows.map((row) => `<tr>
           <td>${championCell(row.pickChampionId)}</td>
@@ -325,9 +333,9 @@
         </tr>`).join("");
 
       sheet.innerHTML = `<div class="sheet-head"><div><h2>Blind &amp; ban for your ${lane} pool</h2>
-          <p class="sheet-meta">Every lane a blind pick can land in, with the enemy ${lane} drawn by how often that pick really meets them. Each lane is your pick's strength minus the enemy's, plus their matchup, in ${unitName}, relative to a typical lane. The plan maximizes your average lane; your worst ${worstPercent}% of lanes are shown alongside.</p></div></div>
+          <p class="sheet-meta">Every lane a blind pick can land in, with the enemy ${lane} drawn by how often that pick really meets them. Each lane is in ${unitName}, with 0 an even one. ${EXPERIENCE_NOTES[laneState.experience]} The plan maximizes your average lane; your worst ${worstPercent}% of lanes are shown alongside.</p></div></div>
         ${callHtml}
-        <h3 class="blind-section-title">Your pool's blind-pick stats <span class="sheet-meta">(values in ${unitName}, relative to a typical lane)</span></h3>
+        <h3 class="blind-section-title">Your pool's blind-pick stats <span class="sheet-meta">(values in ${unitName}, 0 is even)</span></h3>
         <div class="table-wrap"><table>
           <thead><tr>
             <th>${laneTitle}</th><th>Best ban</th>
@@ -370,7 +378,7 @@
           winRate: weightedAverage(winLanes), gold: weightedAverage(goldLanes), rawWinRate: weightedAverage(rawByEnemy), games: rawByEnemy.reduce((total, matchup) => total + matchup.weight, 0) };
       });
       laneElement("sheet").innerHTML = `<div class="sheet-head"><div><h2>Best ${lane} picks</h2>
-          <p class="sheet-meta">Every ${lane} laner, averaged across every enemy ${lane} by how often that pick meets it. Click a column to sort by it.</p></div></div>
+          <p class="sheet-meta">Every ${lane} laner, averaged across every enemy ${lane} by how often that pick meets it. ${EXPERIENCE_NOTES[laneState.experience]} Click a column to sort by it.</p></div></div>
         ${bestPicksTable(rows, { pickTitle: laneTitle, opponentTitle: `enemy ${lane}`, isWinRate, sortKey: laneState.bestSortKey, nameOf: championNameOf,
           iconOf: (championId, size) => `<img src="${iconPath(championId)}" alt="" width="${size}" height="${size}" loading="lazy">` })}
         <p class="sheet-foot">${BEST_PICKS_NOTE} One fit on ${formatInteger(winModel.game_count)} Diamond+ games. Updated ${escapeHtml(laneData.generated_at)} UTC.</p>`;
@@ -383,6 +391,8 @@
       laneElement("grid-label").textContent = poolView ? `Your ${lane} pool` : `Enemy ${lane}`;
       laneElement("metrics").innerHTML = Object.entries(METRIC_LABELS).map(([metric, label]) =>
         `<input type="radio" name="${lane}-metric" id="${lane}-metric-${metric}" value="${metric}"${metric === laneState.metric ? " checked" : ""}><label for="${lane}-metric-${metric}">${label}</label>`).join("");
+      laneElement("experiences").innerHTML = Object.entries(EXPERIENCE_LABELS).map(([experience, label]) =>
+        `<input type="radio" name="${lane}-experience" id="${lane}-experience-${experience}" value="${experience}"${experience === laneState.experience ? " checked" : ""}><label for="${lane}-experience-${experience}" title="${EXPERIENCE_NOTES[experience]}">${label}</label>`).join("");
       const searchText = laneState.search.trim().toLowerCase();
       const shownLaners = laneData.laners.filter((championId) => championNameOf(championId).toLowerCase().includes(searchText))
         .sort((first, second) => championNameOf(first).localeCompare(championNameOf(second)));
@@ -418,6 +428,7 @@
       const root = pageRoot();
       root.addEventListener("change", (event) => {
         if (event.target.name === `${lane}-metric`) { laneState.metric = event.target.value; laneState.sortKey = null; laneState.bestSortKey = null; }
+        else if (event.target.name === `${lane}-experience`) laneState.experience = event.target.value;
         else if (event.target.name === `${lane}-view`) laneState.view = event.target.value;
         else return;
         if (laneData) renderPage();
