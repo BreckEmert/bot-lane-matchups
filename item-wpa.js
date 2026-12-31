@@ -178,7 +178,7 @@
   // Moves to the champion the calculators are on: in the open role if it already shows them, otherwise in
   // their usual role, otherwise in any role they have a page for.
   async function goToFollowed(target) {
-    const pageOf = (role) => dataByRole[role].pages.find((page) => dataByRole[role].champions[page.id] === target.championName);
+    const pageOf = (role) => dataByRole[role].pages.find((page) => championNameKey(dataByRole[role].champions[page.id]) === championNameKey(target.championName));
     await loadRole(wpaState.role);
     if (followed !== target) return;
     const isAlreadyOpen = championNameOf(currentPage().id) === target.championName;
@@ -226,7 +226,8 @@
     if (roleData().pages.some((page) => page.id === keptChampionId)) wpaState.championByRole[role] = keptChampionId;
     renderRail();
     renderSheet();
-    if (missingChampionName) element("wpa-sheet").insertAdjacentHTML("afterbegin", `<p class="calc-hint">${escapeHtml(missingChampionName)} has too few games in every role for item WPA, so this is the last champion you looked at.</p>`);
+    if (!missingChampionName) selectChampion(championNameOf(currentPage().id));
+    if (missingChampionName)element("wpa-sheet").insertAdjacentHTML("afterbegin", `<p class="calc-hint">${escapeHtml(missingChampionName)} has too few games in every role for item WPA, so this is the last champion you looked at.</p>`);
     saveState();
   }
 

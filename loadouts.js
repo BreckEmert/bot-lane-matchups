@@ -227,6 +227,19 @@
         <img src="${iconPath(rolePage.id)}" alt="" width="44" height="44" loading="lazy"><span>${escapeHtml(championNameOf(rolePage.id))}</span></button>`).join("");
   }
 
+  // Moves to the champion picked on another page, in the role they are played in most.
+  function showSelectedChampion() {
+    const page = currentPage();
+    if (!selectedChampion.name || (page && isSelectedChampion(championNameOf(page.id)))) return;
+    const rolesPlayed = Object.entries(loadoutData.positions)
+      .map(([role, pages]) => ({ role, page: pages.find((rolePage) => isSelectedChampion(championNameOf(rolePage.id))) }))
+      .filter((entry) => entry.page).sort((first, second) => second.page.games - first.page.games);
+    if (!rolesPlayed.length) return;
+    loadoutState.role = rolesPlayed[0].role;
+    loadoutState.championByRole[loadoutState.role] = rolesPlayed[0].page.id;
+    loadoutState.versus = "any";
+  }
+
   function renderPage() {
     renderRail();
     renderSheet();
@@ -236,7 +249,14 @@
   function wireEvents() {
     const root = pageRoot();
     root.addEventListener("change", (event) => {
-      if (event.target.name === "loadout-role") { loadoutState.role = event.target.value; loadoutState.versus = "any"; }
+      if (event.target.name === "loadout-role") {
+        // Stays on the champion when the new role has them.
+        const championId = currentPage()?.id;
+        loadoutState.role = event.target.value;
+        if (rolePages().some((page) => page.id === championId)) loadoutState.championByRole[loadoutState.role] = championId;
+        loadoutState.versus = "any";
+        if (currentPage()) selectChampion(championNameOf(currentPage().id));
+      }
       else if (event.target.name === "loadout-metric") loadoutState.metric = event.target.value;
       else if (event.target.id === "loadout-versus") loadoutState.versus = event.target.value;
       else return;
@@ -247,6 +267,7 @@
       const button = event.target.closest("button[data-champion]");
       if (!button) return;
       loadoutState.championByRole[loadoutState.role] = Number(button.dataset.champion);
+      selectChampion(championNameOf(Number(button.dataset.champion)));
       loadoutState.versus = "any";
       renderPage();
     });
@@ -273,6 +294,7 @@
       document.getElementById("loadout-sheet").innerHTML = `<p class="loading">Couldn't load the rune data (${escapeHtml(error.message)}). Reload the page to try again.</p>`;
       return;
     }
+    showSelectedChampion();
     renderPage();
   }
 

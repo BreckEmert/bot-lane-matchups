@@ -384,13 +384,15 @@
     return lists.map((itemIds, index) => priciest(itemIds.filter((itemId) => !lists[1 - index].includes(itemId))) || priciest(itemIds));
   }
   function renderSaved() {
+    // Only the selected champion's; the index stays the one in the whole list.
     const rows = loadSaved().map((savedState, index) => {
+      if (String(savedState.champion) !== String(state.champion)) return "";
       const [firstIcon, secondIcon] = savedIcons(savedState);
       return `<div class="calc-saved-row"><button type="button" role="menuitem" class="ehp-saved-load" data-ehp-load="${index}">${itemIcon(firstIcon)}<span class="calc-saved-versus">vs</span>${itemIcon(secondIcon)}<span>${escapeHtml(data.champions[savedState.champion]?.name || "?")} · lvl ${savedState.level}</span></button>
         <button type="button" class="calc-saved-delete" data-ehp-delete="${index}" aria-label="Delete this saved comparison" title="Delete">×</button></div>`;
     }).join("");
     element("ehp-saved").innerHTML = `<button type="button" class="calc-saved-toggle" id="ehp-saved-toggle" aria-haspopup="menu" aria-expanded="${savedMenuOpen}">Saved comparisons ▾</button>`
-      + (savedMenuOpen ? `<div class="calc-saved-menu" role="menu"><button type="button" role="menuitem" class="ehp-saved-save" data-ehp-save>+ Save this comparison</button>${rows || `<p class="calc-saved-empty">Nothing saved yet.</p>`}</div>` : "");
+      + (savedMenuOpen ? `<div class="calc-saved-menu" role="menu"><button type="button" role="menuitem" class="ehp-saved-save" data-ehp-save>+ Save this comparison</button>${rows || `<p class="calc-saved-empty">Nothing saved for ${escapeHtml(champion().name)} yet.</p>`}</div>` : "");
   }
 
   // ---------------------------------------------------------------- chart
@@ -734,7 +736,7 @@
       container.addEventListener("change", (event) => {
         event.stopPropagation();
         const input = event.target;
-        if (input.id === "ehp-champion") applyChampionDefaults(input.value);
+        if (input.id === "ehp-champion") { applyChampionDefaults(input.value); selectChampion(champion().name); }
         else if (input.dataset.ehpToggle) state[input.dataset.ehpToggle] = input.checked;
         else if (input.dataset.ehpSlider) state[input.dataset.ehpSlider] = Number(input.value);
         else if (input.name === "ehp-mode") changeMode(input.value);
@@ -869,8 +871,10 @@
       if (!data?.champions[state.champion]) return null;
       return { championName: champion().name, usualRole: champion().position, mode: state.mode, ...Object.fromEntries(SHARED_LISTS.map((listName) => [listName, [...state[listName]]])) };
     },
+    // The role a champion is usually played in, by name.
+    positionOf: (name) => Object.values(data?.champions || {}).find((entry) => championNameKey(entry.name) === championNameKey(name))?.position,
     receive(shared) {
-      const championKey = data && Object.keys(data.champions).find((key) => data.champions[key].name === shared.championName);
+      const championKey = data && Object.keys(data.champions).find((key) => championNameKey(data.champions[key].name) === championNameKey(shared.championName));
       if (!championKey) return;
       state.champion = championKey;
       state.mode = shared.mode;

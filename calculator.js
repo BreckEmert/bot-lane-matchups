@@ -1454,7 +1454,9 @@
     const container = document.getElementById("calc-saved");
     if (!container) return;
     const savedComparisons = loadSavedComparisons();
+    // Only the selected champion's; the index stays the one in the whole list.
     const savedRows = savedComparisons.map((entry, index) => {
+      if (entry.state.champ !== calcState.champ) return "";
       const [firstIcon, secondIcon] = comparisonIconItems(entry.state);
       const championLevel = Object.values(entry.state.ranks || {}).reduce((total, rank) => total + Number(rank || 0), 0);
       return `<div class="calc-saved-row"><button type="button" role="menuitem" data-load-comparison="${index}" title="${escapeText(firstIcon)} vs ${escapeText(secondIcon)}">`
@@ -1464,7 +1466,7 @@
     }).join("");
     container.innerHTML = `<button type="button" class="calc-saved-toggle" id="calc-saved-toggle" aria-haspopup="menu" aria-expanded="${savedMenuOpen}">Saved comparisons ▾</button>`
       + (savedMenuOpen ? `<div class="calc-saved-menu" role="menu"><button type="button" role="menuitem" data-save-comparison>+ Save this comparison</button>`
-        + (savedRows || `<p class="calc-saved-empty">Nothing saved yet.</p>`) + `</div>` : "");
+        + (savedRows || `<p class="calc-saved-empty">Nothing saved for ${escapeText(calcState.champ)} yet.</p>`) + `</div>` : "");
   }
 
   // Saving the same setup twice moves it to the top instead of adding a copy.
@@ -2565,9 +2567,29 @@
     container.innerHTML = notes.map((note) => `<p class="calc-hint">${escapeText(note)}</p>`).join("");
   }
 
+  // Moves the mode about to show to the champion picked on another page (or in Item WPA). A champion already
+  // there keeps its build.
+  function showSelectedChampion(mode) {
+    if (!selectedChampion.name) return;
+    if (mode === MODE_WPA) {
+      window.itemWpa.follow(selectedChampion.name, window.effectiveHp.positionOf(selectedChampion.name));
+      return;
+    }
+    const shownInEffectiveHp = window.effectiveHp.shared()?.championName;
+    if (mode === MODE_EHP && shownInEffectiveHp && isSelectedChampion(shownInEffectiveHp)) return;
+    const champ = Object.keys(abilityRowsByChampion).find((championName) => isSelectedChampion(championName));
+    if (!champ) return;
+    if (champ !== calcState.champ) {
+      calcState.champ = champ;
+      applyChampionDefaults(champ);
+    }
+    if (mode === MODE_EHP) window.effectiveHp.receive(sharedSetup());
+  }
+
   // The top row. Damage goes back to the comparison that was open.
   function changePage(newPage) {
     if (newPage === calcState.mode) return;
+    if (calcState.mode === MODE_WPA) showSelectedChampion(newPage);
     if (!isGuestMode(calcState.mode)) giveToEffectiveHp();
     else if (calcState.mode === MODE_EHP) takeFromEffectiveHp();
     if (newPage === MODE_WPA) {
@@ -2592,6 +2614,7 @@
       if (input.id === "calc-champ") {
         calcState.champ = input.value;
         applyChampionDefaults(calcState.champ);
+        selectChampion(calcState.champ);
       }
       else if (input.dataset.rank) calcState.ranks[input.dataset.rank] = Number(input.value);
       else if (input.dataset.champSpecial !== undefined) {
@@ -2867,6 +2890,8 @@
       calcState.keystone = defaultKeystone(calcState.champ);
       for (const [runeName, rune] of Object.entries(RUNE_OPTIONS)) calcState.runes[runeName] = rune.default;
     }
+    showSelectedChampion(calcState.mode);
+    saveCalcState();
     renderCalculator();
   }
 

@@ -75,7 +75,7 @@ a { color: inherit; }
 .masthead h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1; }
 /* The pages are a vertical column of tabs. Similar pages share a row (the counter sheets); the
    current page reads in full ink with an accent underline, the others as quieter links. */
-.tab-column { --frost: linear-gradient(100deg, #1d7fd1 0%, #3fb6d9 28%, #7a6cf0 55%, #2bb3a6 78%, #1d7fd1 100%); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.tab-column { --frost: linear-gradient(100deg, #1d7fd1 0%, #3fb6d9 28%, #7a6cf0 55%, #2bb3a6 78%, #1d7fd1 100%); display: flex; flex-direction: column; align-items: flex-start; gap: 11px; }
 .tab-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
 .tab-link { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.02em; line-height: 1; font-size: clamp(22px, 3vw, 30px); color: var(--muted); background: none; border: 0; padding: 2px 0 4px; cursor: pointer; border-bottom: 2px solid transparent; }
 .tab-link:hover { color: var(--ink); border-bottom-color: var(--accent); }
@@ -93,6 +93,7 @@ a { color: inherit; }
 .sheet-switch button[aria-pressed="true"] { background: var(--selected-fill); color: var(--selected-text); cursor: default; }
 /* While another page is open no counter sheet is current. */
 .sheet-switch.is-inactive button[data-sheet][aria-pressed="true"] { background: none; color: var(--ink-2); cursor: pointer; }
+.sheet-switch.is-away { opacity: 0.7; }
 .dek { color: var(--ink-2); max-width: 62ch; margin-top: 10px; font-size: 15px; }
 
 .masthead-main { flex: 1 1 100%; min-width: 0; }
@@ -871,6 +872,62 @@ function savePool() {
 function isAdcSheet() { return state.sheet === "adc"; }
 function rowRole() { return isAdcSheet() ? "bot" : "support"; }
 function roleWord(role) { return role === "support" ? "support" : "ADC"; }
+// ---------------------------------------------------------------- selected champion
+// The champion you are playing, shared by every page: picking one anywhere moves the other pages to it the next
+// time they open. Enemy picks don't change it. Pages know champions by different ids, so it is kept by name.
+const SELECTED_CHAMPION_KEY = "selected-champion-v1";
+const selectedChampion = { name: "", version: 0 };   // version: counts picks, so a page can tell it has a new one
+try { selectedChampion.name = localStorage.getItem(SELECTED_CHAMPION_KEY) || ""; } catch (error) { /* storage unavailable */ }
+const championNameKey = (name) => String(name).replace("&", "and").toLowerCase().replace(/[^a-z0-9]/g, "");
+const isSelectedChampion = (name) => selectedChampion.name !== "" && championNameKey(name) === championNameKey(selectedChampion.name);
+// Returns the version, for the page that made the pick to remember as already shown.
+function selectChampion(name) {
+  if (!isSelectedChampion(name)) {
+    selectedChampion.name = name;
+    selectedChampion.version += 1;
+    try { localStorage.setItem(SELECTED_CHAMPION_KEY, name); } catch (error) { /* storage unavailable */ }
+  }
+  return selectedChampion.version;
+}
+// The role the selected champion is played in most (TOP ... UTILITY), or null before role-stats.json is there.
+let loadedRoleStats = null;
+function selectedChampionRole() {
+  if (!loadedRoleStats) return null;
+  const championId = Number(Object.keys(loadedRoleStats.names).find((id) => isSelectedChampion(loadedRoleStats.names[id])));
+  const gamesByRole = Object.entries(loadedRoleStats.roles).map(([role, champions]) => [role, champions.find(([id]) => id === championId)?.[1] || 0]);
+  const [mainRole, games] = gamesByRole.sort((first, second) => second[1] - first[1])[0];
+  return games > 0 ? mainRole : null;
+}
+// The 2v2 lane and Duo views: a support or ADC goes in your side's slot when the sheet has one for the role,
+// otherwise in the enemy's. The slot it filled before is emptied if you haven't changed it. Returns whether
+// anything moved. Each sheet takes a new pick once, so slots you change yourself stay.
+const seenSelectionBySheet = {};
+let filledSlot = null;   // { field, value }
+function placeSelectedChampion() {
+  if (!championData || !selectedChampion.name || seenSelectionBySheet[state.sheet] === selectedChampion.version) return false;
+  seenSelectionBySheet[state.sheet] = selectedChampion.version;
+  const view = championData.models.win.views[`${state.region}|${state.bracket}`];
+  const candidates = [["bot", view.bot_weights], ["support", view.support_weights]].map(([role, weights]) => {
+    const index = idsForRole(championData, role).findIndex((championId) => isSelectedChampion(championData.champions[championId].name));
+    return { role, championId: idsForRole(championData, role)[index], share: index < 0 ? 0 : weights[index] };
+  }).filter((candidate) => candidate.championId !== undefined).sort((first, second) => second.share - first.share);
+  if (!candidates.length) return false;
+  const { role, championId } = candidates[0];
+  const pickedId = groupMode() ? groupIdByChampion[role][championId] ?? championId : championId;
+  const field = role === "bot" ? (isAdcSheet() ? "duoEnemyBot" : "duoMyBot") : (isAdcSheet() ? "duoMySupport" : "duoEnemySupport");
+  if (filledSlot && filledSlot.field !== field && String(state[filledSlot.field]) === String(filledSlot.value)) state[filledSlot.field] = "any";
+  // The dropdowns' own types: ADC slots hold numbers, support slots strings.
+  state[field] = role === "bot" ? pickedId : String(pickedId);
+  filledSlot = { field, value: state[field] };
+  state[role === "bot" ? "duoBanBot" : "duoBanSupport"] = pickedId;
+  return true;
+}
+// A pick in one of your own side's slots.
+function selectFromSlot(value) {
+  if (value === "any" || groupMode()) return;
+  seenSelectionBySheet[state.sheet] = selectChampion(championData.champions[String(value)].name);
+}
+
 function idsForRole(source, role) { return role === "support" ? source.supports : source.bots; }
 function weightsForRole(source, role) { return role === "support" ? source.supportWeights : source.botWeights; }
 function currentPool() { return isAdcSheet() ? state.blindAdcPool : state.blindPool; }
@@ -1832,14 +1889,25 @@ function bestPicksTable(rows, { pickTitle, opponentTitle, isWinRate, sortKey, na
   const winRateText = (value) => colored(value, formatPercent(0.5 + value / 100));
   const chips = (opponents) => `<span class="matchup-chips">${opponents.map((opponent) =>
     `<span title="${escapeHtml(nameOf(opponent.championId))}">${iconOf(opponent.championId, 22)}${(isWinRate ? winRateText : goldText)(opponent.value)}</span>`).join("")}</span>`;
-  const opponentValues = (row) => row.opponents.map((opponent) => opponent.value);
+  // Counters and Countered by: ranked by how much better or worse the pick does into an enemy than the other picks
+  // do. By win rate alone, a champion everyone beats (Ezreal mid, Smolder top) was every pick's best matchup.
+  const resultsByOpponent = new Map();
+  for (const row of rows) {
+    for (const opponent of row.opponents) {
+      if (!resultsByOpponent.has(opponent.championId)) resultsByOpponent.set(opponent.championId, []);
+      resultsByOpponent.get(opponent.championId).push({ value: opponent.value, weight: row.games });
+    }
+  }
+  const averageInto = new Map([...resultsByOpponent].map(([championId, results]) => [championId, weightedAverage(results)]));
+  const advantageInto = (opponent) => opponent.value - averageInto.get(opponent.championId);
+  const opponentValues = (row) => row.opponents.map(advantageInto);
   const sortValues = { gold: (row) => row.gold, winRate: (row) => row.winRate, rawWinRate: (row) => row.rawWinRate, games: (row) => row.games,
     best: (row) => Math.max(...opponentValues(row)), worst: (row) => Math.min(...opponentValues(row)) };
   const activeKey = sortValues[sortKey] ? sortKey : isWinRate ? "winRate" : "gold";
   const sortValue = (row) => sortValues[activeKey](row) ?? -Infinity;
   const sortButton = (key, label) => `<button type="button" data-best-sort="${key}" class="${activeKey === key ? "sorted" : ""}">${label}</button>`;
   const body = [...rows].sort((first, second) => sortValue(second) - sortValue(first)).map((row, rowIndex) => {
-    const bestFirst = [...row.opponents].sort((first, second) => second.value - first.value);
+    const bestFirst = [...row.opponents].sort((first, second) => advantageInto(second) - advantageInto(first));
     return `<tr>
       <td class="rank">${rowIndex + 1}</td>
       <td><span class="support-cell">${iconOf(row.championId, 28)}${escapeHtml(nameOf(row.championId))}</span></td>
@@ -1855,10 +1923,10 @@ function bestPicksTable(rows, { pickTitle, opponentTitle, isWinRate, sortKey, na
     <thead><tr><th>#</th><th>${pickTitle}</th>
       <th class="numeric">${sortButton("gold", "Gold@14")}</th><th class="numeric">${sortButton("winRate", "Average<br>WR")}</th>
       <th class="numeric">${sortButton("rawWinRate", "Raw<br>WR")}</th><th class="numeric">${sortButton("games", "Games")}</th>
-      <th class="optional matchup-cell">${sortButton("best", `Best into<br>(${opponentTitle})`)}</th><th class="optional matchup-cell">${sortButton("worst", `Worst into<br>(${opponentTitle})`)}</th></tr></thead>
+      <th class="optional matchup-cell">${sortButton("best", `Counters<br>(${opponentTitle})`)}</th><th class="optional matchup-cell">${sortButton("worst", `Countered by<br>(${opponentTitle})`)}</th></tr></thead>
     <tbody>${body}</tbody></table></div>`;
 }
-const BEST_PICKS_NOTE = "Average WR and Gold@14 are the chance of facing each matchup times the win rate (or gold lead at 14 minutes) in it, added up. The chance is each pick's own, counterpicks included, if you ban nobody. Matchups are adjusted for the other champions in the game, role, experience and side, and rare ones lean on both champions' overall strength. Raw WR is the plain win rate over all the Games, with no adjustment. Best and worst into follow the measure you picked. Picks a few tenths of a percent apart are effectively tied.";
+const BEST_PICKS_NOTE = "Average WR and Gold@14 are the chance of facing each matchup times the win rate (or gold lead at 14 minutes) in it, added up. The chance is each pick's own, counterpicks included, if you ban nobody. Matchups are adjusted for the other champions in the game, role, experience and side, and rare ones lean on both champions' overall strength. Raw WR is the plain win rate over all the Games, with no adjustment. Counters and Countered by are the matchups where the pick does better or worse than other picks do into the same enemy, so an enemy everyone beats isn't on every list; the number is the pick's result there, on the measure you picked. Picks a few tenths of a percent apart are effectively tied.";
 
 // Every support's (or ADC's) average on one model's measure, in pick order: {average, opponents}, or null
 // when it has no lane. A matchup is one enemy ADC + support pair, averaged over your partner.
@@ -1917,7 +1985,7 @@ function renderBestPicksSheet() {
   elements.sheet.innerHTML = `<div class="sheet-head"><div><h2>Best ${roleWord(role)} picks</h2>
       <p class="sheet-meta">Every ${roleWord(role)} with ${partnerText} beside it, averaged across every enemy bot lane by how often that pick meets it. Click a column to sort by it.</p></div></div>
     ${bestPicksTable(rows, { pickTitle: isAdcSheet() ? "ADC" : "Support", opponentTitle: "enemy ADC", isWinRate, sortKey: state.bestSortKey, nameOf: championName, iconOf: championIcon })}
-    <p class="sheet-foot">${BEST_PICKS_NOTE} Gold@14 is your bot duo's. Raw WR and Games are this region's. Best and worst into are averaged over the enemy support.</p>`;
+    <p class="sheet-foot">${BEST_PICKS_NOTE} Gold@14 is your bot duo's. Raw WR and Games are this region's. Counters and Countered by are averaged over the enemy support.</p>`;
   elements.sheet.querySelectorAll("button[data-best-sort]").forEach((button) => button.addEventListener("click", () => { state.bestSortKey = button.dataset.bestSort; renderSheet(); }));
 }
 
@@ -2208,6 +2276,7 @@ function syncFilterInputs() {
 
 function render() {
   if (!currentView()) state.region = "NA";
+  placeSelectedChampion();
   // The grouping switch exists only when the merged-groups fit was exported.
   document.getElementById("detail-filter").hidden = !groupsAvailable();
   renderStatus();
@@ -2266,6 +2335,7 @@ elements.duoMyBot.addEventListener("change", () => {
   // This box is your ADC on the support sheet and your support on the ADC sheet.
   if (isAdcSheet()) state.duoMySupport = elements.duoMyBot.value;
   else state.duoMyBot = duoChoice(elements.duoMyBot.value);
+  selectFromSlot(elements.duoMyBot.value);
   renderSheet();
 });
 elements.duoEnemyBot.addEventListener("change", () => { state.duoEnemyBot = duoChoice(elements.duoEnemyBot.value); renderSheet(); });
@@ -2302,15 +2372,29 @@ function syncPageTabs() {
   press("top-switch", pageId === "top-counters");
   press("mid-switch", pageId === "mid-counters");
   elements.sheetSwitch.classList.toggle("is-inactive", pageId !== "sheet");
+  // Faded on the calculator and Runes pages, where these buttons would leave the page.
+  elements.sheetSwitch.classList.toggle("is-away", pageId === "calculator" || pageId === "loadouts");
 }
 document.addEventListener("page-changed", syncPageTabs);
+// Back on the bot-lane sheets: move to a champion picked elsewhere. Checked after the event, because one page
+// closing shows the sheets for a moment before the next page opens.
+document.addEventListener("page-changed", () => setTimeout(() => {
+  if (data && openPageId() === "sheet" && seenSelectionBySheet[state.sheet] !== selectedChampion.version) render();
+}, 0));
 // A bot-lane sheet button, or the Counters title from another page, returns to the counter sheets.
 elements.sheetSwitch.addEventListener("click", (event) => {
   if (event.target.closest("button[data-sheet]")) document.dispatchEvent(new CustomEvent("page-open", { detail: "sheet" }));
 });
+// With a new champion picked, the Counters title opens that champion's lane.
+let countersSelection = selectedChampion.version;
 document.getElementById("counters-switch").addEventListener("click", () => {
-  if (openPageId() === "calculator" || openPageId() === "loadouts") document.dispatchEvent(new CustomEvent("page-open", { detail: "sheet" }));
+  if (openPageId() !== "calculator" && openPageId() !== "loadouts") return;
+  const laneButton = countersSelection === selectedChampion.version ? null : { TOP: "top-switch", MIDDLE: "mid-switch" }[selectedChampionRole()];
+  countersSelection = selectedChampion.version;
+  if (laneButton) document.getElementById(laneButton).click();
+  else document.dispatchEvent(new CustomEvent("page-open", { detail: "sheet" }));
 });
+loadRoleStats().then((roleStats) => { loadedRoleStats = roleStats; }).catch(() => { /* the title then opens the bot-lane sheets */ });
 
 // Type-to-filter dropdowns. The <select> stays hidden underneath and keeps its change listeners above;
 // picking from the list sets its value and fires "change", so nothing else needed to know about this.
@@ -2435,8 +2519,8 @@ function makeFilterable(selectElement) {
     .observe(selectElement, { childList: true, subtree: true });
   showSelectedLabel();
 }
-elements.duoBanBot.addEventListener("change", () => { state.duoBanBot = Number(elements.duoBanBot.value); saveDuo(); renderPicker(); renderSheet(); });
-elements.duoBanSupport.addEventListener("change", () => { state.duoBanSupport = Number(elements.duoBanSupport.value); saveDuo(); renderSheet(); });
+elements.duoBanBot.addEventListener("change", () => { state.duoBanBot = Number(elements.duoBanBot.value); selectFromSlot(elements.duoBanBot.value); saveDuo(); renderPicker(); renderSheet(); });
+elements.duoBanSupport.addEventListener("change", () => { state.duoBanSupport = Number(elements.duoBanSupport.value); selectFromSlot(elements.duoBanSupport.value); saveDuo(); renderSheet(); });
 [elements.duoMyBot, elements.duoEnemyBot, elements.duoEnemySupport, elements.blindMyBot, elements.duoBanBot, elements.duoBanSupport].forEach(makeFilterable);
 
 async function boot() {
@@ -2464,10 +2548,10 @@ async function boot() {
 }
 boot();
 </script>
-<script src="item-wpa.js?v=2026-12-31b"></script>
-<script src="ehp.js?v=2026-12-27e"></script>
+<script src="item-wpa.js?v=2026-12-31c"></script>
+<script src="ehp.js?v=2026-12-31a"></script>
 <script src="champion-kits.js?v=2026-12-29a"></script>
-<script src="calculator.js?v=2026-12-31a"></script>
+<script src="calculator.js?v=2026-12-31b"></script>
 <script src="skill-orders.js?v=2026-12-31b"></script>
-<script src="loadouts.js?v=2026-12-31c"></script>
-<script src="lane-counters.js?v=2026-12-31b"></script>
+<script src="loadouts.js?v=2026-12-31d"></script>
+<script src="lane-counters.js?v=2026-12-31c"></script>

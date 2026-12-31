@@ -79,6 +79,15 @@
         <p class="loading">Loading ${lane} lane data…</p>
       </section>`;
 
+    // A champion picked on another page becomes the enemy here, once per pick, if they play this lane.
+    let seenSelection = -1;
+    function showSelectedChampion() {
+      if (seenSelection === selectedChampion.version) return;
+      seenSelection = selectedChampion.version;
+      const championId = laneData.laners.find((lanerId) => isSelectedChampion(championNameOf(lanerId)));
+      if (championId !== undefined) laneState.enemy = String(championId);
+    }
+
     function restoreState() {
       try {
         const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
@@ -468,6 +477,7 @@
         laneElement("sheet").innerHTML = `<p class="loading">Couldn't load the ${lane} lane data (${escapeHtml(error.message)}). Reload the page to try again.</p>`;
         return;
       }
+      showSelectedChampion();
       renderPage();
     }
 
