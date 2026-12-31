@@ -744,7 +744,7 @@ const state = {
   duoEnemyBot: null,            // null until the data loads: then the most-picked ADC
   duoEnemySupport: "any",
   search: "",
-  sortKey: "edge",
+  sortKey: null,                // 2v2 lane's clicked column; null = the picked measure's own
   bestSortKey: null,            // Best picks' clicked column; null = the picked measure's own
   blindPool: [201, 267, 53, 25],  // Braum, Nami, Blitzcrank, Morgana
   blindMyBot: "any",
@@ -993,83 +993,98 @@ function laneFocus() {
   }
   return { slot: "none", index: -1, championId: null };
 }
-// With exactly one champion picked, the lane is one of the model's exported tables (same linear
-// combination, exact interval), which also carry Counter only and Expected.
-function singlePickTables() {
-  const slots = laneSlots();
-  const pickedSlots = ["teammateIndex", "enemyBotIndex", "enemySupportIndex"].filter((slotName) => slots[slotName] >= 0);
-  if (pickedSlots.length !== 1) return null;
-  const tableNamesBySlot = isAdcSheet() ? {
-    enemyBotIndex: ["adc_pick_into", "adc_counter", "adc_expected"],
-    enemySupportIndex: ["adc_support_pick_into", "adc_support_counter", "adc_support_expected"],
-    teammateIndex: ["adc_synergy_pick", "adc_synergy_pure", null],
-  } : {
-    enemyBotIndex: ["pick_into", "counter", "expected"],
-    enemySupportIndex: ["support_pick_into", "support_counter", "support_expected"],
-    teammateIndex: ["synergy_pick", "synergy_pure", null],
-  };
-  const tables = currentView().tables;
-  const [edgeName, counterName, expectedName] = tableNamesBySlot[pickedSlots[0]];
-  if (!tables || !tables[edgeName]) return null;
-  return { slot: pickedSlots[0], column: slots[pickedSlots[0]], edge: tables[edgeName], counter: tables[counterName], expected: expectedName ? tables[expectedName] : null };
-}
-
-// Your options (supports, or ADCs on the ADC sheet) for this lane. Each option's total is its
-// strength plus its term with each slot: the picked champion's own term, or for a slot not picked yet
-// the average over who plays there by pick share, conditional on who is already picked beside it (an
-// unpicked enemy support is weighted by who the picked enemy ADC usually lanes with, and the reverse).
-// Totals are compared with the average option that can still be picked.
-function rowsForLane() {
-  const model = currentModel();
-  const view = currentView();
-  const components = view.components;
-  const supportCount = data.supports.length;
-  const botCount = data.bots.length;
+// Every option's (support's, or ADC's on the ADC sheet) result in this lane on one model's measure, in pick
+// order: { point, low, high } (win rate in points from 50%, or Gold@14), or null when it has no lane. A slot
+// not picked yet is averaged over who plays there, as in Best picks; an unpicked enemy support also counts who
+// the picked enemy ADC usually lanes with, and the reverse.
+function laneEstimates(model) {
+  const view = model && model.views[`${state.region}|${state.bracket}`];
+  if (!view) return null;
   const isAdc = isAdcSheet();
   const { teammateIndex, enemyBotIndex, enemySupportIndex } = laneSlots();
-  const normalize = (values) => {
-    const total = values.reduce((sum, value) => sum + value, 0);
-    return total > 0 ? values.map((value) => value / total) : values.map(() => 1 / values.length);
-  };
-  const supportWeights = normalize(view.support_weights);
-  const botWeights = normalize(view.bot_weights);
+  const teammateChoice = isAdc ? state.duoMySupport : state.duoMyBot;
+  const { pickIds, partnerIds, partnerIndices, partnerWeight, enemyWeights, ownLaneTotal, allDistinct, toMeasure } =
+    buildBlindAnalysis([], teammateIndex >= 0 ? teammateChoice : "any", rowRole(), model);
   const sameTeamGames = view.raw.with_games;   // [support][bot]: games with that support and bot on one team
-  const enemySupportWeights = enemyBotIndex >= 0 ? normalize(sameTeamGames.map((supportRow) => supportRow[enemyBotIndex])) : supportWeights;
-  const enemyBotWeights = enemySupportIndex >= 0 ? normalize(sameTeamGames[enemySupportIndex]) : botWeights;
-  // One term for the picked champion (by its component position), or the weighted average over the slot.
-  // The average's variance treats the averaged cells as independent (approximate intervals).
-  const termFor = (family, positionOf, pickedIndex, averagingWeights, sign = 1) => {
-    if (pickedIndex >= 0) return { point: sign * family.point[positionOf(pickedIndex)], variance: family.sd[positionOf(pickedIndex)] ** 2 };
-    let point = 0;
-    let variance = 0;
-    averagingWeights.forEach((weight, otherIndex) => {
-      point += weight * sign * family.point[positionOf(otherIndex)];
-      variance += (weight * family.sd[positionOf(otherIndex)]) ** 2;
-    });
-    return { point, variance };
-  };
-  const rowIds = isAdc ? data.bots : data.supports;
-  const rawTotals = rowIds.map((rowId, rowIndex) => {
-    const terms = isAdc ? [
-      termFor(components.bot_strength, () => rowIndex, 0, null),
-      termFor(components.synergy, (supportIndex) => supportIndex * botCount + rowIndex, teammateIndex, supportWeights),
-      termFor(components.bot_vs_bot, (otherBotIndex) => rowIndex * botCount + otherBotIndex, enemyBotIndex, enemyBotWeights),
-      termFor(components.versus, (supportIndex) => supportIndex * botCount + rowIndex, enemySupportIndex, enemySupportWeights, -1),
-    ] : [
-      termFor(components.support_strength, () => rowIndex, 0, null),
-      termFor(components.synergy, (botIndex) => rowIndex * botCount + botIndex, teammateIndex, botWeights),
-      termFor(components.versus, (botIndex) => rowIndex * botCount + botIndex, enemyBotIndex, enemyBotWeights),
-      termFor(components.support_vs_support, (otherSupportIndex) => rowIndex * supportCount + otherSupportIndex, enemySupportIndex, enemySupportWeights),
-    ];
-    return { point: terms.reduce((sum, term) => sum + term.point, 0), variance: terms.reduce((sum, term) => sum + term.variance, 0) };
+  // With one enemy picked and nothing else, the pipeline exports the lane's exact interval.
+  const exactTableName = teammateIndex >= 0 || (enemyBotIndex >= 0) === (enemySupportIndex >= 0) ? null
+    : `${isAdc ? "adc_" : ""}${enemySupportIndex >= 0 ? "support_" : ""}expected`;
+  const exactTable = exactTableName && view.tables ? view.tables[exactTableName] : null;
+  const onlyIndex = (length, chosenIndex) => Array.from({ length }, (_, position) => (position === chosenIndex ? 1 : 0));
+  const partnerWeights = normalizeWeights(partnerIds.map((_, partnerIndex) => (partnerIndices.includes(partnerIndex) ? partnerWeight(partnerIndex) : 0)));
+  return pickIds.map((pickId, pickIndex) => {
+    const faced = enemyWeights(pickId);
+    let botWeights = faced.bot;
+    let supportWeights = faced.support;
+    if (enemyBotIndex >= 0) {
+      botWeights = onlyIndex(data.bots.length, enemyBotIndex);
+      // How much likelier each support is beside this ADC than in general, times how often the pick faces it.
+      const withThisBot = supportWeights.map((weight, supportIndex) => (view.support_weights[supportIndex] > 0 ? weight * sameTeamGames[supportIndex][enemyBotIndex] / view.support_weights[supportIndex] : 0));
+      if (withThisBot.some((weight) => weight > 0)) supportWeights = normalizeWeights(withThisBot);
+    }
+    if (enemySupportIndex >= 0) {
+      supportWeights = onlyIndex(data.supports.length, enemySupportIndex);
+      const withThisSupport = faced.bot.map((weight, botIndex) => (view.bot_weights[botIndex] > 0 ? weight * sameTeamGames[enemySupportIndex][botIndex] / view.bot_weights[botIndex] : 0));
+      if (enemyBotIndex < 0 && withThisSupport.some((weight) => weight > 0)) botWeights = normalizeWeights(withThisSupport);
+    }
+    let valueSum = 0;
+    let weightSum = 0;
+    for (const partnerIndex of partnerIndices) {
+      botWeights.forEach((botWeight, botIndex) => {
+        if (!botWeight) return;
+        supportWeights.forEach((supportWeight, supportIndex) => {
+          if (!supportWeight || !allDistinct(pickId, partnerIds[partnerIndex], data.bots[botIndex], data.supports[supportIndex])) return;
+          const weight = partnerWeights[partnerIndex] * botWeight * supportWeight;
+          valueSum += weight * toMeasure(ownLaneTotal(pickIndex, partnerIndex, botIndex, supportIndex));
+          weightSum += weight;
+        });
+      });
+    }
+    if (!weightSum) return null;
+    const point = valueSum / weightSum;
+    if (exactTable) {
+      const exact = (bound) => exactTable[bound][pickIndex][enemyBotIndex >= 0 ? enemyBotIndex : enemySupportIndex];
+      return { point, low: point + exact("low") - exact("point"), high: point + exact("high") - exact("point") };
+    }
+    const ownPick = onlyIndex(pickIds.length, pickIndex);
+    const halfWidth = INTERVAL_Z * laneTotalSd(view.components, isAdc ? partnerWeights : ownPick, isAdc ? ownPick : partnerWeights, botWeights, supportWeights);
+    if (model.unit !== "pp") return { point, low: point - halfWidth, high: point + halfWidth };
+    const logOdds = Math.log((50 + point) / (50 - point));
+    return { point, low: 100 * (logistic(logOdds - halfWidth) - 0.5), high: 100 * (logistic(logOdds + halfWidth) - 0.5) };
   });
-  const average = averageOverPickable(rawTotals, isAdc ? botWeights : supportWeights, rowIds, duoPickedIds());
-  const isWin = model.unit === "pp";
-  const z = 1.6449;
-  const convert = (value) => (isWin ? 100 * (logistic(value) - 0.5) : value);
-  const singleTables = singlePickTables();
+}
+const INTERVAL_Z = 1.6449;   // 90% intervals
+
+// The uncertainty (1 SD) of a lane total averaged over who fills each slot (weights per champion). The model's
+// terms are treated as independent, so it is approximate.
+function laneTotalSd(components, mySupport, myBot, enemyBot, enemySupport) {
+  const botCount = myBot.length;
+  const supportCount = mySupport.length;
+  let variance = 0;
+  const add = (family, position, coefficient) => { variance += (coefficient * family.sd[position]) ** 2; };
+  for (let support = 0; support < supportCount; support++) {
+    add(components.support_strength, support, mySupport[support] - enemySupport[support]);
+    for (let bot = 0; bot < botCount; bot++) {
+      add(components.synergy, support * botCount + bot, mySupport[support] * myBot[bot] - enemySupport[support] * enemyBot[bot]);
+      add(components.versus, support * botCount + bot, mySupport[support] * enemyBot[bot] - enemySupport[support] * myBot[bot]);
+    }
+    for (let otherSupport = 0; otherSupport < supportCount; otherSupport++) add(components.support_vs_support, support * supportCount + otherSupport, mySupport[support] * enemySupport[otherSupport]);
+  }
+  for (let bot = 0; bot < botCount; bot++) {
+    add(components.bot_strength, bot, myBot[bot] - enemyBot[bot]);
+    for (let otherBot = 0; otherBot < botCount; otherBot++) add(components.bot_vs_bot, bot * botCount + otherBot, myBot[bot] * enemyBot[otherBot]);
+  }
+  return Math.sqrt(variance);
+}
+
+// One row per option that can still be picked: both measures' estimates, with the raw win rate and its games.
+function rowsForLane() {
+  const isAdc = isAdcSheet();
+  const rowIds = isAdc ? data.bots : data.supports;
+  const winEstimates = laneEstimates(data.models.win);
+  const goldEstimates = laneEstimates(data.models.lane_gold_at_14);
   // Raw games and win rate against the focus champion (or across every game when nothing is picked).
-  const raw = withAdcRaw(view.raw);
+  const raw = withAdcRaw(data.models.win.views[`${state.region}|${state.bracket}`].raw);
   const focus = laneFocus();
   const rawName = {
     enemyBot: isAdc ? "bot_versus" : "versus",
@@ -1089,46 +1104,16 @@ function rowsForLane() {
     return { games, winRate: games > 0 ? wins / games : null };
   };
   return rowIds.map((rowId, rowIndex) => {
-    const centered = rawTotals[rowIndex].point - average;
-    const sd = Math.sqrt(rawTotals[rowIndex].variance);
     const rowRaw = rawFor(rowIndex);
-    const row = {
-      rowId,
-      edge: convert(centered), edgeLow: convert(centered - z * sd), edgeHigh: convert(centered + z * sd),
-      counter: null, counterLow: null, counterHigh: null, expected: null,
-      rawWinRate: rowRaw.winRate, games: rowRaw.games,
-    };
-    if (singleTables) {
-      const cell = (table, field) => table[field][rowIndex][singleTables.column];
-      Object.assign(row, {
-        edge: cell(singleTables.edge, "point"), edgeLow: cell(singleTables.edge, "low"), edgeHigh: cell(singleTables.edge, "high"),
-        counter: cell(singleTables.counter, "point"), counterLow: cell(singleTables.counter, "low"), counterHigh: cell(singleTables.counter, "high"),
-        modelEdge: convert(centered),
-      });
-      if (singleTables.expected) {
-        const expectedPoint = cell(singleTables.expected, "point");
-        row.expected = isWin ? 0.5 + expectedPoint / 100 : expectedPoint;
-      }
-    }
-    return row;
-  });
+    return { rowId, win: winEstimates[rowIndex], gold: goldEstimates ? goldEstimates[rowIndex] : null, rawWinRate: rowRaw.winRate, games: rowRaw.games };
+  }).filter((row) => row.win && !duoPickedIds().includes(row.rowId));
 }
 
 // Champions already picked in the 2v2 (your teammate, the enemy ADC and support): none of them can be
-// picked again, so they are neither rows nor part of the "average option" a row is compared with.
+// picked again, so they aren't rows (e.g. Swain as a support into a Swain bot).
 function duoPickedIds() {
   const teammate = isAdcSheet() ? state.duoMySupport : state.duoMyBot;
   return [teammate, state.duoEnemyBot, state.duoEnemySupport].filter((choice) => choice !== "any").map(Number);
-}
-function averageOverPickable(rawTotals, weights, rowIds, pickedIds) {
-  let weightedSum = 0;
-  let weightTotal = 0;
-  rowIds.forEach((rowId, rowIndex) => {
-    if (pickedIds.includes(rowId)) return;
-    weightedSum += weights[rowIndex] * rawTotals[rowIndex].point;
-    weightTotal += weights[rowIndex];
-  });
-  return weightedSum / weightTotal;
 }
 
 // ---------------------------------------------------------------- blind & ban
@@ -1136,7 +1121,7 @@ function averageOverPickable(rawTotals, weights, rowIds, pickedIds) {
 // drawn by pick share in this view (no champion twice in one lane; a ban is scored against the
 // enemy's options only, see badLuckOutcome). A lane's value is the fitted bot-lane total for your side minus the enemy's
 // (strengths, synergies, both supports' matchups into the enemy ADC, support vs support and ADC
-// vs ADC), measured against the average lane and shown in the page's measure.
+// vs ADC), so 0 is an even lane, shown in the page's measure.
 // poolRole "support": the pool is supports and the partner is your ADC; "bot": the reverse (ADC sheet).
 // How often each pick really faces each enemy (matchup-rates.json, pipeline/export_matchup_rates.py), as
 // multipliers on the enemy's general pick rate. "exposure": if you don't ban it yourself; "faced": as games
@@ -1287,12 +1272,10 @@ function buildBlindAnalysis(poolIds, partnerChoice, poolRole, model = currentMod
   const allDistinct = groupMode() ? () => true : (first, second, third, fourth) => first !== second && first !== third && second !== third
     && (fourth === undefined || (fourth !== first && fourth !== second && fourth !== third));
 
-  // The average lane (any pick of yours in the pool's role, weighted by pick share) is zero; the typical
-  // pick's value in each specific lane is kept too, for the "edge vs a typical pick" spreads.
+  // An even lane (both sides equally strong) is zero. The typical pick's value in each specific lane is kept
+  // too, for the "edge vs a typical pick" spreads.
   const laneKey = (partnerIndex, enemyBotIndex, enemySupportIndex) => (partnerIndex * botCount + enemyBotIndex) * supportCount + enemySupportIndex;
   const typicalPickTotal = new Float64Array(partnerIds.length * botCount * supportCount);
-  let baselineSum = 0;
-  let baselineWeight = 0;
   for (const partnerIndex of partnerIndices) {
     for (let enemyBotIndex = 0; enemyBotIndex < botCount; enemyBotIndex++) {
       for (let enemySupportIndex = 0; enemySupportIndex < supportCount; enemySupportIndex++) {
@@ -1305,15 +1288,11 @@ function buildBlindAnalysis(poolIds, partnerChoice, poolRole, model = currentMod
           laneWeight += pickWeights[pickIndex];
         }
         typicalPickTotal[laneKey(partnerIndex, enemyBotIndex, enemySupportIndex)] = laneSum / laneWeight;
-        const weight = partnerWeight(partnerIndex) * botWeights[enemyBotIndex] * supportWeights[enemySupportIndex];
-        baselineSum += weight * laneSum / laneWeight;
-        baselineWeight += weight;
       }
     }
   }
-  const baseline = baselineSum / baselineWeight;
   const isWin = model.unit === "pp";
-  const toMeasure = (total) => (isWin ? 100 * (logistic(total - baseline) - 0.5) : total - baseline);
+  const toMeasure = (total) => (isWin ? 100 * (logistic(total) - 0.5) : total);
 
   const laneSets = poolIds.filter((pickId) => pickIds.includes(pickId)).map((pickId) => {
     const pickIndex = pickIds.indexOf(pickId);
@@ -1606,21 +1585,15 @@ function renderSheet() {
   if (state.perspective === "blind") { renderBlindSheet(); return; }
   if (state.perspective === "duoban") { renderDuoBanSheet(); return; }
   if (state.perspective === "best") { renderBestPicksSheet(); return; }
-  // A champion already in the lane can't be picked again, so it isn't a row (e.g. Swain as a support into a Swain bot).
-  const rows = rowsForLane().filter((row) => !duoPickedIds().includes(row.rowId));
-  const rowsRole = rowRole();
-  const rowsWord = roleWord(rowsRole);
-  const decimals = model.decimals;
-  const units = unitLabel(model);
-  const singleTables = singlePickTables();
+  const rows = rowsForLane();
+  const rowsWord = roleWord(rowRole());
   const focus = laneFocus();
-  const sorters = {
-    edge: (first, second) => second.edge - first.edge,
-    counter: (first, second) => (second.counter ?? 0) - (first.counter ?? 0),
-    games: (first, second) => second.games - first.games,
-  };
-  rows.sort(sorters[state.sortKey] || sorters.edge);
-  const limit = niceLimit(Math.max(...rows.map((row) => Math.max(Math.abs(row.edgeLow), Math.abs(row.edgeHigh)))) || 1);
+  const isWinRate = model.unit === "pp";
+  const charted = isWinRate || !rows.some((row) => row.gold) ? "win" : "gold";   // the measure picked above: the chart and the usual sort
+  const sortValues = { win: (row) => row.win.point, gold: (row) => row.gold?.point ?? -Infinity, rawWinRate: (row) => row.rawWinRate ?? -Infinity, games: (row) => row.games };
+  const sortKey = sortValues[state.sortKey] ? state.sortKey : charted;
+  rows.sort((first, second) => sortValues[sortKey](second) - sortValues[sortKey](first));
+  const limit = niceLimit(Math.max(...rows.map((row) => Math.max(Math.abs(row[charted].low), Math.abs(row[charted].high)))) || 1);
 
   // Title: your side vs theirs, "?" for your own pick and "any" for slots not picked yet.
   const teammateChoice = isAdcSheet() ? state.duoMySupport : state.duoMyBot;
@@ -1633,63 +1606,53 @@ function renderSheet() {
   const anyUnpicked = [teammateChoice, state.duoEnemyBot, state.duoEnemySupport].includes("any");
   const unpickedNote = anyUnpicked
     ? " A slot not picked yet is averaged over who plays there by pick rate; an unpicked enemy support counts the supports the picked enemy ADC usually lanes with, and the other way round." : "";
-  const intervalNote = singleTables ? "" : " With more than one champion picked, intervals are approximate (they ignore correlations between terms).";
-  const partsText = isAdcSheet()
-    ? `ADC strength, synergy with ${teammateName}, the matchup into ${enemyBotName} and how ${enemySupportName} plays into each ADC`
-    : `support strength, synergy with ${teammateName}, the matchup into ${enemyBotName} and the matchup into ${enemySupportName}`;
   const groupNote = groupMode() ? " Grouping is on: every champion here is a Champion Group, fitted as if all its members were one champion (hover an icon for the members)." : "";
   const headHtml = `<div class="sheet-head">${focus.championId === null ? "" : `<img src="${iconPath(focus.championId)}" alt="">`}<div><h2>${ownSide} vs ${enemyBotName} + ${enemySupportName}</h2>
-      <p class="sheet-meta">Your ${rowsWord} options for this lane, adding up ${partsText}.${unpickedNote}${intervalNote}${groupNote}</p>
+      <p class="sheet-meta">WR is your side's estimated win rate in this lane with each ${rowsWord}.${unpickedNote}${groupNote}</p>
       ${!groupMode() && groupsAvailable() ? `<p class="duo-warning" role="note">Rare pairings have few games of their own, so their numbers lean on each champion's overall strength. Turn on <strong>grouping similar champions</strong> above to treat each Champion Group as one champion, with all its members' games behind every number.</p>` : ""}</div></div>`;
   // Header labels are split onto two lines (first line, second line) to keep the columns narrow.
-  const edgeHeaderLines = ["Edge vs", "average option"];
-  const edgeHeader = edgeHeaderLines.join(" ");
-  const counterHeaderLines = singleTables && singleTables.slot === "teammateIndex" ? ["Synergy", "only"] : ["Counter", "only"];
-  const expectedHeaderLines = model.unit === "pp" ? ["Exp.", "WR"] : ["Exp.", model.label.replace("Lane ", "")];
   const focusText = focus.championId === null ? null : `${focus.slot === "teammate" ? "with" : "vs"} ${escapeHtml(championName(focus.championId))}`;
   const twoLines = ([firstLine, secondLine]) => `${firstLine}<br>${secondLine}`;
-  const showCounter = !!singleTables;
-  const showExpected = !!(singleTables && singleTables.expected);
-  const showRawWinRate = model.unit === "pp";
-  const sortButton = (key, label) => `<button type="button" data-sort="${key}" class="${state.sortKey === key ? "sorted" : ""}">${label}</button>`;
+  const sortButton = (key, label) => `<button type="button" data-sort="${key}" class="${sortKey === key ? "sorted" : ""}">${label}</button>`;
+  const winText = (value) => formatPercent(0.5 + value / 100);
+  const goldText = (value) => formatSigned(value, 0);
+  // The 90% range is the chart's line.
+  const estimateCell = (row, measure, valueText) => `<td class="numeric" data-column="${measure}">${row[measure] ? `<span class="edge-value">${valueText(row[measure].point)}</span>` : "—"}</td>`;
 
   const bodyHtml = rows.map((row, rowIndex) => {
     const lowData = row.games < LOW_DATA_GAMES;
-    const expectedText = row.expected === null ? "—" : model.unit === "pp" ? formatPercent(row.expected) : formatSigned(row.expected, decimals);
     return `<tr>
       <td class="rank" data-column="rank">${rowIndex + 1}</td>
       <td data-column="support"><span class="support-cell">${championIcon(row.rowId, 28)}${escapeHtml(championName(row.rowId))}</span></td>
-      <td class="plot-cell" data-column="plot">${plotSvg(row, limit, "edge")}</td>
-      <td class="numeric" data-column="edge"><span class="edge-value">${formatSigned(row.edge, decimals)}</span><span class="interval-text">${formatSigned(row.edgeLow, decimals)} to ${formatSigned(row.edgeHigh, decimals)}</span></td>
-      ${showCounter ? `<td class="numeric optional" data-column="counter">${formatSigned(row.counter, decimals)}<span class="interval-text">±${(Math.abs(row.counterHigh - row.counterLow) / 2).toFixed(decimals)}</span></td>` : ""}
-      ${showExpected ? `<td class="numeric optional" data-column="expected">${expectedText}</td>` : ""}
-      ${showRawWinRate ? `<td class="numeric optional" data-column="raw">${formatPercent(row.rawWinRate)}</td>` : ""}
+      <td class="plot-cell" data-column="plot">${plotSvg({ edge: row[charted].point, edgeLow: row[charted].low, edgeHigh: row[charted].high }, limit, "edge")}</td>
+      ${estimateCell(row, "win", winText)}
+      ${estimateCell(row, "gold", goldText)}
+      <td class="numeric optional" data-column="raw">${row.rawWinRate === null ? "—" : formatPercent(row.rawWinRate)}</td>
       <td class="numeric ${lowData ? "low-data" : ""}" data-column="games">${formatInteger(row.games)}${lowData ? '<span class="low-data-tag">low</span>' : ""}</td>
     </tr>`;
   }).join("");
 
   elements.sheet.innerHTML = `${headHtml}
     <div class="legend" aria-label="Legend">
-      <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--good)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--good)"/></svg>Better, 90% interval above zero</span>
-      <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--bad)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--bad)"/></svg>Worse, interval below zero</span>
+      <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--good)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--good)"/></svg>${charted === "win" ? "Wins more than it loses" : "Ahead at 14"}</span>
+      <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--bad)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--bad)"/></svg>${charted === "win" ? "Loses more than it wins" : "Behind at 14"}</span>
       <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--unclear)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--panel)" stroke="var(--unclear)" stroke-width="2"/></svg>Can't tell yet</span>
-      <span class="legend-item">Units: ${model.unit === "pp" ? "win-rate points" : model.unit} vs the average ${rowsWord} option</span>
+      <span class="legend-item">Lines are 90% intervals</span>
     </div>
     <div class="table-wrap">
       <table>
         <thead><tr>
           <th data-column="rank" tabindex="0">#</th><th data-column="support" tabindex="0">${isAdcSheet() ? "ADC" : "Support"}</th>
-          <th class="axis-head" data-column="plot" tabindex="0" aria-label="${edgeHeader} chart">${axisSvg(limit, decimals > 0 ? 1 : 0)}</th>
-          <th class="numeric" data-column="edge">${sortButton("edge", twoLines([edgeHeaderLines[0], `${edgeHeaderLines[1]} (${units.trim()})`]))}</th>
-          ${showCounter ? `<th class="numeric optional" data-column="counter">${sortButton("counter", twoLines(counterHeaderLines))}</th>` : ""}
-          ${showExpected ? `<th class="numeric optional" data-column="expected" tabindex="0">${twoLines(expectedHeaderLines)}</th>` : ""}
-          ${showRawWinRate ? `<th class="numeric optional" data-column="raw" tabindex="0">${twoLines(focusText ? ["Raw WR", focusText] : ["Raw", "WR"])}</th>` : ""}
+          <th class="axis-head" data-column="plot" tabindex="0" aria-label="${charted === "win" ? "WR" : "Gold@14"} chart">${charted === "win" ? axisSvg(limit, 1, (tick) => `${Number((50 + tick).toFixed(1))}%`) : axisSvg(limit, 0)}</th>
+          <th class="numeric" data-column="win">${sortButton("win", "WR")}</th>
+          <th class="numeric" data-column="gold">${sortButton("gold", "Gold@14")}</th>
+          <th class="numeric optional" data-column="raw">${sortButton("rawWinRate", twoLines(focusText ? ["Raw WR", focusText] : ["Raw", "WR"]))}</th>
           <th class="numeric" data-column="games">${sortButton("games", focusText ? twoLines(["Games", focusText]) : "Games")}</th>
         </tr></thead>
         <tbody>${bodyHtml}</tbody>
       </table>
     </div>
-    <p class="sheet-foot">${sheetFootnote(model)}</p>`;
+    <p class="sheet-foot">For players in their main role with typical experience. Gold@14 is your bot duo's combined gold lead at 14 minutes. Raw WR and Games are this region's; rows with few games lean on the champion's overall numbers.</p>`;
   elements.sheet.querySelectorAll("button[data-sort]").forEach((button) => button.addEventListener("click", () => { state.sortKey = button.dataset.sort; renderSheet(); }));
 }
 
@@ -1753,9 +1716,9 @@ function renderBlindSheet() {
     </tr>`).join("");
 
   elements.sheet.innerHTML = `<div class="sheet-head"><div><h2>Blind &amp; ban for your pool</h2>
-      <p class="sheet-meta">Every bot lane a blind pick can land in, with ${partnerText} on your side and the enemy ADC and support drawn by how often each pick really meets them. Each lane is scored by the fitted model in ${measureText}, relative to the average lane. The plan below maximizes your average lane (each lane weighted by how often it happens); your worst ${tailPercent}% of lanes, the awful outcomes, are shown alongside.</p></div></div>
+      <p class="sheet-meta">Every bot lane a blind pick can land in, with ${partnerText} on your side and the enemy ADC and support drawn by how often each pick really meets them. Each lane is scored by the fitted model in ${measureText}, with 0 an even lane. The plan below maximizes your average lane (each lane weighted by how often it happens); your worst ${tailPercent}% of lanes, the awful outcomes, are shown alongside.</p></div></div>
     ${callHtml}
-    <h3 class="blind-section-title">Your pool's blind-pick stats <span class="sheet-meta">(values in ${unitName}, relative to a typical lane)</span></h3>
+    <h3 class="blind-section-title">Your pool's blind-pick stats <span class="sheet-meta">(values in ${unitName}, 0 is even)</span></h3>
     <div class="table-wrap"><table>
       <thead><tr>
         <th data-column="blind-support" tabindex="0">${isAdcSheet() ? "ADC" : "Support"}</th>
@@ -2025,7 +1988,7 @@ function renderDuoBanSheet() {
     </tr>`).join("");
 
   elements.sheet.innerHTML = `<div class="sheet-head"><span class="duo-icons">${championIcon(state.duoBanBot, 56)}${championIcon(state.duoBanSupport, 56)}</span><div><h2>${botName} + ${supportName}: what to ban</h2>
-      <p class="sheet-meta">Your duo is fixed; the enemy ADC and support are drawn by how often they really show up against your two champions. Each lane is scored by the fitted model in ${unitName}, relative to the average lane. A ban is worth roughly how often you face that champion times how much worse your lane goes against them.</p></div></div>
+      <p class="sheet-meta">Your duo is fixed; the enemy ADC and support are drawn by how often they really show up against your two champions. Each lane is scored by the fitted model in ${unitName}, with 0 an even lane. A ban is worth roughly how often you face that champion times how much worse your lane goes against them.</p></div></div>
     ${callHtml}
     <h3 class="blind-section-title">Best bans <span class="sheet-meta">(values in ${unitName})</span></h3>
     <div class="table-wrap best-picks"><table style="min-width: 0">
@@ -2112,46 +2075,25 @@ function blindExplanation(columnName) {
   return explanations[columnName];
 }
 
-function sheetFootnote(model) {
-  const averageOption = `the average ${roleWord(rowRole())} option`;
-  const measure = model.unit === "pp"
-    ? `Edge is the change in win probability against ${averageOption} (weighted by pick rate), for a primary-role player of median experience.`
-    : `Edge is your bot duo's combined Gold@14 (its gold lead at 14 minutes) relative to ${averageOption} (from match timelines, on the games that have one).`;
-  const single = singlePickTables();
-  const counter = !single ? " Pick exactly one champion to also see Counter only (or Synergy only) and the expected result."
-    : single.slot === "teammateIndex" ? " Synergy only removes both champions' overall strength, leaving what the pair adds together."
-      : " Counter only removes both champions' overall strength, leaving the specific matchup.";
-  return `${measure}${counter} Games are raw counts in this view; low-data rows lean on the champion's overall numbers.`;
-}
-
 // What each table column means, worded for the current perspective and measure.
 function columnExplanation(columnName) {
   if (state.perspective === "blind") return blindExplanation(columnName);
   if (state.perspective === "duoban") return duoBanExplanation(columnName);
-  const model = currentModel();
   const rowWord = roleWord(rowRole());
   const teammateWord = isAdcSheet() ? "support" : "ADC";
-  const measure = model.unit === "pp"
-    ? "your team's chance of winning, in win-rate points"
-    : "your bot duo's combined Gold@14";
-  const heldFixed = "The other eight champions, side, region and patch are held fixed, for a player in their main role with typical experience on the champion.";
-  const single = singlePickTables();
+  const heldFixed = "The other champions, side, region and patch are held fixed, for a player in their main role with typical experience on the champion.";
   const focus = laneFocus();
   const focusName = focus.championId === null ? null : championName(focus.championId);
-  const pickedWho = { enemyBotIndex: "the enemy ADC", enemySupportIndex: "the enemy support", teammateIndex: `your ${teammateWord}` }[single ? single.slot : ""] || "";
   const groupNote = groupMode() ? " Grouping is on: every champion here is a Champion Group, fitted as if all its members were one champion (hover an icon for the members)." : "";
   const parts = isAdcSheet()
     ? "the ADC's overall strength, synergy with your support, the ADC-vs-ADC matchup and how the enemy support plays into this ADC"
     : "the support's overall strength, synergy with your ADC, the matchup into the enemy ADC and the support-vs-support matchup";
   const explanations = {
-    rank: ["#", "Position in the current sort order. Click Edge, Counter only or Games in the header to re-sort."],
+    rank: ["#", "Position in the current sort order. Click a column's header to re-sort."],
     support: [rowWord, `A ${rowWord} you could pick for your side of this lane. Only ${rowWord}s with at least 0.4% of their role's picks are listed; champions already in the lane are left out.`],
-    plot: ["Interval chart", "The dot is the best estimate of the Edge and the line is its 90% interval: the true value is inside it with 90% probability. Blue means the whole line is above zero (reliably better), red means below zero (reliably worse), and a hollow gray dot means the data can't yet tell it apart from the average option."],
-    edge: ["Edge", `How much picking this ${rowWord} changes ${measure}, compared with the average ${rowWord} you could pick here (weighted by pick rate). It adds up ${parts}. A slot not picked yet is averaged over who plays there; an unpicked enemy support counts the supports the picked enemy ADC usually lanes with, and the other way round. ${single ? "The interval is exact." : "With more than one champion picked the interval is approximate (it ignores correlations between terms)."} ${heldFixed}${groupNote}`],
-    counter: single && single.slot === "teammateIndex"
-      ? ["Synergy only", `What this ${rowWord} and your ${teammateWord} add together beyond each one's overall strength. One that is strong with everyone scores zero here; a positive value means it works especially well with this partner. The ± value is the half-width of the 90% interval.${groupNote}`]
-      : ["Counter only", `The pure matchup between this ${rowWord} and ${pickedWho}, with both champions' overall strength removed. A pick that is strong into everything scores zero here; a positive value means it specifically beats ${pickedWho}. The ± value is the half-width of the 90% interval.${groupNote}`],
-    expected: ["Expected", `The ${model.unit === "pp" ? "win rate" : "lead"} to expect for your side in this lane, starting from an even game. Unlike Edge, it also includes ${pickedWho}'s overall strength, so it answers "how does this lane actually go", not "is this better than my other options".${groupNote}`],
+    plot: ["Interval chart", "The dot is the best estimate and the line is its 90% interval (approximate unless exactly one enemy is picked). Blue means the whole line is above even (50%, or no gold lead), red means it is below, and a hollow gray dot means the data can't tell yet."],
+    win: ["WR", `Your side's estimated win rate in this lane with this ${rowWord}. It adds up ${parts}, and how strong the other champions in the lane are. ${heldFixed}${groupNote}`],
+    gold: ["Gold@14", `Your bot duo's estimated combined gold lead at 14 minutes in this lane with this ${rowWord}. ${heldFixed}${groupNote}`],
     raw: [focusName ? `Raw WR ${focus.slot === "teammate" ? "with" : "vs"} ${focusName}` : "Raw WR", focusName
       ? `This ${rowWord}'s plain win rate in every game in this region ${focus.slot === "teammate" ? "with" : "against"} ${focusName}, whoever the other bot laners were. It is NOT the win rate of this exact 2v2, and it has no controls, so it mixes in both champions' overall strength, the other eight champions and who tends to play these picks. On a hundred or so games it can sit 5pp from the truth by chance alone.`
       : `This ${rowWord}'s plain win rate over all its games in this region, with no controls.`],
@@ -2274,8 +2216,8 @@ document.getElementById("filters").addEventListener("change", (event) => {
   const input = event.target;
   if (!input.name || !(input.name in state)) return;
   state[input.name] = input.value;
-  if (input.name === "perspective") state.sortKey = "edge";
-  if (input.name === "metric") state.bestSortKey = null;
+  if (input.name === "perspective") state.sortKey = null;
+  if (input.name === "metric") { state.sortKey = null; state.bestSortKey = null; }
   saveFilters();
   render();
 });
@@ -2332,7 +2274,7 @@ elements.sheetSwitch.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-sheet]");
   if (!button || button.dataset.sheet === state.sheet) return;
   state.sheet = button.dataset.sheet;
-  state.sortKey = "edge";
+  state.sortKey = null;
   state.search = "";
   elements.search.value = "";
   saveFilters();
@@ -2522,5 +2464,5 @@ boot();
 <script src="champion-kits.js?v=2026-12-29a"></script>
 <script src="calculator.js?v=2026-12-29c"></script>
 <script src="skill-orders.js?v=2026-12-31b"></script>
-<script src="loadouts.js?v=2026-12-31b"></script>
+<script src="loadouts.js?v=2026-12-31c"></script>
 <script src="lane-counters.js?v=2026-12-31b"></script>

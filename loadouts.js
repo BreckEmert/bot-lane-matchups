@@ -79,12 +79,24 @@
     ? { edge: row[COLUMN.goldEdge], edgeLow: row[COLUMN.goldLow], edgeHigh: row[COLUMN.goldHigh] }
     : { edge: row[COLUMN.winEdge], edgeLow: row[COLUMN.winLow], edgeHigh: row[COLUMN.winHigh] });
   const gamesOf = (row) => (isGold() ? row[COLUMN.goldGames] : row[COLUMN.games]);
+  // The champion's own average (in this matchup, with an opponent picked), which every choice moves up or down:
+  // its win rate, or its gold lead at 14 minutes.
+  function championAverage(page, versusEntry) {
+    if (!isGold()) return (versusEntry || page).win_rate;
+    const goldRows = ((versusEntry || page).keystone || (versusEntry || page).spells || []).filter((row) => row[COLUMN.meanGold] !== null);
+    return weightedAverage(goldRows.map((row) => ({ value: row[COLUMN.meanGold], weight: row[COLUMN.goldGames] }))) ?? 0;
+  }
+  // The result with a choice: the champion's average moved by the choice's effect (points of an even game, or gold).
+  function resultText(average, effect) {
+    if (isGold()) return formatSigned(average + effect, 0);
+    const logOdds = (share) => Math.log(share / (1 - share));
+    return formatPercent(1 / (1 + Math.exp(-logOdds(average) - logOdds(0.5 + effect / 100))));
+  }
 
   // One table of options. `groups` is [{ title, rows }]; each group is its own comparison set, so
   // pick share is within the group, unless the groups only sort one set (runes by tree): those give
   // `shareOf`, the games pick share is out of. `optionCell(row)` returns the icon + name cell's inner HTML.
-  function optionTable(groups, optionCell, optionHeader) {
-    const decimals = isGold() ? 0 : 1;
+  function optionTable(groups, optionCell, optionHeader, average) {
     const shownGroups = groups.map((group) => {
       const fittedRows = group.rows.filter((row) => edgeOf(row).edge !== null);
       const groupGames = group.shareOf || fittedRows.reduce((total, row) => total + gamesOf(row), 0);
@@ -106,7 +118,7 @@
         return `<tr>
           <td><span class="loadout-option">${optionCell(row)}</span></td>
           <td class="plot-cell">${plotSvg(edge, limit, "edge")}</td>
-          <td class="numeric"><span class="edge-value">${formatSigned(edge.edge, decimals)}</span><span class="interval-text">${formatSigned(edge.edgeLow, decimals)} to ${formatSigned(edge.edgeHigh, decimals)}</span></td>
+          <td class="numeric"><span class="edge-value">${resultText(average, edge.edge)}</span><span class="interval-text">${resultText(average, edge.edgeLow)} to ${resultText(average, edge.edgeHigh)}</span></td>
           <td class="numeric optional">${rawText}</td>
           <td class="numeric optional">${formatPercent(gamesOf(row) / groupGames, 0)}</td>
           <td class="numeric">${formatInteger(gamesOf(row))}</td>
@@ -116,8 +128,8 @@
     return `<div class="table-wrap"><table>
       <thead><tr>
         <th>${optionHeader}</th>
-        <th class="axis-head" aria-label="Adjusted effect chart">${axisSvg(limit, isGold() ? 0 : 1)}</th>
-        <th class="numeric">Adjusted<br>(${isGold() ? "gold" : "pp"})</th>
+        <th class="axis-head" aria-label="${isGold() ? "Gold@14" : "WR"} chart">${axisSvg(limit, 0, (tick) => resultText(average, tick))}</th>
+        <th class="numeric">${isGold() ? "Gold@14" : "WR"}</th>
         <th class="numeric optional">${isGold() ? "Raw<br>Gold@14" : "Raw<br>WR"}</th>
         <th class="numeric optional">Pick<br>share</th>
         <th class="numeric">Games</th>
@@ -150,6 +162,7 @@
     const timelineNote = `Starting items and lane gold come from the ${formatInteger(page.timeline_games)} of this champion's games with a timeline.`;
     const measureNote = isGold() ? `<span class="legend-item">Gold@14 is the gold lead over the lane opponent at 14 minutes</span>` : "";
 
+    const average = championAverage(page, versusEntry);
     const keystoneRows = versusEntry ? versusEntry.keystone : page.keystone;
     const startRows = versusEntry ? versusEntry.start : page.start;
     const parts = [`<div class="sheet-head"><span class="duo-icons"><img src="${iconPath(page.id)}" alt="" width="60" height="60">${versusIcon}</span><div>
@@ -157,9 +170,10 @@
         <p class="sheet-meta">${formatInteger(headGames)} Diamond+ games · ${formatPercent(headWinRate)} win rate</p>
       </div></div>
       <div class="legend" aria-label="Legend">
-        <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--good)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--good)"/></svg>Better, 90% interval above zero</span>
-        <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--bad)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--bad)"/></svg>Worse, interval below zero</span>
+        <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--good)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--good)"/></svg>Better</span>
+        <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--bad)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--bad)"/></svg>Worse</span>
         <span class="legend-item"><svg width="30" height="12" aria-hidden="true"><line x1="2" x2="28" y1="6" y2="6" stroke="var(--unclear)" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="4" fill="var(--panel)" stroke="var(--unclear)" stroke-width="2"/></svg>Can't tell yet</span>
+        <span class="legend-item">Lines are 90% intervals</span>
         ${measureNote}
       </div>
       <details class="loadout-controls"><summary>What these numbers are controlled for (${loadoutData.controls.length})</summary>
@@ -169,14 +183,14 @@
     parts.push(section("Keystone", versusEntry
       ? "Keystones with enough games in this matchup. Each carries its tree's usual minor runes."
       : "Each keystone carries its tree's usual minor runes, so keystones from different trees compare fairly.",
-    keystoneRows ? optionTable([{ title: "", rows: keystoneRows }], runeCell, "Keystone") : `<p class="loadout-section-note">Not enough games in this matchup to compare keystones.</p>`));
+    keystoneRows ? optionTable([{ title: "", rows: keystoneRows }], runeCell, "Keystone", average) : `<p class="loadout-section-note">Not enough games in this matchup to compare keystones.</p>`));
     const spellRows = versusEntry ? versusEntry.spells : page.spells;
     parts.push(section("Summoner spells", versusEntry
       ? "Summoner spell pairs with enough games in this matchup."
       : "",
-    spellRows ? optionTable([{ title: "", rows: spellRows }], spellCell, "Summoner spells") : `<p class="loadout-section-note">Not enough games ${versusEntry ? "in this matchup " : ""}to compare summoner spells.</p>`));
+    spellRows ? optionTable([{ title: "", rows: spellRows }], spellCell, "Summoner spells", average) : `<p class="loadout-section-note">Not enough games ${versusEntry ? "in this matchup " : ""}to compare summoner spells.</p>`));
     parts.push(section("Starting items", timelineNote,
-      startRows ? optionTable([{ title: "", rows: startRows }], startCell, "Starting items") : `<p class="loadout-section-note">Not enough timeline games ${versusEntry ? "in this matchup " : ""}to compare starting items.</p>`));
+      startRows ? optionTable([{ title: "", rows: startRows }], startCell, "Starting items", average) : `<p class="loadout-section-note">Not enough timeline games ${versusEntry ? "in this matchup " : ""}to compare starting items.</p>`));
 
     if (!versusEntry) {
       parts.push(window.skillOrders.sectionHtml(loadoutState.role, page.id));
@@ -186,11 +200,11 @@
         .map((tree) => ({ title: treeNameOf(tree), rows: page.runes.filter((row) => treeOf(row) === tree), shareOf: isGold() ? page.timeline_games : page.games }))
         .sort((first, second) => groupGamesOf(second) - groupGamesOf(first));
       parts.push(section("Runes", "Primary and secondary picks count together. You can compare across trees too.",
-        optionTable(runeGroups, runeCell, "Rune")));
+        optionTable(runeGroups, runeCell, "Rune", average)));
       const shardGroups = page.shards.map((group) => ({ title: SHARD_SLOT_LABELS[group.slot] || group.slot, rows: group.options }));
-      parts.push(section("Stat shards", "Each shard row is its own choice.", optionTable(shardGroups, shardCell, "Shard")));
+      parts.push(section("Stat shards", "Each shard row is its own choice.", optionTable(shardGroups, shardCell, "Shard", average)));
     }
-    parts.push(`<p class="sheet-foot">${formatInteger(loadoutData.game_count)} Diamond+ games on patches ${escapeHtml(loadoutData.patches.join(", "))}; ${formatInteger(loadoutData.timeline_game_count)} with timelines. Champions need ${formatInteger(loadoutData.thresholds.champion_games)} games in a role, options ${loadoutData.thresholds.option_games}, and a Versus opponent ${loadoutData.thresholds.versus_games}. Every number is shrunk toward zero when games are few. Updated ${escapeHtml(loadoutData.generated_at)} UTC.</p>`);
+    parts.push(`<p class="sheet-foot">${formatInteger(loadoutData.game_count)} Diamond+ games on patches ${escapeHtml(loadoutData.patches.join(", "))}; ${formatInteger(loadoutData.timeline_game_count)} with timelines. Champions need ${formatInteger(loadoutData.thresholds.champion_games)} games in a role, options ${loadoutData.thresholds.option_games}, and a Versus opponent ${loadoutData.thresholds.versus_games}. With few games, a choice's number leans toward the champion's own average. Updated ${escapeHtml(loadoutData.generated_at)} UTC.</p>`);
     sheet.innerHTML = parts.join("");
   }
 
