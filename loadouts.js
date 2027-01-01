@@ -82,7 +82,8 @@
   // The champion's own average (in this matchup, with an opponent picked), which every choice moves up or down:
   // its win rate, or its gold lead at 14 minutes.
   function championAverage(page, versusEntry) {
-    if (!isGold()) return (versusEntry || page).win_rate;
+    // newest_win_rate: as of the newest patch. Absent from data exported before 2027.
+    if (!isGold()) return versusEntry ? versusEntry.win_rate : page.newest_win_rate ?? page.win_rate;
     const goldRows = ((versusEntry || page).keystone || (versusEntry || page).spells || []).filter((row) => row[COLUMN.meanGold] !== null);
     return weightedAverage(goldRows.map((row) => ({ value: row[COLUMN.meanGold], weight: row[COLUMN.goldGames] }))) ?? 0;
   }
