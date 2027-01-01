@@ -184,7 +184,7 @@
       ? "Keystones with enough games in this matchup. Each carries its tree's usual minor runes."
       : "Each keystone carries its tree's usual minor runes, so keystones from different trees compare fairly.",
     keystoneRows ? optionTable([{ title: "", rows: keystoneRows }], runeCell, "Keystone", average) : `<p class="loadout-section-note">Not enough games in this matchup to compare keystones.</p>`));
-    if (!versusEntry) parts.push(window.keystoneGroups.sectionHtml(loadoutState.role, page.id, { runeNameOf, runeIcon, championNameOf }));
+    if (!versusEntry) parts.push(window.keystoneGroups.sectionHtml(loadoutState.role, page.id, isGold(), { runeNameOf, runeIcon, championNameOf }));
     const spellRows = versusEntry ? versusEntry.spells : page.spells;
     parts.push(section("Summoner spells", versusEntry
       ? "Summoner spell pairs with enough games in this matchup."
